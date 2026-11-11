@@ -229,6 +229,79 @@
 
 </div>
 
+<div
+    class="modal fade"
+    id="modalPasswordUsuario"
+    tabindex="-1"
+    aria-labelledby="modalPasswordUsuarioTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="formularioPasswordUsuario">
+                <input type="hidden" id="usuarioPasswordId">
+                <div class="modal-header">
+                    <div>
+                        <h2
+                            class="modal-title fs-5"
+                            id="modalPasswordUsuarioTitulo"
+                        >
+                            Cambiar contraseña
+                        </h2>
+                        <div
+                            id="nombreUsuarioPassword"
+                            class="small text-muted"
+                        ></div>
+                    </div>
+                    <button
+                        type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Cerrar"
+                    ></button>
+                </div>
+                <div class="modal-body">
+                    <label for="nuevaPasswordUsuario" class="form-label">
+                        Nueva contraseña
+                    </label>
+                    <input
+                        type="password"
+                        id="nuevaPasswordUsuario"
+                        class="form-control"
+                        autocomplete="new-password"
+                        minlength="6"
+                        required
+                    >
+                    <div class="form-text">
+                        Debe tener al menos 6 caracteres.
+                    </div>
+                    <div
+                        id="errorPasswordUsuario"
+                        class="alert alert-danger mt-3 mb-0 d-none"
+                        role="alert"
+                    ></div>
+                </div>
+                <div class="modal-footer">
+                    <button
+                        type="button"
+                        class="btn btn-outline-secondary"
+                        data-bs-dismiss="modal"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="submit"
+                        id="guardarPasswordUsuario"
+                        class="btn btn-primary"
+                    >
+                        Guardar contraseña
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 
 <script>
 
@@ -613,7 +686,8 @@ async function cargarUsuarios() {
                             data-accion-usuario="estado"
                             data-usuario-id="${usuario.id}"
                             data-activo="${!usuario.activo}"
-                            ${usuario.es_actual ? "disabled title=\"No puedes cambiar el estado de tu propio usuario\"" : ""}
+                            data-es-actual="${usuario.es_actual}"
+                            ${usuario.puede_administrar ? "" : "hidden"}
                         >
                             ${usuario.activo ? "Desactivar" : "Activar"}
                         </button>
@@ -623,10 +697,27 @@ async function cargarUsuarios() {
                             class="btn btn-sm btn-outline-danger"
                             data-accion-usuario="eliminar"
                             data-usuario-id="${usuario.id}"
-                            ${usuario.es_actual ? "disabled title=\"No puedes eliminar tu propio usuario\"" : ""}
+                            data-es-actual="${usuario.es_actual}"
+                            ${usuario.puede_administrar ? "" : "hidden"}
                         >
                             Eliminar
                         </button>
+
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-primary"
+                            data-accion-usuario="password"
+                            data-usuario-id="${usuario.id}"
+                            ${usuario.puede_administrar ? "" : "hidden"}
+                        >
+                            Cambiar contraseña
+                        </button>
+
+                        ${
+                            usuario.puede_administrar
+                                ? ""
+                                : '<span class="small text-muted align-self-center">Solo SuperAdmin puede administrar otros administradores</span>'
+                        }
 
                     </div>
 
@@ -655,6 +746,18 @@ async function gestionarUsuario(evento) {
     const boton = evento.currentTarget;
     const usuarioId = boton.dataset.usuarioId;
     const accion = boton.dataset.accionUsuario;
+
+    if (accion === "password") {
+        document.getElementById("usuarioPasswordId").value = usuarioId;
+        document.getElementById("nombreUsuarioPassword").textContent =
+            boton.closest("tr").querySelector("strong").textContent;
+        document.getElementById("nuevaPasswordUsuario").value = "";
+        document.getElementById("errorPasswordUsuario").classList.add("d-none");
+        bootstrap.Modal.getOrCreateInstance(
+            document.getElementById("modalPasswordUsuario")
+        ).show();
+        return;
+    }
 
     if (accion === "eliminar") {
         if (!confirm(
@@ -709,6 +812,21 @@ async function gestionarUsuario(evento) {
             resultado.mensaje,
             "success"
         );
+
+        const esPropiaCuenta =
+            boton.dataset.esActual === "true";
+        const desactivaPropiaCuenta =
+            accion === "estado" &&
+            boton.dataset.activo !== "true";
+
+        if (
+            esPropiaCuenta &&
+            (eliminar || desactivaPropiaCuenta)
+        ) {
+            window.location.href = "/logout";
+            return;
+        }
+
         await cargarUsuarios();
     } catch (error) {
         mostrarMensaje(
@@ -719,6 +837,71 @@ async function gestionarUsuario(evento) {
         boton.disabled = false;
     }
 }
+
+document.getElementById("formularioPasswordUsuario").addEventListener(
+    "submit",
+    async evento => {
+        evento.preventDefault();
+
+        const usuarioId =
+            document.getElementById("usuarioPasswordId").value;
+        const password =
+            document.getElementById("nuevaPasswordUsuario").value;
+        const boton =
+            document.getElementById("guardarPasswordUsuario");
+        const error =
+            document.getElementById("errorPasswordUsuario");
+
+        if (password.length < 6) {
+            error.textContent =
+                "La contraseña debe tener al menos 6 caracteres.";
+            error.classList.remove("d-none");
+            return;
+        }
+
+        boton.disabled = true;
+        boton.textContent = "Guardando...";
+        error.classList.add("d-none");
+
+        try {
+            const response = await fetch(
+                `/api/usuarios/${usuarioId}/password`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ password })
+                }
+            );
+            const resultado = await response.json();
+
+            if (!response.ok || !resultado.ok) {
+                error.textContent =
+                    resultado.mensaje ||
+                    "No se pudo actualizar la contraseña.";
+                error.classList.remove("d-none");
+                return;
+            }
+
+            bootstrap.Modal.getInstance(
+                document.getElementById("modalPasswordUsuario")
+            ).hide();
+            mostrarMensaje(resultado.mensaje, "success");
+        } catch (errorSolicitud) {
+            console.error(
+                "Error al actualizar la contraseña del usuario:",
+                errorSolicitud
+            );
+            error.textContent =
+                "No se pudo conectar con el servidor. Inténtalo nuevamente.";
+            error.classList.remove("d-none");
+        } finally {
+            boton.disabled = false;
+            boton.textContent = "Guardar contraseña";
+        }
+    }
+);
 
 
 cargarUsuarios();

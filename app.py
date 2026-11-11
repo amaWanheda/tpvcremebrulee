@@ -67,6 +67,28 @@ def obtener_json_dict():
     return data
 
 
+def puede_administrar_usuario(usuario):
+
+    actor = db.session.get(
+        Usuario,
+        session.get("usuario_id")
+    )
+
+    if not actor or not actor.activo:
+        return False
+
+    if actor.rol == "SuperAdmin":
+        return True
+
+    return (
+        actor.rol == "Administrador"
+        and (
+            usuario.id == actor.id
+            or usuario.rol in ["Cajero", "Consulta"]
+        )
+    )
+
+
 def parsear_float(valor, nombre_campo, *, minimo=None):
 
     try:
@@ -2544,7 +2566,8 @@ def listar_usuarios():
             "usuario": u.usuario,
             "rol": u.rol,
             "activo": u.activo,
-            "es_actual": u.id == session["usuario_id"]
+            "es_actual": u.id == session["usuario_id"],
+            "puede_administrar": puede_administrar_usuario(u)
         }
 
         for u in usuarios
@@ -2573,7 +2596,33 @@ def crear_usuario():
             "mensaje": "No autorizado"
         }), 403
 
-    data = request.get_json()
+    data = obtener_json_dict()
+    if data is None:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los datos del usuario no son válidos"
+        }), 400
+
+    rol_nuevo = data.get("rol")
+    if rol_nuevo not in [
+        "SuperAdmin",
+        "Administrador",
+        "Cajero",
+        "Consulta"
+    ]:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Selecciona un rol válido"
+        }), 400
+
+    if (
+        session.get("rol") == "Administrador"
+        and rol_nuevo == "SuperAdmin"
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los administradores no pueden crear usuarios SuperAdmin"
+        }), 403
 
     existe = Usuario.query.filter_by(
         usuario=data["usuario"]
@@ -2596,7 +2645,7 @@ def crear_usuario():
             data["password"]
         ),
 
-        rol=data["rol"]
+        rol=rol_nuevo
     )
 
     db.session.add(
@@ -2607,6 +2656,59 @@ def crear_usuario():
 
     return jsonify({
         "ok": True
+    })
+
+@app.route(
+    "/api/usuarios/<int:usuario_id>/password",
+    methods=["POST"]
+)
+def cambiar_password_usuario(usuario_id):
+
+    if "usuario_id" not in session:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Sesión no iniciada"
+        }), 401
+
+    if session.get("rol") not in [
+        "SuperAdmin",
+        "Administrador"
+    ]:
+        return jsonify({
+            "ok": False,
+            "mensaje": "No autorizado"
+        }), 403
+
+    usuario = db.session.get(Usuario, usuario_id)
+    if not usuario:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Usuario no encontrado"
+        }), 404
+
+    if not puede_administrar_usuario(usuario):
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "Los administradores solo pueden cambiar contraseñas "
+                "de cajeros, usuarios de consulta y su propia cuenta"
+            )
+        }), 403
+
+    data = obtener_json_dict()
+    password = data.get("password") if data else None
+    if not isinstance(password, str) or len(password) < 6:
+        return jsonify({
+            "ok": False,
+            "mensaje": "La contraseña debe tener al menos 6 caracteres"
+        }), 400
+
+    usuario.password_hash = generate_password_hash(password)
+    db.session.commit()
+
+    return jsonify({
+        "ok": True,
+        "mensaje": f"Contraseña de {usuario.usuario} actualizada correctamente"
     })
 
 
@@ -2655,26 +2757,14 @@ def cambiar_estado_usuario(usuario_id):
             "mensaje": "Usuario no encontrado"
         }), 404
 
-    if usuario.id == session["usuario_id"] and not activo:
-
+    if not puede_administrar_usuario(usuario):
         return jsonify({
             "ok": False,
-            "mensaje": "No puedes desactivar tu propio usuario"
-        }), 400
-
-    if (
-        not activo
-        and usuario.rol == "SuperAdmin"
-        and Usuario.query.filter_by(
-            rol="SuperAdmin",
-            activo=True
-        ).count() <= 1
-    ):
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "No puedes desactivar al último SuperAdmin activo"
-        }), 400
+            "mensaje": (
+                "Los administradores solo pueden modificar cajeros, "
+                "usuarios de consulta y su propia cuenta"
+            )
+        }), 403
 
     usuario.activo = activo
     db.session.commit()
@@ -2724,25 +2814,14 @@ def eliminar_usuario(usuario_id):
             "mensaje": "Usuario no encontrado"
         }), 404
 
-    if usuario.id == session["usuario_id"]:
-
+    if not puede_administrar_usuario(usuario):
         return jsonify({
             "ok": False,
-            "mensaje": "No puedes eliminar tu propio usuario"
-        }), 400
-
-    if (
-        usuario.rol == "SuperAdmin"
-        and Usuario.query.filter_by(
-            rol="SuperAdmin",
-            activo=True
-        ).count() <= 1
-    ):
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "No puedes eliminar al último SuperAdmin activo"
-        }), 400
+            "mensaje": (
+                "Los administradores solo pueden eliminar cajeros, "
+                "usuarios de consulta y su propia cuenta"
+            )
+        }), 403
 
     referencias = [
         ("ventas", Venta),
