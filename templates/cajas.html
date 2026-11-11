@@ -1,0 +1,619 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+
+<div class="mb-4">
+
+    <h1 class="mb-1">
+        💰 Mis cajas
+    </h1>
+
+    <p class="text-muted mb-0">
+        Selecciona una caja para revisar las cuentas cobradas.
+    </p>
+
+</div>
+
+<div class="row g-4">
+
+    <div class="col-lg-5">
+
+        <div class="card card-kpi">
+
+            <div class="card-body">
+
+                <h4 class="mb-3">
+                    Histórico de cajas
+                </h4>
+
+                <div id="listaCajas">
+
+                    <div class="text-muted">
+                        Cargando cajas...
+                    </div>
+
+                </div>
+
+                <div
+                    id="sinCajas"
+                    class="text-center text-muted py-4 d-none"
+                >
+                    Todavía no tienes cajas registradas.
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="col-lg-7">
+
+        <div
+            id="mensajeSeleccionCaja"
+            class="card card-kpi"
+        >
+
+            <div class="card-body text-center text-muted py-5">
+
+                <div class="fs-1 mb-3">
+                    🧾
+                </div>
+
+                Selecciona una caja para consultar sus cuentas.
+
+            </div>
+
+        </div>
+
+        <div
+            id="detalleCaja"
+            class="d-none"
+        >
+
+            <div class="card card-kpi mb-4">
+
+                <div class="card-body">
+
+                    <div
+                        class="d-flex justify-content-between align-items-start"
+                    >
+
+                        <div>
+
+                            <small class="text-muted">
+                                Caja seleccionada
+                            </small>
+
+                            <h4 id="tituloDetalleCaja">
+                                Caja
+                            </h4>
+
+                        </div>
+
+                        <span
+                            id="estadoDetalleCaja"
+                            class="badge bg-secondary"
+                        >
+                        </span>
+
+                    </div>
+
+                    <div class="row g-3 mt-2">
+
+                        <div class="col-sm-6 col-xl-3">
+
+                            <small class="text-muted">
+                                Apertura
+                            </small>
+
+                            <div
+                                id="aperturaDetalleCaja"
+                                class="fw-bold"
+                            >
+                            </div>
+
+                        </div>
+
+                        <div class="col-sm-6 col-xl-3">
+
+                            <small class="text-muted">
+                                Cierre real
+                            </small>
+
+                            <div
+                                id="cierreDetalleCaja"
+                                class="fw-bold"
+                            >
+                            </div>
+
+                        </div>
+
+                        <div class="col-sm-6 col-xl-3">
+
+                            <small class="text-muted">
+                                Cuentas cobradas
+                            </small>
+
+                            <div
+                                id="numeroCuentasDetalle"
+                                class="fw-bold"
+                            >
+                            </div>
+
+                        </div>
+
+                        <div class="col-sm-6 col-xl-3">
+
+                            <small class="text-muted">
+                                Total cuentas
+                            </small>
+
+                            <div
+                                id="totalCuentasDetalle"
+                                class="fw-bold text-success"
+                            >
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <div id="cuentasCaja">
+
+            </div>
+
+            <div
+                id="sinCuentasCaja"
+                class="card card-kpi d-none"
+            >
+
+                <div class="card-body text-center text-muted py-4">
+
+                    Esta caja todavía no tiene cuentas confirmadas.
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+let cajaSeleccionadaId = null;
+
+function formatoDinero(valor) {
+
+    if (
+        valor === null ||
+        valor === undefined
+    ) {
+
+        return "-";
+    }
+
+    return "$" +
+        Number(valor).toLocaleString(
+            "es-CO"
+        );
+}
+
+
+async function cargarCajas() {
+
+    const response =
+        await fetch(
+            "/api/cajas"
+        );
+
+    const cajas =
+        await response.json();
+
+    const contenedor =
+        document.getElementById(
+            "listaCajas"
+        );
+
+    const sinCajas =
+        document.getElementById(
+            "sinCajas"
+        );
+
+    contenedor.innerHTML = "";
+
+    if (
+        !response.ok ||
+        !Array.isArray(cajas) ||
+        cajas.length === 0
+    ) {
+
+        sinCajas.classList.remove(
+            "d-none"
+        );
+
+        return;
+    }
+
+    sinCajas.classList.add(
+        "d-none"
+    );
+
+    cajas.forEach(caja => {
+
+        const boton =
+            document.createElement(
+                "button"
+            );
+
+        boton.type = "button";
+
+        boton.className =
+            "btn w-100 text-start border rounded-3 p-3 mb-2";
+
+        boton.innerHTML = `
+
+            <div
+                class="d-flex justify-content-between align-items-center"
+            >
+
+                <div>
+
+                    <strong>
+                        Caja #${caja.id}
+                    </strong>
+
+                    <div class="small text-muted">
+                        ${caja.fecha}
+                    </div>
+
+                </div>
+
+                <div class="text-end">
+
+                    <span
+                        class="badge ${
+                            caja.abierta
+                                ? "bg-success"
+                                : "bg-secondary"
+                        }"
+                    >
+                        ${
+                            caja.abierta
+                                ? "Abierta"
+                                : "Cerrada"
+                        }
+                    </span>
+
+                    <div class="small mt-1">
+                        Diferencia:
+                        ${formatoDinero(
+                            caja.diferencia
+                        )}
+                    </div>
+
+                </div>
+
+            </div>
+
+        `;
+
+        boton.addEventListener(
+            "click",
+            () => {
+                cargarDetalleCaja(
+                    caja.id
+                );
+            }
+        );
+
+        contenedor.appendChild(
+            boton
+        );
+    });
+}
+
+
+async function cargarDetalleCaja(
+    cajaId
+) {
+
+    cajaSeleccionadaId =
+        cajaId;
+
+    const response =
+        await fetch(
+            `/api/cajas/${cajaId}/detalle`
+        );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
+        alert(
+            resultado.mensaje ||
+            "No se pudo cargar la caja"
+        );
+
+        return;
+    }
+
+    const caja =
+        resultado.caja;
+
+    document.getElementById(
+        "mensajeSeleccionCaja"
+    ).classList.add(
+        "d-none"
+    );
+
+    document.getElementById(
+        "detalleCaja"
+    ).classList.remove(
+        "d-none"
+    );
+
+    document.getElementById(
+        "tituloDetalleCaja"
+    ).textContent =
+        `Caja #${caja.id} | ` +
+        caja.fecha_apertura;
+
+    const estado =
+        document.getElementById(
+            "estadoDetalleCaja"
+        );
+
+    estado.textContent =
+        caja.abierta
+            ? "Abierta"
+            : "Cerrada";
+
+    estado.className =
+        caja.abierta
+            ? "badge bg-success"
+            : "badge bg-secondary";
+
+    document.getElementById(
+        "aperturaDetalleCaja"
+    ).textContent =
+        formatoDinero(
+            caja.apertura
+        );
+
+    document.getElementById(
+        "cierreDetalleCaja"
+    ).textContent =
+        formatoDinero(
+            caja.cierre_real
+        );
+
+    document.getElementById(
+        "numeroCuentasDetalle"
+    ).textContent =
+        caja.numero_cuentas;
+
+    document.getElementById(
+        "totalCuentasDetalle"
+    ).textContent =
+        formatoDinero(
+            caja.total_cuentas
+        );
+
+    renderizarCuentasCaja(
+        resultado.cuentas
+    );
+}
+
+
+function renderizarCuentasCaja(
+    cuentas
+) {
+
+    const contenedor =
+        document.getElementById(
+            "cuentasCaja"
+        );
+
+    const sinCuentas =
+        document.getElementById(
+            "sinCuentasCaja"
+        );
+
+    contenedor.innerHTML = "";
+
+    if (cuentas.length === 0) {
+
+        sinCuentas.classList.remove(
+            "d-none"
+        );
+
+        return;
+    }
+
+    sinCuentas.classList.add(
+        "d-none"
+    );
+
+    cuentas.forEach(cuenta => {
+
+        const tarjeta =
+            document.createElement(
+                "div"
+            );
+
+        tarjeta.className =
+            "card card-kpi mb-3";
+
+        const productosHtml =
+            cuenta.productos.map(
+                producto => `
+
+                    <tr>
+
+                        <td>
+                            ${producto.nombre}
+                        </td>
+
+                        <td class="text-center">
+                            ${producto.cantidad}
+                        </td>
+
+                        <td class="text-end">
+                            ${formatoDinero(
+                                producto.precio_unitario
+                            )}
+                        </td>
+
+                        <td class="text-end fw-bold">
+                            ${formatoDinero(
+                                producto.subtotal
+                            )}
+                        </td>
+
+                    </tr>
+
+                `
+            ).join("");
+
+        tarjeta.innerHTML = `
+
+            <div class="card-body">
+
+                <div
+                    class="d-flex justify-content-between align-items-center"
+                >
+
+                    <div>
+
+                        <h5 class="mb-1">
+                            ${cuenta.nombre}
+                        </h5>
+
+                        <small class="text-muted">
+                            Cobrada:
+                            ${cuenta.fecha_cierre}
+                        </small>
+
+                    </div>
+
+                    <div class="text-end">
+
+                        <strong class="fs-5 text-success">
+                            ${formatoDinero(
+                                cuenta.total
+                            )}
+                        </strong>
+
+                        <div>
+
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-dark mt-2"
+                                data-accion="detalle"
+                            >
+                                Ver productos
+                            </button>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div
+                    class="detalle-productos d-none mt-3"
+                >
+
+                    <div class="table-responsive">
+
+                        <table class="table table-sm align-middle">
+
+                            <thead>
+
+                                <tr>
+
+                                    <th>Producto</th>
+
+                                    <th class="text-center">
+                                        Cantidad
+                                    </th>
+
+                                    <th class="text-end">
+                                        Precio
+                                    </th>
+
+                                    <th class="text-end">
+                                        Subtotal
+                                    </th>
+
+                                </tr>
+
+                            </thead>
+
+                            <tbody>
+
+                                ${productosHtml}
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        `;
+
+        const botonDetalle =
+            tarjeta.querySelector(
+                '[data-accion="detalle"]'
+            );
+
+        const detalle =
+            tarjeta.querySelector(
+                ".detalle-productos"
+            );
+
+        botonDetalle.addEventListener(
+            "click",
+            () => {
+
+                detalle.classList.toggle(
+                    "d-none"
+                );
+
+                botonDetalle.textContent =
+                    detalle.classList.contains(
+                        "d-none"
+                    )
+                        ? "Ver productos"
+                        : "Ocultar productos";
+            }
+        );
+
+        contenedor.appendChild(
+            tarjeta
+        );
+    });
+}
+
+
+cargarCajas();
+
+</script>
+
+{% endblock %}

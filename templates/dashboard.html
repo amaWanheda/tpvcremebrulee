@@ -1,0 +1,1269 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+
+<h1 class="mb-4">
+    💵 Caja
+</h1>
+
+
+<!-- CONTROL SUPERIOR -->
+
+
+
+<!-- MODAL DE APERTURA DE CAJA -->
+
+<div
+    class="modal fade"
+    id="modalAperturaCaja"
+    tabindex="-1"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+
+                <h5 class="modal-title">
+                    💰 Abrir caja
+                </h5>
+
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                >
+                </button>
+
+            </div>
+
+            <div class="modal-body">
+
+                <p class="text-muted">
+                    Introduce el dinero inicial para abrir.
+                </p>
+
+                <label
+                    for="aperturaCaja"
+                    class="form-label fw-semibold"
+                >
+                    Dinero inicial
+                </label>
+
+                <div class="input-group">
+
+                    <span class="input-group-text">
+                        $
+                    </span>
+
+                    <input
+                        type="number"
+                        id="aperturaCaja"
+                        class="form-control"
+                        min="0"
+                        placeholder="Importe de apertura"
+                    >
+
+                </div>
+
+            </div>
+
+            <div class="modal-footer">
+
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    data-bs-dismiss="modal"
+                >
+                    Cancelar
+                </button>
+
+                <button
+                    type="button"
+                    class="btn btn-success"
+                    onclick="abrirCaja()"
+                >
+                    Confirmar apertura
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- MODAL DE CIERRE DE CAJA -->
+
+<div
+    class="modal fade"
+    id="modalCierreCaja"
+    tabindex="-1"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+
+                <h5 class="modal-title">
+                    🔒 Cerrar caja
+                </h5>
+
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                >
+                </button>
+
+            </div>
+
+            <div class="modal-body">
+
+                <div class="mb-3">
+
+                    <label
+                        for="cierreCaja"
+                        class="form-label fw-semibold"
+                    >
+                        Total de dinero en efectivo <span class="text-danger">*</span>
+                    </label>
+
+                    <div class="input-group">
+
+                        <span class="input-group-text">
+                            $
+                        </span>
+
+                        <input
+                            type="number"
+                            id="cierreCaja"
+                            class="form-control"
+                            min="0"
+                            step="any"
+                            placeholder="Efectivo contado"
+                            required
+                        >
+
+                    </div>
+
+                </div>
+
+                <div class="form-check mb-3">
+
+                    <input
+                        type="checkbox"
+                        id="sinPagosElectronicos"
+                        class="form-check-input"
+                        onchange="actualizarFormularioCierreElectronico()"
+                    >
+
+                    <label
+                        for="sinPagosElectronicos"
+                        class="form-check-label"
+                    >
+                        No registrar transferencias ni pagos con tarjeta
+                    </label>
+
+                </div>
+
+                <fieldset id="camposPagosElectronicos">
+
+                    <legend class="fs-6 fw-semibold">
+                        Pagos electrónicos (opcionales)
+                    </legend>
+
+                    <label
+                        for="cierreTransferencia"
+                        class="form-label"
+                    >
+                        Total de transferencias
+                    </label>
+
+                    <div class="input-group mb-3">
+                        <span class="input-group-text">$</span>
+                        <input
+                            type="number"
+                            id="cierreTransferencia"
+                            class="form-control"
+                            min="0"
+                            step="any"
+                            placeholder="Opcional"
+                        >
+                    </div>
+
+                    <label
+                        for="cierreTarjeta"
+                        class="form-label"
+                    >
+                        Total de pagos con tarjeta
+                    </label>
+
+                    <div class="input-group">
+                        <span class="input-group-text">$</span>
+                        <input
+                            type="number"
+                            id="cierreTarjeta"
+                            class="form-control"
+                            min="0"
+                            step="any"
+                            placeholder="Opcional"
+                        >
+                    </div>
+
+                </fieldset>
+
+            </div>
+
+            <div class="modal-footer">
+
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    data-bs-dismiss="modal"
+                >
+                    Cancelar
+                </button>
+
+                <button
+                    type="button"
+                    id="confirmarCierreCaja"
+                    class="btn btn-danger"
+                    onclick="cerrarCaja()"
+                >
+                    Revisar cierre
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- MODAL DE CONFIRMACION DEL CIERRE -->
+
+<div
+    class="modal fade"
+    id="modalConfirmarCierreCaja"
+    tabindex="-1"
+    aria-labelledby="modalConfirmarCierreCajaTitulo"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalConfirmarCierreCajaTitulo">
+                    Confirmar datos del cierre
+                </h5>
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                ></button>
+            </div>
+
+            <div class="modal-body">
+                <p class="text-muted">
+                    Revisa los importes que ingresaste. Al confirmar, la caja se cerrará.
+                </p>
+                <ul class="list-group">
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Total de dinero en efectivo</span>
+                        <strong id="confirmarCierreEfectivo"></strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Total de transferencias</span>
+                        <strong id="confirmarCierreTransferencias"></strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Total de pagos con tarjeta</span>
+                        <strong id="confirmarCierreTarjeta"></strong>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    onclick="volverEditarCierreCaja()"
+                >
+                    Volver a editar
+                </button>
+                <button
+                    type="button"
+                    id="confirmarCierreFinal"
+                    class="btn btn-danger"
+                    onclick="confirmarCierreCaja()"
+                >
+                    Confirmar cierre de caja
+                </button>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- MODAL DE RESUMEN DEL CIERRE -->
+
+<div
+    class="modal fade"
+    id="modalResumenCierreCaja"
+    tabindex="-1"
+    aria-labelledby="modalResumenCierreCajaTitulo"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalResumenCierreCajaTitulo">
+                    Resumen de caja
+                </h5>
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                ></button>
+            </div>
+
+            <div class="modal-body">
+                <p class="text-muted">
+                    Resumen de los valores registrados para esta caja.
+                </p>
+
+                <ul class="list-group">
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Total de dinero en efectivo</span>
+                        <strong id="resumenCierreEfectivo"></strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Total de transferencias</span>
+                        <strong id="resumenCierreTransferencias"></strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Total de pagos con tarjeta</span>
+                        <strong id="resumenCierreTarjeta"></strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Total de gastos</span>
+                        <strong id="resumenCierreGastos"></strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Total de cuentas cobradas</span>
+                        <strong id="resumenCierreCuentas"></strong>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    class="btn btn-success"
+                    data-bs-dismiss="modal"
+                >
+                    Cerrar
+                </button>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- MODAL PARA SELECCIONAR LOS MEDIOS DE PAGO -->
+
+<div
+    class="modal fade"
+    id="modalSeleccionMetodosPago"
+    tabindex="-1"
+    aria-labelledby="modalSeleccionMetodosPagoTitulo"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <div>
+                    <h5
+                        class="modal-title"
+                        id="modalSeleccionMetodosPagoTitulo"
+                    >
+                        Métodos de pago
+                    </h5>
+                    <div
+                        id="nombreCuentaMetodoPago"
+                        class="small text-muted"
+                    >
+                    </div>
+                </div>
+
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                >
+                </button>
+            </div>
+
+            <div class="modal-body">
+                <p class="text-muted">
+                    Selecciona uno o varios medios de pago usados por el cliente.
+                </p>
+
+                <div class="d-flex justify-content-between mb-3">
+                    <span class="fw-semibold">Total de la cuenta</span>
+                    <strong id="totalCuentaMetodoPago"></strong>
+                </div>
+
+                <div class="form-check border rounded p-3 mb-2">
+                    <input
+                        type="checkbox"
+                        id="metodoEfectivo"
+                        class="form-check-input metodo-pago-checkbox ms-0 me-2"
+                    >
+                    <label class="form-check-label fw-semibold" for="metodoEfectivo">
+                        💵 Efectivo
+                    </label>
+                </div>
+
+                <div class="form-check border rounded p-3 mb-2">
+                    <input
+                        type="checkbox"
+                        id="metodoTransferencia"
+                        class="form-check-input metodo-pago-checkbox ms-0 me-2"
+                    >
+                    <label class="form-check-label fw-semibold" for="metodoTransferencia">
+                        🏦 Transferencia bancaria
+                    </label>
+                </div>
+
+                <div class="form-check border rounded p-3">
+                    <input
+                        type="checkbox"
+                        id="metodoTarjeta"
+                        class="form-check-input metodo-pago-checkbox ms-0 me-2"
+                    >
+                    <label class="form-check-label fw-semibold" for="metodoTarjeta">
+                        💳 Tarjeta
+                    </label>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    data-bs-dismiss="modal"
+                >
+                    Cancelar
+                </button>
+                <button
+                    type="button"
+                    id="continuarMetodosPago"
+                    class="btn btn-success"
+                    onclick="continuarSeleccionMetodosPago()"
+                >
+                    Continuar
+                </button>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- MODAL PARA CAPTURAR EL EFECTIVO RECIBIDO -->
+
+<div
+    class="modal fade"
+    id="modalEfectivoRecibido"
+    tabindex="-1"
+    aria-labelledby="modalEfectivoRecibidoTitulo"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title" id="modalEfectivoRecibidoTitulo">
+                        Efectivo recibido
+                    </h5>
+                    <div id="nombreCuentaEfectivoRecibido" class="small text-muted"></div>
+                </div>
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                ></button>
+            </div>
+
+            <div class="modal-body">
+                <label for="efectivoRecibidoCuenta" class="form-label fw-semibold">
+                    ¿Cuánto dinero te han dado?
+                </label>
+                <div class="input-group">
+                    <span class="input-group-text">$</span>
+                    <input
+                        type="number"
+                        id="efectivoRecibidoCuenta"
+                        class="form-control"
+                        min="0.01"
+                        step="0.01"
+                        placeholder="Importe recibido"
+                    >
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    onclick="volverASeleccionMetodosPago()"
+                >
+                    Atrás
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-success"
+                    onclick="continuarEfectivoRecibido()"
+                >
+                    Continuar
+                </button>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- MODAL PARA DISTRIBUIR EL TOTAL ENTRE LOS MEDIOS -->
+
+<div
+    class="modal fade"
+    id="modalCobroCuenta"
+    tabindex="-1"
+    aria-labelledby="modalCobroCuentaTitulo"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title" id="modalCobroCuentaTitulo">
+                        Distribuir el pago
+                    </h5>
+                    <div id="nombreCuentaCobro" class="small text-muted"></div>
+                </div>
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                ></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="d-flex justify-content-between mb-3">
+                    <span class="fw-semibold">Total de la cuenta</span>
+                    <strong id="totalCuentaCobro"></strong>
+                </div>
+
+                <div id="filaPagoEfectivo" class="mb-3">
+                    <label for="pagoEfectivoCuenta" class="form-label">💵 Efectivo</label>
+                    <div class="input-group">
+                        <span class="input-group-text">$</span>
+                        <input
+                            type="number"
+                            id="pagoEfectivoCuenta"
+                            class="form-control pago-cuenta-input"
+                            min="0"
+                            step="0.01"
+                            placeholder="0"
+                        >
+                    </div>
+                </div>
+
+                <div id="filaPagoTransferencia" class="mb-3">
+                    <label for="pagoTransferenciaCuenta" class="form-label">🏦 Transferencia bancaria</label>
+                    <div class="input-group">
+                        <span class="input-group-text">$</span>
+                        <input
+                            type="number"
+                            id="pagoTransferenciaCuenta"
+                            class="form-control pago-cuenta-input"
+                            min="0"
+                            step="0.01"
+                            placeholder="0"
+                        >
+                    </div>
+                </div>
+
+                <div id="filaPagoTarjeta" class="mb-3">
+                    <label for="pagoTarjetaCuenta" class="form-label">💳 Tarjeta</label>
+                    <div class="input-group">
+                        <span class="input-group-text">$</span>
+                        <input
+                            type="number"
+                            id="pagoTarjetaCuenta"
+                            class="form-control pago-cuenta-input"
+                            min="0"
+                            step="0.01"
+                            placeholder="0"
+                        >
+                    </div>
+                </div>
+
+                <div id="resumenDistribucionPago" class="d-flex justify-content-between border-top pt-3">
+                    <span id="estadoPagoCuenta" class="text-muted"></span>
+                    <strong id="restanteCuentaCobro"></strong>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    onclick="volverDesdeDistribucionPago()"
+                >
+                    Atrás
+                </button>
+                <button
+                    type="button"
+                    id="confirmarPagoCuenta"
+                    class="btn btn-success"
+                    onclick="mostrarResumenCobroCuenta()"
+                    disabled
+                >
+                    Revisar cobro
+                </button>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- MODAL DE RESUMEN Y CONFIRMACION DEL COBRO -->
+
+<div
+    class="modal fade"
+    id="modalResumenCobroCuenta"
+    tabindex="-1"
+    aria-labelledby="modalResumenCobroTitulo"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalResumenCobroTitulo">
+                    Resumen del cobro
+                </h5>
+                <button
+                    type="button"
+                    id="cerrarResumenCobro"
+                    class="btn-close"
+                    aria-label="Cerrar"
+                    onclick="cancelarFlujoCobro()"
+                ></button>
+            </div>
+
+            <div class="modal-body">
+                <div id="nombreCuentaResumenCobro" class="text-muted mb-3"></div>
+
+                <div class="d-flex justify-content-between border-bottom pb-2 mb-3">
+                    <span class="fw-semibold">Total a cobrar</span>
+                    <strong id="totalResumenCobro"></strong>
+                </div>
+
+                <h6>Medios de pago</h6>
+                <ul id="metodosResumenCobro" class="list-group mb-3"></ul>
+
+                <div class="d-flex justify-content-between border-top pt-3 mb-3">
+                    <span class="fw-semibold">Total de los medios de pago</span>
+                    <strong id="totalMediosPagoResumen"></strong>
+                </div>
+
+                <div id="detalleEfectivoResumen" class="border rounded p-3 d-none">
+                    <div class="d-flex justify-content-between">
+                        <span>Efectivo recibido</span>
+                        <strong id="efectivoRecibidoResumen"></strong>
+                    </div>
+                    <div class="d-flex justify-content-between mt-2">
+                        <span>Efectivo aplicado a la cuenta</span>
+                        <strong id="efectivoAplicadoResumen"></strong>
+                    </div>
+                    <div class="d-flex justify-content-between mt-2 text-success">
+                        <span>Devolver al cliente</span>
+                        <strong id="cambioResumen"></strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    id="cancelarResumenCobro"
+                    class="btn btn-outline-secondary"
+                    onclick="cancelarFlujoCobro()"
+                >
+                    Cancelar y volver a la cuenta
+                </button>
+                <button
+                    type="button"
+                    id="modificarResumenCobro"
+                    class="btn btn-outline-primary"
+                    onclick="volverADistribucionPago()"
+                >
+                    Modificar pago
+                </button>
+                <button
+                    type="button"
+                    id="confirmarCobroFinal"
+                    class="btn btn-success"
+                    onclick="confirmarCuentaSeleccionada()"
+                >
+                    Confirmar cobro
+                </button>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- MODAL DE GASTO DE CAJA -->
+
+<div
+    class="modal fade"
+    id="modalGastoCaja"
+    tabindex="-1"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+
+                <h5 class="modal-title">
+                    💸 Agregar gasto
+                </h5>
+
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                >
+                </button>
+
+            </div>
+
+            <div class="modal-body">
+
+                <p class="text-muted">
+                    Registra una salida pagada con el dinero de esta caja.
+                </p>
+
+                <label
+                    for="conceptoGastoCaja"
+                    class="form-label fw-semibold"
+                >
+                    Razón o concepto
+                </label>
+
+                <input
+                    type="text"
+                    id="conceptoGastoCaja"
+                    class="form-control mb-3"
+                    maxlength="200"
+                    placeholder="Ejemplo: compra de bolsas"
+                >
+
+                <label
+                    for="categoriaGastoCaja"
+                    class="form-label fw-semibold"
+                >
+                    Categoría
+                </label>
+
+                <select
+                    id="categoriaGastoCaja"
+                    class="form-select mb-3"
+                    required
+                >
+                    <option value="">Selecciona una categoría</option>
+                    <option value="Alimentación">Alimentación</option>
+                    <option value="Insumos">Insumos</option>
+                    <option value="Transporte">Transporte</option>
+                    <option value="Mantenimiento">Mantenimiento</option>
+                    <option value="Servicios">Servicios</option>
+                    <option value="Otros">Otros</option>
+                </select>
+
+                <label
+                    for="valorGastoCaja"
+                    class="form-label fw-semibold"
+                >
+                    Valor del gasto
+                </label>
+
+                <div class="input-group">
+
+                    <span class="input-group-text">
+                        $
+                    </span>
+
+                    <input
+                        type="number"
+                        id="valorGastoCaja"
+                        class="form-control"
+                        min="1"
+                        step="any"
+                        placeholder="Valor en COP"
+                    >
+
+                </div>
+
+            </div>
+
+            <div class="modal-footer">
+
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    data-bs-dismiss="modal"
+                >
+                    Cancelar
+                </button>
+
+                <button
+                    type="button"
+                    class="btn btn-danger"
+                    onclick="revisarGastoCaja()"
+                >
+                    Revisar gasto
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- MODAL DE CONFIRMACION DEL GASTO -->
+
+<div
+    class="modal fade"
+    id="modalConfirmarGastoCaja"
+    tabindex="-1"
+    aria-labelledby="modalConfirmarGastoCajaTitulo"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalConfirmarGastoCajaTitulo">
+                    Confirmar gasto
+                </h5>
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                ></button>
+            </div>
+
+            <div class="modal-body">
+                <p class="text-muted">
+                    Revisa los datos antes de registrar esta salida de dinero.
+                </p>
+
+                <div class="border rounded p-3">
+                    <div class="small text-muted">Concepto</div>
+                    <div id="resumenConceptoGasto" class="fw-semibold mb-3"></div>
+                    <div class="small text-muted">Categoría</div>
+                    <div id="resumenCategoriaGasto" class="fw-semibold mb-3"></div>
+                    <div class="small text-muted">Valor del gasto</div>
+                    <div id="resumenValorGasto" class="fs-4 fw-bold text-danger"></div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    onclick="volverEditarGastoCaja()"
+                >
+                    Volver a editar
+                </button>
+                <button
+                    type="button"
+                    id="confirmarRegistroGastoCaja"
+                    class="btn btn-danger"
+                    onclick="confirmarRegistroGastoCaja()"
+                >
+                    Confirmar y registrar
+                </button>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- MODAL DE NUEVA CUENTA -->
+
+<div
+    class="modal fade"
+    id="modalNuevaCuenta"
+    tabindex="-1"
+    aria-labelledby="modalNuevaCuentaTitulo"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <form
+            class="modal-content"
+            onsubmit="event.preventDefault(); crearCuenta();"
+        >
+
+            <div class="modal-header">
+
+                <h5
+                    class="modal-title"
+                    id="modalNuevaCuentaTitulo"
+                >
+                    Crear cuenta
+                </h5>
+
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                >
+                </button>
+
+            </div>
+
+            <div class="modal-body">
+
+                <label
+                    for="nombreNuevaCuenta"
+                    class="form-label"
+                >
+                    Nombre de la cuenta
+                </label>
+
+                <input
+                    type="text"
+                    id="nombreNuevaCuenta"
+                    class="form-control"
+                    maxlength="100"
+                    placeholder="Mesa 1, mostrador, pedido..."
+                    required
+                >
+
+            </div>
+
+            <div class="modal-footer">
+
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    data-bs-dismiss="modal"
+                >
+                    Cancelar
+                </button>
+
+                <button
+                    type="submit"
+                    class="btn btn-success"
+                >
+                    Crear cuenta
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</div>
+
+<!-- MODAL DE SELECCION DE PRODUCTOS -->
+
+<div
+    class="modal fade"
+    id="modalProductosCuenta"
+    tabindex="-1"
+    aria-labelledby="modalProductosCuentaTitulo"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+
+                <div>
+
+                    <h5
+                        class="modal-title"
+                        id="modalProductosCuentaTitulo"
+                    >
+                        Añadir productos
+                    </h5>
+
+                    <div
+                        id="subtituloProductosCuenta"
+                        class="small text-muted"
+                    >
+                    </div>
+
+                </div>
+
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                >
+                </button>
+
+            </div>
+
+            <div class="modal-body">
+
+                <button
+                    type="button"
+                    id="volverCategoriasProductos"
+                    class="btn btn-sm btn-outline-secondary mb-3 d-none"
+                    onclick="mostrarCategoriasProductosCuenta()"
+                >
+                    ← Categorías
+                </button>
+
+                <div
+                    id="categoriasProductosCuenta"
+                    class="selector-categorias-grid"
+                >
+                </div>
+
+                <div
+                    id="listaProductosCuenta"
+                    class="selector-productos-grid d-none"
+                >
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- CUENTAS ABIERTAS -->
+
+<div class="card card-kpi">
+
+    <div class="card-body">
+
+        <div class="card card-kpi mb-4">
+
+    <div class="card-body">
+
+        <div
+            class="d-flex flex-wrap justify-content-between align-items-center gap-3"
+        >
+
+            <!-- ESTADO ACTUAL -->
+
+            <div id="cajaContainer">
+
+                <div class="d-flex align-items-center gap-3">
+
+                    <span
+                        class="caja-estado-punto cerrada"
+                    >
+                    </span>
+
+                    <strong>
+                        Consultando caja...
+                    </strong>
+
+                </div>
+
+            </div>
+
+
+            <!-- ACCIONES -->
+
+            <div class="d-flex flex-wrap gap-2">
+
+                <button
+                    type="button"
+                    id="botonAccionCaja"
+                    class="btn btn-success"
+                    onclick="mostrarModalAperturaCaja()"
+                >
+                    Abrir caja
+                </button>
+
+                <button
+                    type="button"
+                    id="botonGastoCaja"
+                    class="btn btn-outline-danger"
+                    onclick="mostrarModalGastoCaja()"
+                >
+                    + Agregar gasto
+                </button>
+
+                <button
+                    type="button"
+                    class="btn btn-dark"
+                    onclick="mostrarModalNuevaCuenta()"
+                >
+                    + Nueva cuenta
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+        <!-- LISTA DE CUENTAS -->
+
+        <div
+            id="listaCuentas"
+            class="cuentas-grid mb-4"
+        >
+        </div>
+
+
+        <!-- MENSAJE CUANDO NO HAY CUENTAS -->
+
+        <div
+            id="mensajeSinCuenta"
+            class="text-center text-muted py-5"
+        >
+
+            <div class="fs-1 mb-3">
+                🧾
+            </div>
+
+            <div class="fw-semibold">
+                No hay cuentas abiertas
+            </div>
+
+            <small>
+                Pulsa «Nueva cuenta» para empezar un pedido.
+            </small>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ELEMENTOS OCULTOS QUE APP.JS TODAVÍA UTILIZA -->
+
+<div class="d-none">
+
+    <div id="estadoCajaMini">
+    </div>
+
+    <span id="ventasTotal">
+        $0
+    </span>
+
+    <span id="gastosTotal">
+        $0
+    </span>
+
+    <span id="resultado">
+        $0
+    </span>
+
+    <div id="dashboardKPI">
+    </div>
+
+    <div id="ventasLista">
+    </div>
+
+    <div id="gastosLista">
+    </div>
+
+    <input
+        type="text"
+        id="concepto"
+    >
+
+    <input
+        type="number"
+        id="valor"
+    >
+
+</div>
+
+
+<script
+    src="{{ url_for('static', filename='js/app.js') }}"
+>
+</script>
+
+{% endblock %}

@@ -1,0 +1,728 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+
+<div class="mb-4">
+
+    <h1 class="mb-1">
+        👥 Gestión de Usuarios
+    </h1>
+
+    <p class="text-muted mb-0">
+        Crea usuarios y consulta sus roles de acceso.
+    </p>
+
+</div>
+
+
+<!-- CREAR USUARIO -->
+
+<div class="card card-kpi mb-4">
+
+    <div class="card-body">
+
+        <h4 class="mb-1">
+            Crear usuario
+        </h4>
+
+        <p class="text-muted mb-4">
+            Define las credenciales y el nivel de acceso.
+        </p>
+
+        <div
+            id="mensajeUsuario"
+            class="alert d-none"
+            role="alert"
+        >
+        </div>
+
+        <form
+            id="formularioUsuario"
+            novalidate
+        >
+
+            <div class="row g-3">
+
+                <div class="col-12 col-md-4">
+
+                    <label
+                        for="usuarioNuevo"
+                        class="form-label fw-semibold"
+                    >
+                        Usuario
+                    </label>
+
+                    <input
+                        type="text"
+                        id="usuarioNuevo"
+                        class="form-control"
+                        placeholder="Ejemplo: cajero1"
+                        autocomplete="off"
+                        required
+                    >
+
+                </div>
+
+                <div class="col-12 col-md-4">
+
+                    <label
+                        for="passwordNuevo"
+                        class="form-label fw-semibold"
+                    >
+                        Contraseña
+                    </label>
+
+                    <div class="input-group">
+
+                        <input
+                            type="password"
+                            id="passwordNuevo"
+                            class="form-control"
+                            placeholder="Contraseña inicial"
+                            autocomplete="new-password"
+                            required
+                        >
+
+                        <button
+                            type="button"
+                            id="mostrarPasswordUsuario"
+                            class="btn btn-outline-secondary"
+                        >
+                            Mostrar
+                        </button>
+
+                    </div>
+
+                </div>
+
+                <div class="col-12 col-md-4">
+
+                    <label
+                        for="rolNuevo"
+                        class="form-label fw-semibold"
+                    >
+                        Rol
+                    </label>
+
+                    <select
+                        id="rolNuevo"
+                        class="form-select"
+                    >
+
+                        <option value="Administrador">
+                            Administrador
+                        </option>
+
+                        <option value="Cajero">
+                            Cajero
+                        </option>
+
+                        <option value="Consulta">
+                            Consulta
+                        </option>
+
+                    </select>
+
+                </div>
+
+            </div>
+
+            <button
+                type="submit"
+                id="botonCrearUsuario"
+                class="btn btn-dark mt-4"
+            >
+                + Crear usuario
+            </button>
+
+        </form>
+
+    </div>
+
+</div>
+
+
+<!-- LISTA DE USUARIOS -->
+
+<div class="card card-kpi">
+
+    <div class="card-body">
+
+        <div
+            class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"
+        >
+
+            <div>
+
+                <h4 class="mb-1">
+                    Usuarios existentes
+                </h4>
+
+                <small class="text-muted">
+                    Usuarios autorizados para acceder a Crème Brûlée.
+                </small>
+
+            </div>
+
+            <span
+                id="contadorUsuarios"
+                class="badge bg-dark"
+            >
+                0 usuario(s)
+            </span>
+
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table table-hover align-middle">
+
+                <thead>
+
+                    <tr>
+
+                        <th>Usuario</th>
+
+                        <th>Rol</th>
+
+                        <th>Estado</th>
+
+                        <th>Acciones</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody id="tablaUsuarios">
+
+                    <tr>
+
+                        <td
+                            colspan="4"
+                            class="text-center text-muted py-4"
+                        >
+                            Cargando usuarios...
+                        </td>
+
+                    </tr>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <div
+            id="sinUsuarios"
+            class="text-center text-muted py-5 d-none"
+        >
+
+            <div class="fs-1 mb-3">
+                👤
+            </div>
+
+            No hay usuarios registrados.
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<script>
+
+const formularioUsuario =
+    document.getElementById(
+        "formularioUsuario"
+    );
+
+const mensajeUsuario =
+    document.getElementById(
+        "mensajeUsuario"
+    );
+
+const botonCrearUsuario =
+    document.getElementById(
+        "botonCrearUsuario"
+    );
+
+const campoPasswordUsuario =
+    document.getElementById(
+        "passwordNuevo"
+    );
+
+
+formularioUsuario.addEventListener(
+    "submit",
+    async function (evento) {
+
+        evento.preventDefault();
+
+        await crearUsuario();
+    }
+);
+
+
+document.getElementById(
+    "mostrarPasswordUsuario"
+).addEventListener(
+    "click",
+    function () {
+
+        const esPassword =
+            campoPasswordUsuario.type ===
+            "password";
+
+        campoPasswordUsuario.type =
+            esPassword
+                ? "text"
+                : "password";
+
+        this.textContent =
+            esPassword
+                ? "Ocultar"
+                : "Mostrar";
+    }
+);
+
+
+function mostrarMensaje(
+    texto,
+    tipo
+) {
+
+    mensajeUsuario.textContent =
+        texto;
+
+    mensajeUsuario.className =
+        `alert alert-${tipo}`;
+}
+
+
+async function crearUsuario() {
+
+    const usuario =
+        document.getElementById(
+            "usuarioNuevo"
+        ).value.trim();
+
+    const password =
+        campoPasswordUsuario.value;
+
+    const rol =
+        document.getElementById(
+            "rolNuevo"
+        ).value;
+
+    if (
+        !usuario ||
+        !password
+    ) {
+
+        mostrarMensaje(
+            "Completa el usuario y la contraseña.",
+            "warning"
+        );
+
+        return;
+    }
+
+    if (password.length < 6) {
+
+        mostrarMensaje(
+            "La contraseña debe tener al menos 6 caracteres.",
+            "warning"
+        );
+
+        return;
+    }
+
+    const confirmacion = confirm(
+
+        "¿Quieres crear este usuario?\n\n" +
+
+        "Usuario: " +
+        usuario +
+
+        "\nRol: " +
+        rol
+    );
+
+    if (!confirmacion) {
+
+        return;
+    }
+
+    botonCrearUsuario.disabled = true;
+
+    botonCrearUsuario.textContent =
+        "Creando...";
+
+    try {
+
+        const response =
+            await fetch(
+                "/api/usuarios",
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/json"
+                    },
+
+                    body: JSON.stringify({
+                        usuario,
+                        password,
+                        rol
+                    })
+                }
+            );
+
+        const resultado =
+            await response.json();
+
+        if (
+            !response.ok ||
+            !resultado.ok
+        ) {
+
+            mostrarMensaje(
+                resultado.mensaje ||
+                "No se pudo crear el usuario.",
+                "danger"
+            );
+
+            return;
+        }
+
+        mostrarMensaje(
+            "Usuario creado correctamente.",
+            "success"
+        );
+
+        formularioUsuario.reset();
+
+        document.getElementById(
+            "rolNuevo"
+        ).value =
+            "Administrador";
+
+        campoPasswordUsuario.type =
+            "password";
+
+        document.getElementById(
+            "mostrarPasswordUsuario"
+        ).textContent =
+            "Mostrar";
+
+        await cargarUsuarios();
+
+    } catch (error) {
+
+        mostrarMensaje(
+            "No se pudo conectar con el servidor.",
+            "danger"
+        );
+
+    } finally {
+
+        botonCrearUsuario.disabled = false;
+
+        botonCrearUsuario.textContent =
+            "+ Crear usuario";
+    }
+}
+
+
+async function cargarUsuarios() {
+
+    const response =
+        await fetch(
+            "/api/usuarios"
+        );
+
+    const resultado =
+        await response.json();
+
+    const tabla =
+        document.getElementById(
+            "tablaUsuarios"
+        );
+
+    const sinUsuarios =
+        document.getElementById(
+            "sinUsuarios"
+        );
+
+    tabla.innerHTML = "";
+
+    if (
+        !response.ok ||
+        !Array.isArray(resultado)
+    ) {
+
+        tabla.innerHTML = `
+
+            <tr>
+
+                <td
+                    colspan="4"
+                    class="text-center text-danger py-4"
+                >
+                    No se pudieron cargar los usuarios.
+                </td>
+
+            </tr>
+
+        `;
+
+        return;
+    }
+
+    document.getElementById(
+        "contadorUsuarios"
+    ).textContent =
+        `${resultado.length} usuario(s)`;
+
+    if (resultado.length === 0) {
+
+        sinUsuarios.classList.remove(
+            "d-none"
+        );
+
+        return;
+    }
+
+    sinUsuarios.classList.add(
+        "d-none"
+    );
+
+    resultado.forEach(
+        usuario => {
+
+            const fila =
+                document.createElement(
+                    "tr"
+                );
+
+            let claseRol =
+                "bg-secondary";
+
+            if (
+                usuario.rol ===
+                "SuperAdmin"
+            ) {
+
+                claseRol =
+                    "bg-dark";
+            }
+
+            if (
+                usuario.rol ===
+                "Administrador"
+            ) {
+
+                claseRol =
+                    "bg-primary";
+            }
+
+            if (
+                usuario.rol ===
+                "Cajero"
+            ) {
+
+                claseRol =
+                    "bg-warning text-dark";
+            }
+
+            if (
+                usuario.rol ===
+                "Consulta"
+            ) {
+
+                claseRol =
+                    "bg-info text-dark";
+            }
+
+            fila.innerHTML = `
+
+                <td>
+
+                    <div class="d-flex align-items-center gap-3">
+
+                        <div
+                            class="rounded-circle bg-light border d-flex align-items-center justify-content-center"
+                            style="
+                                width:42px;
+                                height:42px;
+                                font-size:20px;
+                            "
+                        >
+                            👤
+                        </div>
+
+                        <strong>
+                            ${usuario.usuario}
+                        </strong>
+
+                    </div>
+
+                </td>
+
+                <td>
+
+                    <span
+                        class="badge ${claseRol}"
+                    >
+                        ${usuario.rol}
+                    </span>
+
+                </td>
+
+                <td>
+
+                    <span
+                        class="badge ${
+                            usuario.activo
+                                ? "bg-success"
+                                : "bg-secondary"
+                        }"
+                    >
+                        ${
+                            usuario.activo
+                                ? "Activo"
+                                : "Inactivo"
+                        }
+                    </span>
+
+                </td>
+
+                <td>
+
+                    <div class="d-flex flex-wrap gap-2">
+
+                        <button
+                            type="button"
+                            class="btn btn-sm ${
+                                usuario.activo
+                                    ? "btn-outline-warning"
+                                    : "btn-outline-success"
+                            }"
+                            data-accion-usuario="estado"
+                            data-usuario-id="${usuario.id}"
+                            data-activo="${!usuario.activo}"
+                            ${usuario.es_actual ? "disabled title=\"No puedes cambiar el estado de tu propio usuario\"" : ""}
+                        >
+                            ${usuario.activo ? "Desactivar" : "Activar"}
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-danger"
+                            data-accion-usuario="eliminar"
+                            data-usuario-id="${usuario.id}"
+                            ${usuario.es_actual ? "disabled title=\"No puedes eliminar tu propio usuario\"" : ""}
+                        >
+                            Eliminar
+                        </button>
+
+                    </div>
+
+                </td>
+
+            `;
+
+            tabla.appendChild(
+                fila
+            );
+        }
+    );
+
+    tabla.querySelectorAll("[data-accion-usuario]").forEach(
+        boton => {
+            boton.addEventListener(
+                "click",
+                gestionarUsuario
+            );
+        }
+    );
+}
+
+async function gestionarUsuario(evento) {
+
+    const boton = evento.currentTarget;
+    const usuarioId = boton.dataset.usuarioId;
+    const accion = boton.dataset.accionUsuario;
+
+    if (accion === "eliminar") {
+        if (!confirm(
+            "¿Eliminar este usuario por completo? Esta acción no se puede deshacer."
+        )) {
+            return;
+        }
+    } else {
+        const nuevoEstado = boton.dataset.activo === "true";
+        const accionTexto = nuevoEstado ? "activar" : "desactivar";
+
+        if (!confirm(`¿Quieres ${accionTexto} este usuario?`)) {
+            return;
+        }
+    }
+
+    boton.disabled = true;
+
+    try {
+        const eliminar = accion === "eliminar";
+        const response = await fetch(
+            eliminar
+                ? `/api/usuarios/${usuarioId}`
+                : `/api/usuarios/${usuarioId}/estado`,
+            {
+                method: eliminar ? "DELETE" : "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                ...(eliminar
+                    ? {}
+                    : {
+                        body: JSON.stringify({
+                            activo: boton.dataset.activo === "true"
+                        })
+                    })
+            }
+        );
+
+        const resultado = await response.json();
+
+        if (!response.ok || !resultado.ok) {
+            mostrarMensaje(
+                resultado.mensaje ||
+                "No se pudo completar la acción sobre el usuario.",
+                "danger"
+            );
+            return;
+        }
+
+        mostrarMensaje(
+            resultado.mensaje,
+            "success"
+        );
+        await cargarUsuarios();
+    } catch (error) {
+        mostrarMensaje(
+            "No se pudo conectar con el servidor.",
+            "danger"
+        );
+    } finally {
+        boton.disabled = false;
+    }
+}
+
+
+cargarUsuarios();
+
+</script>
+
+{% endblock %}

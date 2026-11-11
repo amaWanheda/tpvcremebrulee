@@ -1,0 +1,504 @@
+from flask_sqlalchemy import SQLAlchemy
+from datetime import datetime
+
+db = SQLAlchemy()
+
+
+class Producto(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    nombre = db.Column(
+        db.String(100),
+        nullable=False
+    )
+
+    precio = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    categoria = db.Column(
+        db.String(50),
+        nullable=False,
+        default="Otros"
+    )
+
+    activo = db.Column(
+        db.Boolean,
+        default=True
+    )
+
+class Venta(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    producto = db.Column(
+        db.String(100),
+        nullable=False
+    )
+
+    precio = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    metodo_pago = db.Column(
+        db.String(20),
+        nullable=False,
+        default="Efectivo"
+    )
+
+    fecha = db.Column(
+        db.DateTime,
+        default=datetime.now
+    )
+
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=False
+    )
+
+    caja_id = db.Column(
+        db.Integer,
+        db.ForeignKey("caja.id"),
+        nullable=False
+    )
+
+class Gasto(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    concepto = db.Column(
+        db.String(200),
+        nullable=False
+    )
+
+    categoria = db.Column(
+        db.String(50),
+        nullable=False,
+        default="Otros"
+    )
+
+    valor = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    fecha = db.Column(
+        db.DateTime,
+        default=datetime.now
+    )
+
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=False
+    )
+
+    caja_id = db.Column(
+        db.Integer,
+        db.ForeignKey("caja.id"),
+        nullable=False
+    )
+
+class Caja(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    fecha = db.Column(
+        db.DateTime,
+        default=datetime.now
+    )
+
+    fecha_cierre = db.Column(
+    db.DateTime,
+    nullable=True
+)
+
+    apertura = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    cierre_real = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    cierre_efectivo = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    cierre_transferencia = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    cierre_tarjeta = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    diferencia = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    abierta = db.Column(
+        db.Boolean,
+        default=True
+    )
+
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=False
+    )
+
+class Inventario(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    nombre = db.Column(
+        db.String(100),
+        nullable=False
+    )
+
+    stock = db.Column(
+        db.Float,
+        default=0
+    )
+
+    categoria = db.Column(
+        db.String(50),
+        nullable=False,
+        default="Otros"
+    )
+
+    unidad = db.Column(
+        db.String(20),
+        default="und"
+    )
+
+    precio_compra = db.Column(
+        db.Float,
+        default=0
+    )
+
+    precio_unitario = db.Column(
+        db.Float,
+        nullable=False,
+        default=0
+    )
+
+class Compra(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    fecha = db.Column(
+        db.DateTime,
+        default=datetime.now,
+        nullable=False
+    )
+
+    producto = db.Column(
+        db.String(100),
+        nullable=False
+    )
+
+    cantidad = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    unidad = db.Column(
+        db.String(20),
+        nullable=False
+    )
+
+    precio = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=True
+    )
+
+class AjusteInventario(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    fecha = db.Column(
+        db.DateTime,
+        default=datetime.now,
+        nullable=False
+    )
+
+    inventario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inventario.id"),
+        nullable=False
+    )
+
+    producto = db.Column(
+        db.String(100),
+        nullable=False
+    )
+
+    stock_anterior = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    stock_nuevo = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    variacion = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    unidad = db.Column(
+        db.String(20),
+        nullable=False
+    )
+
+    motivo = db.Column(
+        db.String(250),
+        nullable=False
+    )
+
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=False
+    )    
+
+class Consumo(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    fecha = db.Column(
+        db.DateTime,
+        default=datetime.now
+    )
+
+    producto = db.Column(
+        db.String(100),
+        nullable=False
+    )
+
+    cantidad = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    unidad = db.Column(
+        db.String(20),
+        nullable=False
+    )
+
+    motivo = db.Column(
+        db.String(200),
+        nullable=False
+    )
+
+class Usuario(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    usuario = db.Column(
+        db.String(100),
+        unique=True,
+        nullable=False
+    )
+
+    password_hash = db.Column(
+        db.String(255),
+        nullable=False
+    )
+
+    rol = db.Column(
+        db.String(50),
+        nullable=False
+    )
+
+    activo = db.Column(
+        db.Boolean,
+        default=True
+    )
+
+class Cuenta(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    nombre = db.Column(
+        db.String(100),
+        nullable=False
+    )
+
+    estado = db.Column(
+        db.String(20),
+        nullable=False,
+        default="abierta"
+    )
+
+    fecha_creacion = db.Column(
+        db.DateTime,
+        default=datetime.now
+    )
+
+    fecha_cierre = db.Column(
+        db.DateTime,
+        nullable=True
+    )
+
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=False
+    )
+
+    caja_id = db.Column(
+    db.Integer,
+    db.ForeignKey("caja.id"),
+    nullable=True
+    )
+
+    metodo_pago = db.Column(
+        db.String(20),
+        nullable=True
+    )
+
+    pago_efectivo = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    pago_transferencia = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    pago_tarjeta = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    efectivo_recibido = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    cambio_devuelto = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+
+class DetalleCuenta(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    cuenta_id = db.Column(
+        db.Integer,
+        db.ForeignKey("cuenta.id"),
+        nullable=False
+    )
+
+    producto_id = db.Column(
+        db.Integer,
+        db.ForeignKey("producto.id"),
+        nullable=False
+    )
+
+    producto_nombre = db.Column(
+        db.String(100),
+        nullable=False
+    )
+
+    precio_unitario = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    cantidad = db.Column(
+        db.Integer,
+        nullable=False,
+        default=1
+    )
+
+class MovimientoFondo(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    fecha = db.Column(
+        db.DateTime,
+        default=datetime.now,
+        nullable=False
+    )
+
+    concepto = db.Column(
+        db.String(200),
+        nullable=False
+    )
+
+    categoria = db.Column(
+        db.String(50),
+        nullable=False
+    )
+
+    valor = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=False
+    )

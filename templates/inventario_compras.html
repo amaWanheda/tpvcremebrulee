@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+
+<div
+    class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"
+>
+
+    <div>
+
+        <h1 class="mb-1">
+            🧾 Historial de compras
+        </h1>
+
+        <p class="text-muted mb-0">
+            Consulta las entradas de mercancía registradas.
+        </p>
+
+    </div>
+
+    <a
+        href="/inventario"
+        class="btn btn-outline-dark"
+    >
+        ← Volver al inventario
+    </a>
+
+</div>
+
+
+<div class="card card-kpi">
+
+    <div class="card-body">
+
+        <div
+            class="d-flex justify-content-between align-items-center mb-4"
+        >
+
+            <h4 class="mb-0">
+                Compras registradas
+            </h4>
+
+            <span class="badge bg-dark">
+                {{ total_registros }} compra(s)
+            </span>
+
+        </div>
+
+
+        {% if compras %}
+
+        <div class="table-responsive">
+
+            <table class="table table-hover align-middle">
+
+                <thead>
+
+                    <tr>
+
+                        <th>Fecha</th>
+
+                        <th>Producto</th>
+
+                        <th class="text-end">
+                            Cantidad
+                        </th>
+
+                        <th>Unidad</th>
+
+                        <th class="text-end">
+                            Precio total
+                        </th>
+
+                        <th>Registrado por</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for compra in compras %}
+
+                    <tr>
+
+                        <td>
+                            {{ compra.fecha.strftime(
+                                "%d/%m/%Y %H:%M"
+                            ) }}
+                        </td>
+
+                        <td>
+
+                            <strong>
+                                {{ compra.producto }}
+                            </strong>
+
+                        </td>
+
+                        <td class="text-end">
+                            {{ compra.cantidad }}
+                        </td>
+
+                        <td>
+                            {{ compra.unidad }}
+                        </td>
+
+                        <td class="text-end fw-bold">
+
+                            ${{ "{:,.0f}".format(
+                                compra.precio
+                            ).replace(",", ".") }}
+
+                        </td>
+
+                        <td>
+
+                            <span class="badge bg-light text-dark border">
+                                {{ compra.usuario }}
+                            </span>
+
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        {% else %}
+
+        <div class="text-center text-muted py-5">
+
+            <div class="fs-1 mb-3">
+                🛒
+            </div>
+
+            Todavía no hay compras registradas.
+
+        </div>
+
+        {% endif %}
+
+
+        {% if total_paginas > 1 %}
+
+        <nav
+            class="mt-4"
+            aria-label="Páginas del historial de compras"
+        >
+
+            <ul
+                class="pagination justify-content-center mb-2"
+            >
+
+                <li
+                    class="page-item
+                    {% if pagina_actual == 1 %}
+                    disabled
+                    {% endif %}"
+                >
+
+                    <a
+                        class="page-link"
+                        href="{{ url_for(
+                            'historial_compras_inventario',
+                            pagina=pagina_actual - 1
+                        ) }}"
+                    >
+                        «
+                    </a>
+
+                </li>
+
+                {% for numero in range(
+                    1,
+                    total_paginas + 1
+                ) %}
+
+                <li
+                    class="page-item
+                    {% if numero == pagina_actual %}
+                    active
+                    {% endif %}"
+                >
+
+                    <a
+                        class="page-link"
+                        href="{{ url_for(
+                            'historial_compras_inventario',
+                            pagina=numero
+                        ) }}"
+                    >
+                        {{ numero }}
+                    </a>
+
+                </li>
+
+                {% endfor %}
+
+                <li
+                    class="page-item
+                    {% if pagina_actual == total_paginas %}
+                    disabled
+                    {% endif %}"
+                >
+
+                    <a
+                        class="page-link"
+                        href="{{ url_for(
+                            'historial_compras_inventario',
+                            pagina=pagina_actual + 1
+                        ) }}"
+                    >
+                        »
+                    </a>
+
+                </li>
+
+            </ul>
+
+        </nav>
+
+        <div class="text-center text-muted small">
+
+            Página {{ pagina_actual }}
+            de {{ total_paginas }}
+
+            ·
+
+            {{ total_registros }}
+            compra(s)
+
+        </div>
+
+        {% endif %}
+
+    </div>
+
+</div>
+
+{% endblock %}

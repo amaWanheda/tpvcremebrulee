@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Compras</title>
+</head>
+
+<body>
+
+<h1>🛒 Compras</h1>
+
+<p>
+    <a href="/">
+        ⬅ Volver
+    </a>
+</p>
+
+<h2>Registrar compra</h2>
+
+<input
+    type="text"
+    id="nombre"
+    placeholder="Producto"
+>
+
+<br><br>
+
+<input
+    type="number"
+    id="cantidad"
+    placeholder="Cantidad"
+>
+
+<br><br>
+
+<input
+    type="text"
+    id="unidad"
+    placeholder="kg, und..."
+>
+
+<br><br>
+
+<input
+    type="number"
+    id="precio"
+    placeholder="Precio"
+>
+
+<br><br>
+
+<button onclick="registrarCompra()">
+    Registrar Compra
+</button>
+<hr>
+
+<h2>📋 Histórico de Compras</h2>
+
+<table border="1">
+
+    <thead>
+
+        <tr>
+
+            <th>Fecha</th>
+
+            <th>Producto</th>
+
+            <th>Cantidad</th>
+
+            <th>Unidad</th>
+
+            <th>Precio</th>
+
+        </tr>
+
+    </thead>
+
+    <tbody id="tablaCompras">
+
+    </tbody>
+
+</table>
+<script>
+
+async function registrarCompra(){
+
+    await fetch(
+        "/api/compras",
+        {
+            method:"POST",
+
+            headers:{
+                "Content-Type":
+                "application/json"
+            },
+
+            body:JSON.stringify({
+
+                nombre:
+                    document.getElementById("nombre").value,
+
+                cantidad:
+                    document.getElementById("cantidad").value,
+
+                unidad:
+                    document.getElementById("unidad").value,
+
+                precio:
+                    document.getElementById("precio").value
+
+            })
+        }
+    );
+
+    alert(
+        "Compra registrada"
+    );
+
+    document.getElementById("nombre").value = "";
+document.getElementById("cantidad").value = "";
+document.getElementById("unidad").value = "";
+document.getElementById("precio").value = "";
+
+
+}
+
+async function cargarCompras(){
+
+    const response =
+        await fetch(
+            "/api/compras"
+        );
+
+    const compras =
+        await response.json();
+
+    const tabla =
+        document.getElementById(
+            "tablaCompras"
+        );
+
+    tabla.innerHTML = "";
+
+    compras.forEach(compra => {
+
+        tabla.innerHTML += `
+
+            <tr>
+
+                <td>${compra.fecha}</td>
+
+                <td>${compra.producto}</td>
+
+                <td>${compra.cantidad}</td>
+
+                <td>${compra.unidad}</td>
+
+                <td>
+    ${Number(compra.precio).toLocaleString("es-CO")} COP
+</td>
+
+            </tr>
+
+        `;
+
+    });
+
+}
+
+</script>
+
+</body>
+
+</html>

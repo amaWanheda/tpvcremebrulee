@@ -1,0 +1,811 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+
+<div class="mb-4">
+
+    <h1 class="mb-1">
+        📦 Gestión de Productos
+    </h1>
+
+    <p class="text-muted mb-0">
+        Crea productos, actualiza sus precios y controla su disponibilidad.
+    </p>
+
+</div>
+
+
+<!-- CREAR PRODUCTO -->
+
+<div class="card card-kpi mb-4">
+
+    <div class="card-body">
+
+        <h4 class="mb-4">
+            Nuevo producto
+        </h4>
+
+        <div class="row g-3">
+
+            <div class="col-12 col-md-4">
+
+                <label
+                    for="nombre"
+                    class="form-label"
+                >
+                    Nombre
+                </label>
+
+                <input
+                    type="text"
+                    id="nombre"
+                    class="form-control"
+                    placeholder="Nombre del producto"
+                >
+
+            </div>
+
+            <div class="col-12 col-md-4">
+
+                <label
+                    for="categoria"
+                    class="form-label"
+                >
+                    Categoría
+                </label>
+
+                <input
+                    type="text"
+                    id="categoria"
+                    class="form-control"
+                    list="categoriasProductos"
+                    maxlength="50"
+                    placeholder="Escribe una categoría o elige una existente"
+                    required
+                >
+                <datalist id="categoriasProductos">
+                    {% for categoria_existente in categorias %}
+                    <option value="{{ categoria_existente }}">
+                    {% endfor %}
+                </datalist>
+
+            </div>
+
+            <div class="col-12 col-md-4">
+
+                <label
+                    for="precio"
+                    class="form-label"
+                >
+                    Precio
+                </label>
+
+                <div class="input-group">
+
+                    <span class="input-group-text">
+                        $
+                    </span>
+
+                    <input
+                        type="number"
+                        id="precio"
+                        class="form-control"
+                        min="1"
+                        placeholder="Precio en COP"
+                    >
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <button
+            type="button"
+            class="btn btn-dark mt-4"
+            onclick="confirmarCreacionProducto()"
+        >
+            + Crear producto
+        </button>
+
+    </div>
+
+</div>
+
+
+<!-- LISTA DE PRODUCTOS -->
+
+<div class="card card-kpi">
+
+    <div class="card-body">
+
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+            <h4 class="mb-0">
+                Productos registrados
+            </h4>
+
+            <form
+                method="get"
+                action="{{ url_for('pantalla_productos') }}"
+                class="d-flex flex-wrap align-items-end gap-2"
+            >
+                <div>
+                    <label for="filtroCategoriaProducto" class="form-label mb-1">
+                        Filtrar por categoría
+                    </label>
+                    <select
+                        id="filtroCategoriaProducto"
+                        name="categoria"
+                        class="form-select"
+                    >
+                        <option value="">Todas las categorías</option>
+                        {% for categoria_existente in categorias %}
+                        <option
+                            value="{{ categoria_existente }}"
+                            {% if categoria_existente == categoria_actual %}selected{% endif %}
+                        >
+                            {{ categoria_existente }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-dark">
+                    Filtrar
+                </button>
+                {% if categoria_actual %}
+                <a
+                    href="{{ url_for('pantalla_productos') }}"
+                    class="btn btn-outline-secondary"
+                >
+                    Limpiar
+                </a>
+                {% endif %}
+                <span class="badge bg-dark">
+                    {{ total_registros }} producto(s)
+                </span>
+            </form>
+
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table table-hover align-middle">
+
+                <thead>
+
+                    <tr>
+
+                        <th>Nombre</th>
+
+                        <th>Categoría</th>
+
+                        <th style="min-width:170px;">
+                            Precio
+                        </th>
+
+                        <th>Estado</th>
+
+                        <th style="min-width:260px;">
+                            Acciones
+                        </th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for producto in productos %}
+
+                    <tr
+                        id="fila-producto-{{ producto.id }}"
+                        data-categoria="{{ producto.categoria }}"
+                    >
+                    
+                        <td>
+
+                            <strong>
+                                {{ producto.nombre }}
+                            </strong>
+
+                        </td>
+
+                        <td>
+
+                            <span class="badge bg-light text-dark border">
+
+                                {{ producto.categoria }}
+
+                            </span>
+
+                        </td>
+
+                        <td>
+
+                            <div class="input-group input-group-sm">
+
+                                <span class="input-group-text">
+                                    $
+                                </span>
+
+                                <input
+                                    type="number"
+                                    id="precio-{{ producto.id }}"
+                                    class="form-control"
+                                    min="1"
+                                    value="{{ producto.precio|int }}"
+                                    data-precio-original="{{ producto.precio|int }}"
+                                    disabled
+                                >
+
+                            </div>
+
+                        </td>
+
+                        <td>
+
+                            {% if producto.activo %}
+
+                            <span class="badge bg-success">
+                                Activo
+                            </span>
+
+                            {% else %}
+
+                            <span class="badge bg-secondary">
+                                Inactivo
+                            </span>
+
+                            {% endif %}
+
+                        </td>
+
+                        <td>
+
+                            <div class="d-flex flex-wrap gap-2">
+
+                                <button
+                                    type="button"
+                                    id="boton-editar-{{ producto.id }}"
+                                    class="btn btn-sm btn-primary"
+                                    onclick="editarProducto(
+                                        {{ producto.id }}
+                                    )"
+                                >
+                                    Editar precio
+                                </button>
+
+                                <button
+                                    type="button"
+                                    id="boton-cancelar-{{ producto.id }}"
+                                    class="btn btn-sm btn-outline-secondary d-none"
+                                    onclick="cancelarEdicion(
+                                        {{ producto.id }}
+                                    )"
+                                >
+                                    Cancelar
+                                </button>
+
+                                {% if producto.activo %}
+
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-danger"
+                                    onclick="desactivarProducto(
+                                        {{ producto.id }}
+                                    )"
+                                >
+                                    Desactivar
+                                </button>
+
+                                {% else %}
+
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-success"
+                                    onclick="activarProducto(
+                                        {{ producto.id }}
+                                    )"
+                                >
+                                    Activar
+                                </button>
+
+                                {% endif %}
+
+                            </div>
+
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        <div class="table-responsive">
+
+            {% if total_paginas > 1 %}
+
+<nav
+    class="mt-4"
+    aria-label="Páginas de productos"
+>
+
+    <ul
+        class="pagination justify-content-center mb-2"
+    >
+
+        <li
+            class="page-item
+            {% if pagina_actual == 1 %}
+            disabled
+            {% endif %}"
+        >
+
+            <a
+                class="page-link"
+                href="{{ url_for(
+                    'pantalla_productos',
+                    pagina=pagina_actual - 1,
+                    categoria=categoria_actual
+                ) }}"
+            >
+                «
+            </a>
+
+        </li>
+
+        {% for numero in range(
+            1,
+            total_paginas + 1
+        ) %}
+
+        <li
+            class="page-item
+            {% if numero == pagina_actual %}
+            active
+            {% endif %}"
+        >
+
+            <a
+                class="page-link"
+                href="{{ url_for(
+                    'pantalla_productos',
+                    pagina=numero,
+                    categoria=categoria_actual
+                ) }}"
+            >
+                {{ numero }}
+            </a>
+
+        </li>
+
+        {% endfor %}
+
+        <li
+            class="page-item
+            {% if pagina_actual == total_paginas %}
+            disabled
+            {% endif %}"
+        >
+
+            <a
+                class="page-link"
+                href="{{ url_for(
+                    'pantalla_productos',
+                    pagina=pagina_actual + 1,
+                    categoria=categoria_actual
+                ) }}"
+            >
+                »
+            </a>
+
+        </li>
+
+    </ul>
+
+</nav>
+
+<div class="text-center text-muted small">
+
+    Página {{ pagina_actual }}
+    de {{ total_paginas }}
+
+    ·
+
+    {{ total_registros }}
+    producto(s) registrados
+
+</div>
+
+{% endif %}
+
+    </div>
+
+</div>
+
+
+<script>
+
+async function confirmarCreacionProducto() {
+
+    const nombre =
+        document.getElementById(
+            "nombre"
+        ).value.trim();
+
+    const categoria =
+        document.getElementById(
+            "categoria"
+        ).value.trim();
+
+    const precio =
+        Number(
+            document.getElementById(
+                "precio"
+            ).value
+        );
+
+    if (
+        !nombre ||
+        !categoria ||
+        categoria.length > 50 ||
+        !precio ||
+        precio <= 0
+    ) {
+
+        alert(
+            "Completa el nombre, una categoría válida y un precio mayor que cero"
+        );
+
+        return;
+    }
+
+    const confirmacion = confirm(
+
+        "¿Quieres crear este producto?\n\n" +
+
+        "Producto: " +
+        nombre +
+
+        "\nCategoría: " +
+        categoria +
+
+        "\nPrecio: $" +
+        precio.toLocaleString(
+            "es-CO"
+        ) +
+
+        " COP"
+    );
+
+    if (!confirmacion) {
+
+        return;
+    }
+
+    await crearProducto(
+        nombre,
+        categoria,
+        precio
+    );
+}
+
+
+async function crearProducto(
+    nombre,
+    categoria,
+    precio
+) {
+
+    const response = await fetch(
+        "/api/productos",
+        {
+            method: "POST",
+
+            headers: {
+                "Content-Type":
+                    "application/json"
+            },
+
+            body: JSON.stringify({
+                nombre,
+                categoria,
+                precio
+            })
+        }
+    );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
+        alert(
+            resultado.mensaje ||
+            "No se pudo crear el producto"
+        );
+
+        return;
+    }
+
+    alert(
+        "Producto creado correctamente"
+    );
+
+    location.reload();
+}
+
+
+function editarProducto(
+    productoId
+) {
+
+    const campoPrecio =
+        document.getElementById(
+            `precio-${productoId}`
+        );
+
+    const botonEditar =
+        document.getElementById(
+            `boton-editar-${productoId}`
+        );
+
+    const botonCancelar =
+        document.getElementById(
+            `boton-cancelar-${productoId}`
+        );
+
+    if (campoPrecio.disabled) {
+
+        campoPrecio.disabled = false;
+
+        campoPrecio.focus();
+
+        campoPrecio.select();
+
+        botonEditar.textContent =
+            "Guardar precio";
+
+        botonEditar.classList.remove(
+            "btn-primary"
+        );
+
+        botonEditar.classList.add(
+            "btn-success"
+        );
+
+        botonCancelar.classList.remove(
+            "d-none"
+        );
+
+        return;
+    }
+
+    guardarPrecioProducto(
+        productoId
+    );
+}
+
+
+function cancelarEdicion(
+    productoId
+) {
+
+    const campoPrecio =
+        document.getElementById(
+            `precio-${productoId}`
+        );
+
+    const botonEditar =
+        document.getElementById(
+            `boton-editar-${productoId}`
+        );
+
+    const botonCancelar =
+        document.getElementById(
+            `boton-cancelar-${productoId}`
+        );
+
+    campoPrecio.value =
+        campoPrecio.dataset.precioOriginal;
+
+    campoPrecio.disabled = true;
+
+    botonEditar.textContent =
+        "Editar precio";
+
+    botonEditar.classList.remove(
+        "btn-success"
+    );
+
+    botonEditar.classList.add(
+        "btn-primary"
+    );
+
+    botonCancelar.classList.add(
+        "d-none"
+    );
+}
+
+
+async function guardarPrecioProducto(
+    productoId
+) {
+
+    const campoPrecio =
+        document.getElementById(
+            `precio-${productoId}`
+        );
+
+    const precio =
+        Number(
+            campoPrecio.value
+        );
+
+    const fila =
+        document.getElementById(
+            `fila-producto-${productoId}`
+        );
+
+    const categoria =
+        fila.dataset.categoria;
+
+    if (
+        !precio ||
+        precio <= 0
+    ) {
+
+        alert(
+            "El precio debe ser mayor que cero"
+        );
+
+        return;
+    }
+
+    const confirmacion = confirm(
+
+        "¿Quieres actualizar el precio?\n\n" +
+
+        "Nuevo precio: $" +
+
+        precio.toLocaleString(
+            "es-CO"
+        ) +
+
+        " COP"
+    );
+
+    if (!confirmacion) {
+
+        return;
+    }
+
+    const response = await fetch(
+        `/api/productos/${productoId}`,
+        {
+            method: "PATCH",
+
+            headers: {
+                "Content-Type":
+                    "application/json"
+            },
+
+            body: JSON.stringify({
+                precio,
+                categoria
+            })
+        }
+    );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
+        alert(
+            resultado.mensaje ||
+            "No se pudo actualizar el precio"
+        );
+
+        return;
+    }
+
+    alert(
+        "Precio actualizado correctamente"
+    );
+
+    location.reload();
+}
+
+
+async function desactivarProducto(
+    productoId
+) {
+
+    const confirmacion = confirm(
+        "¿Quieres desactivar este producto?"
+    );
+
+    if (!confirmacion) {
+
+        return;
+    }
+
+    const response = await fetch(
+        `/api/productos/${productoId}/desactivar`,
+        {
+            method: "POST"
+        }
+    );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
+        alert(
+            resultado.mensaje ||
+            "No se pudo desactivar el producto"
+        );
+
+        return;
+    }
+
+    location.reload();
+}
+
+
+async function activarProducto(
+    productoId
+) {
+
+    const confirmacion = confirm(
+        "¿Quieres activar este producto?"
+    );
+
+    if (!confirmacion) {
+
+        return;
+    }
+
+    const response = await fetch(
+        `/api/productos/${productoId}/activar`,
+        {
+            method: "POST"
+        }
+    );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
+        alert(
+            resultado.mensaje ||
+            "No se pudo activar el producto"
+        );
+
+        return;
+    }
+
+    location.reload();
+}
+
+</script>
+
+{% endblock %}

@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+
+<html lang="es">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
+
+    <title>
+        Acceso | Crème Brûlée
+    </title>
+
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <style>
+
+        body {
+
+            min-height: 100vh;
+
+            background:
+                linear-gradient(
+                    135deg,
+                    #f8f5f0 0%,
+                    #f4ebd0 100%
+                );
+
+            display: flex;
+
+            align-items: center;
+
+            justify-content: center;
+
+            padding: 24px;
+        }
+
+        .login-card {
+
+            width: 100%;
+
+            max-width: 460px;
+
+            border: none;
+
+            border-radius: 24px;
+
+            box-shadow:
+                0 20px 55px
+                rgba(45, 45, 45, .15);
+
+            overflow: hidden;
+        }
+
+        .login-header {
+
+            background:
+                linear-gradient(
+                    145deg,
+                    #2d2d2d,
+                    #1e1e1e
+                );
+
+            color: white;
+
+            padding: 36px;
+
+            text-align: center;
+        }
+
+        .logo {
+
+            font-size: 64px;
+
+            line-height: 1;
+
+            margin-bottom: 16px;
+        }
+
+        .marca {
+
+            color: #f4ebd0;
+
+            font-weight: 700;
+
+            margin-bottom: 6px;
+        }
+
+        .subtitulo {
+
+            color: #d4a373;
+
+            letter-spacing: 1px;
+
+            margin-bottom: 0;
+        }
+
+        .login-body {
+
+            background: white;
+
+            padding: 36px;
+        }
+
+        .form-control {
+
+            min-height: 50px;
+
+            border-radius: 12px;
+        }
+
+        .btn-acceso {
+
+            min-height: 50px;
+
+            border: none;
+
+            border-radius: 12px;
+
+            background: #d4a373;
+
+            color: white;
+
+            font-weight: 600;
+        }
+
+        .btn-acceso:hover {
+
+            background: #bd8757;
+
+            color: white;
+        }
+
+        .mensaje-error {
+
+            border-radius: 12px;
+        }
+
+        @media (max-width: 575.98px) {
+
+            body {
+
+                padding: 12px;
+            }
+
+            .login-card {
+
+                border-radius: 18px;
+            }
+
+            .login-header {
+
+                padding: 24px 18px;
+            }
+
+            .login-body {
+
+                padding: 24px 18px;
+            }
+
+            .logo {
+
+                font-size: 52px;
+            }
+
+            .subtitulo {
+
+                font-size: .9rem;
+
+                letter-spacing: .5px;
+            }
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+    <main class="card login-card">
+
+        <div class="login-header">
+
+            <div class="logo">
+                🥐
+            </div>
+
+            <h1 class="h2 marca">
+                Crème Brûlée
+            </h1>
+
+            <p class="subtitulo">
+                Gestión Integral de Panadería
+            </p>
+
+        </div>
+
+        <div class="login-body">
+
+            <div class="mb-4">
+
+                <h2 class="h4 mb-1">
+                    Iniciar sesión
+                </h2>
+
+                <p class="text-muted mb-0">
+                    Introduce tus credenciales para acceder.
+                </p>
+
+            </div>
+
+            <div
+                id="mensajeError"
+                class="alert alert-danger mensaje-error d-none"
+                role="alert"
+            >
+                Usuario o contraseña incorrectos.
+            </div>
+
+            <form
+                id="formularioLogin"
+                novalidate
+            >
+
+                <div class="mb-3">
+
+                    <label
+                        for="usuario"
+                        class="form-label fw-semibold"
+                    >
+                        Usuario
+                    </label>
+
+                    <input
+                        type="text"
+                        id="usuario"
+                        class="form-control"
+                        placeholder="Introduce tu usuario"
+                        autocomplete="username"
+                        required
+                        autofocus
+                    >
+
+                </div>
+
+                <div class="mb-4">
+
+                    <label
+                        for="password"
+                        class="form-label fw-semibold"
+                    >
+                        Contraseña
+                    </label>
+
+                    <div class="input-group">
+
+                        <input
+                            type="password"
+                            id="password"
+                            class="form-control"
+                            placeholder="Introduce tu contraseña"
+                            autocomplete="current-password"
+                            required
+                        >
+
+                        <button
+                            type="button"
+                            id="botonMostrarPassword"
+                            class="btn btn-outline-secondary"
+                            aria-label="Mostrar contraseña"
+                        >
+                            Mostrar
+                        </button>
+
+                    </div>
+
+                </div>
+
+                <button
+                    type="submit"
+                    id="botonEntrar"
+                    class="btn btn-acceso w-100"
+                >
+                    Entrar
+                </button>
+
+            </form>
+
+        </div>
+
+    </main>
+
+    <script>
+
+        const formulario =
+            document.getElementById(
+                "formularioLogin"
+            );
+
+        const mensajeError =
+            document.getElementById(
+                "mensajeError"
+            );
+
+        const botonEntrar =
+            document.getElementById(
+                "botonEntrar"
+            );
+
+        const campoPassword =
+            document.getElementById(
+                "password"
+            );
+
+        const botonMostrarPassword =
+            document.getElementById(
+                "botonMostrarPassword"
+            );
+
+
+        formulario.addEventListener(
+            "submit",
+            async function (evento) {
+
+                evento.preventDefault();
+
+                await entrar();
+            }
+        );
+
+
+        botonMostrarPassword.addEventListener(
+            "click",
+            function () {
+
+                const esPassword =
+                    campoPassword.type ===
+                    "password";
+
+                campoPassword.type =
+                    esPassword
+                        ? "text"
+                        : "password";
+
+                botonMostrarPassword.textContent =
+                    esPassword
+                        ? "Ocultar"
+                        : "Mostrar";
+            }
+        );
+
+
+        async function entrar() {
+
+            const usuario =
+                document.getElementById(
+                    "usuario"
+                ).value.trim();
+
+            const password =
+                campoPassword.value;
+
+            mensajeError.classList.add(
+                "d-none"
+            );
+
+            if (
+                !usuario ||
+                !password
+            ) {
+
+                mensajeError.textContent =
+                    "Completa el usuario y la contraseña.";
+
+                mensajeError.classList.remove(
+                    "d-none"
+                );
+
+                return;
+            }
+
+            botonEntrar.disabled = true;
+
+            botonEntrar.textContent =
+                "Accediendo...";
+
+            try {
+
+                const response =
+                    await fetch(
+                        "/login",
+                        {
+                            method: "POST",
+
+                            headers: {
+                                "Content-Type":
+                                    "application/json"
+                            },
+
+                            body: JSON.stringify({
+                                usuario,
+                                password
+                            })
+                        }
+                    );
+
+                const resultado =
+                    await response.json();
+
+                if (
+                    !response.ok ||
+                    !resultado.ok
+                ) {
+
+                    mensajeError.textContent =
+                        resultado.mensaje ||
+                        "Usuario o contraseña incorrectos.";
+
+                    mensajeError.classList.remove(
+                        "d-none"
+                    );
+
+                    return;
+                }
+
+                location.href =
+                    "/dashboard";
+
+            } catch (error) {
+
+                mensajeError.textContent =
+                    "No se pudo conectar con el servidor.";
+
+                mensajeError.classList.remove(
+                    "d-none"
+                );
+
+            } finally {
+
+                botonEntrar.disabled = false;
+
+                botonEntrar.textContent =
+                    "Entrar";
+            }
+        }
+
+    </script>
+
+</body>
+
+</html>

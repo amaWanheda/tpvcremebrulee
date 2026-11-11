@@ -1,0 +1,998 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+
+<div class="mb-4">
+
+    <h1 class="mb-1">
+        🏦 Fondo del negocio
+    </h1>
+
+    <p class="text-muted mb-0">
+        Consulta el dinero generado por ventas y registra salidas generales.
+    </p>
+
+</div>
+
+<div class="card card-kpi mb-4">
+
+    <div class="card-body">
+
+        <div class="row g-3 align-items-end">
+
+            <div class="col-md-4">
+                <label for="periodoFondo" class="form-label">
+                    Período del resumen y del historial
+                </label>
+                <select id="periodoFondo" class="form-select">
+                    <option value="historico">Todo el histórico</option>
+                    <option value="ultimos_30_dias">Últimos 30 días</option>
+                    <option value="personalizado">Rango de fechas</option>
+                </select>
+            </div>
+
+            <div id="rangoFechasFondo" class="col-md-5 d-none">
+                <div class="row g-2">
+                    <div class="col-sm-6">
+                        <label for="fechaDesdeFondo" class="form-label">
+                            Desde
+                        </label>
+                        <input
+                            type="date"
+                            id="fechaDesdeFondo"
+                            class="form-control"
+                        >
+                    </div>
+                    <div class="col-sm-6">
+                        <label for="fechaHastaFondo" class="form-label">
+                            Hasta
+                        </label>
+                        <input
+                            type="date"
+                            id="fechaHastaFondo"
+                            class="form-control"
+                        >
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-auto">
+                <button
+                    type="button"
+                    id="aplicarPeriodoFondo"
+                    class="btn btn-primary"
+                >
+                    Aplicar período
+                </button>
+            </div>
+
+        </div>
+
+        <div
+            id="errorPeriodoFondo"
+            class="alert alert-danger mt-3 mb-0 d-none"
+            role="alert"
+        ></div>
+
+    </div>
+
+</div>
+
+<!-- RESUMEN -->
+
+<div class="row g-4 mb-4">
+
+    <div class="col-12 col-md-4">
+
+        <div class="card card-kpi h-100">
+
+            <div class="card-body">
+
+                <div class="text-muted mb-2">
+                    Ventas del período
+                </div>
+
+                <div
+                    id="ventasPeriodoFondo"
+                    class="fs-2 fw-bold text-success"
+                >
+                    $0
+                </div>
+
+                <small class="text-muted">
+                    <span id="etiquetaPeriodoFondo">Todo el histórico</span>.
+                    Histórico total:
+                    <strong id="ventasHistoricasFondo">$0</strong>
+                </small>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="col-12 col-md-4">
+
+        <div class="card card-kpi h-100">
+
+            <div class="card-body">
+
+                <div class="text-muted mb-2">
+                    Salidas del período
+                </div>
+
+                <div
+                    id="salidasPeriodoFondo"
+                    class="fs-2 fw-bold text-danger"
+                >
+                    $0
+                </div>
+
+                <small class="text-muted">
+                    <span id="etiquetaSalidasPeriodoFondo">Todo el histórico</span>.
+                    Histórico total:
+                    <strong id="salidasHistoricasFondo">$0</strong>
+                </small>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="col-12 col-md-4">
+
+        <div
+            class="card card-kpi h-100"
+            style="background:#fff8ed;"
+        >
+
+            <div class="card-body">
+
+                <div class="text-muted mb-2">
+                    Saldo estimado al final del período
+                </div>
+
+                <div
+                    id="saldoFinPeriodoFondo"
+                    class="fs-2 fw-bold"
+                >
+                    $0
+                </div>
+
+                <small class="text-muted">
+                    <span id="variacionPeriodoFondo">Variación del período: $0</span>.
+                    <span class="d-inline-block mt-1">
+                        Saldo disponible actual:
+                        <strong
+                            id="saldoActualFondo"
+                            class="fs-6"
+                        >$0</strong>
+                    </span>
+                </small>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- REGISTRAR SALIDA -->
+
+<div class="card card-kpi mb-4">
+
+    <div class="card-body">
+
+        <h4 class="mb-1">
+            Registrar salida de dinero
+        </h4>
+
+        <p class="text-muted mb-4">
+            Registra pagos o retiros realizados con dinero del negocio.
+        </p>
+
+        <div class="row g-3">
+
+            <div class="col-12 col-md-4">
+
+                <label
+                    for="conceptoFondo"
+                    class="form-label"
+                >
+                    Concepto
+                </label>
+
+                <input
+                    type="text"
+                    id="conceptoFondo"
+                    class="form-control"
+                    placeholder="Ejemplo: Pago de alquiler"
+                >
+
+            </div>
+
+            <div class="col-12 col-md-4">
+
+                <label
+                    for="categoriaFondo"
+                    class="form-label"
+                >
+                    Categoría
+                </label>
+
+                <select
+                    id="categoriaFondo"
+                    class="form-select"
+                >
+
+                    <option value="Nomina">
+                        Nómina
+                    </option>
+
+                    <option value="Alquiler">
+                        Alquiler
+                    </option>
+
+                    <option value="Servicios">
+                        Servicios
+                    </option>
+
+                    <option value="Proveedores">
+                        Proveedores
+                    </option>
+
+                    <option value="Equipos">
+                        Equipos
+                    </option>
+
+                    <option value="Retiro de ganancias">
+                        Retiro de ganancias
+                    </option>
+
+                    <option value="Impuestos">
+                        Impuestos
+                    </option>
+
+                    <option value="Otros">
+                        Otros
+                    </option>
+
+                </select>
+
+            </div>
+
+            <div class="col-12 col-md-4">
+
+                <label
+                    for="valorFondo"
+                    class="form-label"
+                >
+                    Valor
+                </label>
+
+                <div class="input-group">
+
+                    <span class="input-group-text">
+                        $
+                    </span>
+
+                    <input
+                        type="number"
+                        id="valorFondo"
+                        class="form-control"
+                        min="1"
+                        placeholder="Valor en COP"
+                    >
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <button
+            type="button"
+            class="btn btn-danger mt-4"
+            onclick="confirmarSalidaFondo()"
+        >
+            Registrar salida
+        </button>
+
+    </div>
+
+</div>
+
+
+<!-- HISTORIAL -->
+
+<div class="card card-kpi">
+
+    <div class="card-body">
+
+        <div
+            class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"
+        >
+
+            <div>
+
+                <h4 class="mb-1">
+                    Historial de salidas
+                </h4>
+
+                <small class="text-muted">
+                    Movimientos que han reducido el Fondo.
+                </small>
+
+            </div>
+
+            <div class="d-flex flex-wrap align-items-end gap-2">
+                <div>
+                    <label
+                        for="filtroCategoriaFondo"
+                        class="form-label mb-1"
+                    >
+                        Filtrar por categoría
+                    </label>
+                    <select
+                        id="filtroCategoriaFondo"
+                        class="form-select"
+                    >
+                        <option value="">Todas las categorías</option>
+                    </select>
+                </div>
+                <span
+                    id="contadorMovimientos"
+                    class="badge bg-dark mb-2"
+                >
+                    0 movimiento(s)
+                </span>
+            </div>
+
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table table-hover align-middle">
+
+                <thead>
+
+                    <tr>
+
+                        <th>Fecha</th>
+
+                        <th>Concepto</th>
+
+                        <th>Categoría</th>
+
+                        <th>Registrado por</th>
+
+                        <th class="text-end">
+                            Valor
+                        </th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody id="tablaMovimientos">
+
+                    <tr>
+
+                        <td
+                            colspan="5"
+                            class="text-center text-muted py-4"
+                        >
+                            Cargando movimientos...
+                        </td>
+
+                    </tr>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <div
+            id="sinMovimientos"
+            class="text-center text-muted py-5 d-none"
+        >
+            No hay salidas para los filtros seleccionados.
+        </div>
+
+        <nav
+            id="navegacionFondo"
+            class="mt-4 d-none"
+        >
+
+            <ul
+                id="paginacionFondo"
+                class="pagination pagination-sm justify-content-center"
+            >
+            </ul>
+
+        </nav>
+
+    </div>
+
+</div>
+
+
+<script>
+
+function formatoDinero(valor) {
+
+    return "$" +
+        Number(valor).toLocaleString(
+            "es-CO"
+        );
+}
+
+
+function fechaLocalIso(fecha) {
+
+    const año = fecha.getFullYear();
+    const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+    const dia = String(fecha.getDate()).padStart(2, "0");
+
+    return `${año}-${mes}-${dia}`;
+}
+
+
+function obtenerParametrosPeriodoFondo() {
+
+    const periodo =
+        document.getElementById("periodoFondo").value;
+    const parametros = new URLSearchParams({
+        periodo
+    });
+
+    if (periodo === "personalizado") {
+        const desde =
+            document.getElementById("fechaDesdeFondo").value;
+        const hasta =
+            document.getElementById("fechaHastaFondo").value;
+
+        if (!desde || !hasta || desde > hasta) {
+            document.getElementById("errorPeriodoFondo").textContent =
+                "Selecciona un rango válido: la fecha inicial debe ser anterior o igual a la fecha final.";
+            document.getElementById("errorPeriodoFondo").classList.remove("d-none");
+            return null;
+        }
+
+        parametros.set("desde", desde);
+        parametros.set("hasta", hasta);
+    }
+
+    document.getElementById("errorPeriodoFondo").classList.add("d-none");
+    return parametros;
+}
+
+
+function etiquetaPeriodoFondo(resultado) {
+
+    if (resultado.periodo === "ultimos_30_dias") {
+        return "Últimos 30 días";
+    }
+
+    if (resultado.periodo === "personalizado") {
+        const desde = new Date(
+            `${resultado.desde}T00:00:00`
+        ).toLocaleDateString("es-CO");
+        const hasta = new Date(
+            `${resultado.hasta}T00:00:00`
+        ).toLocaleDateString("es-CO");
+        return `Del ${desde} al ${hasta}`;
+    }
+
+    return "Todo el histórico";
+}
+
+
+async function cargarResumenFondo() {
+
+    const parametros = obtenerParametrosPeriodoFondo();
+    if (!parametros) {
+        return;
+    }
+
+    const response = await fetch(
+        `/api/fondo/resumen?${parametros.toString()}`
+    );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
+        const error =
+            document.getElementById("errorPeriodoFondo");
+        error.textContent =
+            resultado.mensaje || "No se pudo cargar el resumen del fondo.";
+        error.classList.remove("d-none");
+        return;
+    }
+
+    document.getElementById(
+        "ventasPeriodoFondo"
+    ).textContent =
+        formatoDinero(
+            resultado.ventas_periodo
+        );
+
+    document.getElementById(
+        "ventasHistoricasFondo"
+    ).textContent =
+        formatoDinero(
+            resultado.ventas_historicas
+        );
+
+    document.getElementById(
+        "salidasPeriodoFondo"
+    ).textContent =
+        formatoDinero(
+            resultado.salidas_periodo
+        );
+
+    document.getElementById(
+        "salidasHistoricasFondo"
+    ).textContent =
+        formatoDinero(
+            resultado.salidas_historicas
+        );
+
+    const saldoPeriodo = document.getElementById(
+        "saldoFinPeriodoFondo"
+    );
+    saldoPeriodo.textContent =
+        formatoDinero(
+            resultado.saldo_fin_periodo
+        );
+
+    saldoPeriodo.className =
+        resultado.saldo_fin_periodo < 0
+            ? "fs-2 fw-bold text-danger"
+            : "fs-2 fw-bold text-success";
+
+    const saldoActual =
+        document.getElementById("saldoActualFondo");
+    saldoActual.textContent =
+        formatoDinero(resultado.saldo_actual);
+    saldoActual.className =
+        resultado.saldo_actual < 0
+            ? "text-danger"
+            : "text-success";
+
+    document.getElementById(
+        "variacionPeriodoFondo"
+    ).textContent =
+        `Variación del período: ${formatoDinero(resultado.saldo_periodo)}`;
+
+    const etiqueta = etiquetaPeriodoFondo(resultado);
+    document.getElementById(
+        "etiquetaPeriodoFondo"
+    ).textContent = etiqueta;
+    document.getElementById(
+        "etiquetaSalidasPeriodoFondo"
+    ).textContent = etiqueta;
+}
+
+
+async function confirmarSalidaFondo() {
+
+    const concepto =
+        document.getElementById(
+            "conceptoFondo"
+        ).value.trim();
+
+    const categoria =
+        document.getElementById(
+            "categoriaFondo"
+        ).value;
+
+    const valor =
+        Number(
+            document.getElementById(
+                "valorFondo"
+            ).value
+        );
+
+    if (
+        !concepto ||
+        !valor ||
+        valor <= 0
+    ) {
+
+        alert(
+            "Completa correctamente el concepto y el valor"
+        );
+
+        return;
+    }
+
+    const confirmacion =
+        confirm(
+
+            "¿Quieres registrar esta salida?\n\n" +
+
+            "Concepto: " +
+            concepto +
+
+            "\nCategoría: " +
+            categoria +
+
+            "\nValor: " +
+            formatoDinero(
+                valor
+            )
+        );
+
+    if (!confirmacion) {
+
+        return;
+    }
+
+    const response =
+        await fetch(
+            "/api/fondo/movimientos",
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type":
+                        "application/json"
+                },
+
+                body: JSON.stringify({
+                    concepto,
+                    categoria,
+                    valor
+                })
+            }
+        );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
+        alert(
+            resultado.mensaje ||
+            "No se pudo registrar la salida"
+        );
+
+        return;
+    }
+
+    alert(
+        "Salida registrada correctamente"
+    );
+
+    document.getElementById(
+        "conceptoFondo"
+    ).value = "";
+
+    document.getElementById(
+        "valorFondo"
+    ).value = "";
+
+    await cargarResumenFondo();
+
+    await cargarMovimientosFondo(
+        1
+    );
+}
+
+
+async function cargarMovimientosFondo(
+    pagina = 1
+) {
+
+    const parametros = obtenerParametrosPeriodoFondo();
+    if (!parametros) {
+        return;
+    }
+
+    const categoria =
+        document.getElementById(
+            "filtroCategoriaFondo"
+        ).value;
+
+    parametros.set("pagina", pagina);
+    parametros.set("categoria", categoria);
+
+    const response = await fetch(
+        `/api/fondo/movimientos?${parametros.toString()}`
+    );
+
+    const resultado =
+        await response.json();
+
+    const tabla =
+        document.getElementById(
+            "tablaMovimientos"
+        );
+
+    const sinMovimientos =
+        document.getElementById(
+            "sinMovimientos"
+        );
+
+    tabla.innerHTML = "";
+
+    if (!response.ok || !resultado.ok) {
+
+        sinMovimientos.classList.add(
+            "d-none"
+        );
+
+        tabla.innerHTML = `
+            <tr>
+                <td colspan="5" class="text-center text-danger py-4">
+                    ${resultado.mensaje || "No se pudieron cargar los movimientos."}
+                </td>
+            </tr>
+        `;
+
+        renderizarPaginacionFondo(null);
+        return;
+    }
+
+    const filtroCategoria =
+        document.getElementById(
+            "filtroCategoriaFondo"
+        );
+
+    if (filtroCategoria.options.length === 1) {
+        resultado.categorias.forEach(categoriaDisponible => {
+            const opcion = document.createElement("option");
+            opcion.value = categoriaDisponible;
+            opcion.textContent = categoriaDisponible;
+            filtroCategoria.appendChild(opcion);
+        });
+
+        filtroCategoria.value =
+            resultado.categoria_actual;
+    }
+
+    document.getElementById(
+        "contadorMovimientos"
+    ).textContent =
+        `${resultado.paginacion.total_registros} movimiento(s)`;
+
+    if (resultado.movimientos.length === 0) {
+
+        sinMovimientos.classList.remove(
+            "d-none"
+        );
+
+        tabla.innerHTML = `
+            <tr>
+                <td colspan="5" class="text-center text-muted py-4">
+                    No hay salidas para este período y categoría.
+                </td>
+            </tr>
+        `;
+
+        renderizarPaginacionFondo(null);
+        return;
+    }
+
+    sinMovimientos.classList.add(
+        "d-none"
+    );
+
+    resultado.movimientos.forEach(
+        movimiento => {
+
+            const fila =
+                document.createElement(
+                    "tr"
+                );
+
+            fila.innerHTML = `
+
+                <td>
+                    ${movimiento.fecha}
+                </td>
+
+                <td>
+                    <strong>
+                        ${movimiento.concepto}
+                    </strong>
+                </td>
+
+                <td>
+                    <span
+                        class="badge bg-light text-dark border"
+                    >
+                        ${movimiento.categoria}
+                    </span>
+                </td>
+
+                <td>
+                    ${movimiento.usuario}
+                </td>
+
+                <td
+                    class="text-end fw-bold text-danger"
+                >
+                    -${formatoDinero(
+                        movimiento.valor
+                    )}
+                </td>
+
+            `;
+
+            tabla.appendChild(
+                fila
+            );
+        }
+    );
+
+    renderizarPaginacionFondo(
+        resultado.paginacion
+    );
+}
+
+
+function renderizarPaginacionFondo(
+    paginacion
+) {
+
+    const navegacion =
+        document.getElementById(
+            "navegacionFondo"
+        );
+
+    const lista =
+        document.getElementById(
+            "paginacionFondo"
+        );
+
+    lista.innerHTML = "";
+
+    if (
+        !paginacion ||
+        paginacion.total_paginas <= 1
+    ) {
+
+        navegacion.classList.add(
+            "d-none"
+        );
+
+        return;
+    }
+
+    navegacion.classList.remove(
+        "d-none"
+    );
+
+    for (
+        let numero = 1;
+        numero <= paginacion.total_paginas;
+        numero++
+    ) {
+
+        const elemento =
+            document.createElement(
+                "li"
+            );
+
+        elemento.className =
+            "page-item";
+
+        if (
+            numero ===
+            paginacion.pagina_actual
+        ) {
+
+            elemento.classList.add(
+                "active"
+            );
+        }
+
+        const boton =
+            document.createElement(
+                "button"
+            );
+
+        boton.type =
+            "button";
+
+        boton.className =
+            "page-link";
+
+        boton.textContent =
+            numero;
+
+        boton.addEventListener(
+            "click",
+            () => {
+                cargarMovimientosFondo(
+                    numero
+                );
+            }
+        );
+
+        elemento.appendChild(
+            boton
+        );
+
+        lista.appendChild(
+            elemento
+        );
+    }
+}
+
+
+async function iniciarFondo() {
+
+    const hoy = new Date();
+    const fechaHasta =
+        document.getElementById("fechaHastaFondo");
+    const fechaDesde =
+        document.getElementById("fechaDesdeFondo");
+    fechaHasta.max = fechaLocalIso(hoy);
+    fechaDesde.max = fechaLocalIso(hoy);
+    fechaHasta.value = fechaLocalIso(hoy);
+
+    const inicioUltimos30Dias = new Date(hoy);
+    inicioUltimos30Dias.setDate(hoy.getDate() - 29);
+    fechaDesde.value = fechaLocalIso(inicioUltimos30Dias);
+
+    document.getElementById("periodoFondo").addEventListener(
+        "change",
+        event => {
+            const rango =
+                document.getElementById("rangoFechasFondo");
+            rango.classList.toggle(
+                "d-none",
+                event.target.value !== "personalizado"
+            );
+            document.getElementById("errorPeriodoFondo").classList.add("d-none");
+        }
+    );
+
+    document.getElementById("aplicarPeriodoFondo").addEventListener(
+        "click",
+        async () => {
+            const parametros = obtenerParametrosPeriodoFondo();
+            if (!parametros) {
+                return;
+            }
+
+            await Promise.all([
+                cargarResumenFondo(),
+                cargarMovimientosFondo(1)
+            ]);
+        }
+    );
+
+    document.getElementById("filtroCategoriaFondo").addEventListener(
+        "change",
+        () => cargarMovimientosFondo(1)
+    );
+
+    await cargarResumenFondo();
+
+    await cargarMovimientosFondo(
+        1
+    );
+}
+
+
+iniciarFondo();
+
+</script>
+
+{% endblock %}

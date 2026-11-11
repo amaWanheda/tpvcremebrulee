@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="mb-1">🕘 Historial de cambios</h1>
+        <p class="text-muted mb-0">
+            Entradas, consumos y ajustes ordenados del más reciente al más antiguo.
+        </p>
+    </div>
+
+    <a
+        href="{{ url_for('pantalla_inventario') }}"
+        class="btn btn-outline-dark"
+    >
+        ← Volver al inventario
+    </a>
+</div>
+
+<div class="card card-kpi">
+    <div class="card-body">
+        <form
+            method="get"
+            action="{{ url_for('historial_inventario') }}"
+            class="row g-3 align-items-end mb-4"
+        >
+            <div class="col-12 col-md-5">
+                <label for="filtroCategoria" class="form-label">
+                    Categoría
+                </label>
+                <select
+                    id="filtroCategoria"
+                    name="categoria"
+                    class="form-select"
+                >
+                    <option value="">Todas las categorías</option>
+                    {% for categoria in categorias %}
+                    <option
+                        value="{{ categoria }}"
+                        {% if categoria == categoria_actual %}selected{% endif %}
+                    >
+                        {{ categoria }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-12 col-md-5">
+                <label for="filtroMovimiento" class="form-label">
+                    Tipo de cambio
+                </label>
+                <select
+                    id="filtroMovimiento"
+                    name="movimiento"
+                    class="form-select"
+                >
+                    <option value="">Aumentos y disminuciones</option>
+                    <option
+                        value="aumento"
+                        {% if movimiento_actual == "aumento" %}selected{% endif %}
+                    >
+                        Aumentos
+                    </option>
+                    <option
+                        value="disminucion"
+                        {% if movimiento_actual == "disminucion" %}selected{% endif %}
+                    >
+                        Disminuciones
+                    </option>
+                </select>
+            </div>
+
+            <div class="col-12 col-md-2 d-grid">
+                <button type="submit" class="btn btn-dark">
+                    Filtrar
+                </button>
+            </div>
+        </form>
+
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="h4 mb-0">Movimientos de bodega</h2>
+            <span class="badge bg-dark">
+                {{ total_registros }} cambio(s)
+            </span>
+        </div>
+
+        {% if movimientos %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Producto</th>
+                        <th>Categoría</th>
+                        <th>Movimiento</th>
+                        <th class="text-end">Variación</th>
+                        <th>Detalle</th>
+                        <th>Usuario</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for movimiento in movimientos %}
+                    <tr>
+                        <td class="text-nowrap">
+                            {{ movimiento.fecha.strftime("%d/%m/%Y %H:%M") }}
+                        </td>
+                        <td><strong>{{ movimiento.producto }}</strong></td>
+                        <td>
+                            <span class="badge bg-light text-dark border">
+                                {{ movimiento.categoria }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if movimiento.movimiento == "aumento" %}
+                            <span class="badge bg-success">
+                                ↑ {{ movimiento.tipo }}
+                            </span>
+                            {% else %}
+                            <span class="badge bg-danger">
+                                ↓ {{ movimiento.tipo }}
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap fw-semibold">
+                            {% if movimiento.variacion > 0 %}+{% endif %}
+                            {{ movimiento.variacion }}
+                            {{ movimiento.unidad }}
+                        </td>
+                        <td>
+                            {% if movimiento.stock_anterior is not none %}
+                            <span class="small text-muted">
+                                {{ movimiento.stock_anterior }}
+                                → {{ movimiento.stock_nuevo }}
+                                {{ movimiento.unidad }}
+                            </span>
+                            <br>
+                            {% endif %}
+                            {{ movimiento.motivo }}
+                        </td>
+                        <td>{{ movimiento.usuario }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center text-muted py-5">
+            <div class="fs-1 mb-3">📋</div>
+            No hay cambios que coincidan con los filtros seleccionados.
+        </div>
+        {% endif %}
+
+        {% if total_paginas > 1 %}
+        <nav class="mt-4" aria-label="Páginas del historial de cambios">
+            <ul class="pagination justify-content-center flex-wrap mb-2">
+                <li class="page-item {% if pagina_actual == 1 %}disabled{% endif %}">
+                    <a
+                        class="page-link"
+                        href="{{ url_for(
+                            'historial_inventario',
+                            pagina=pagina_actual - 1,
+                            categoria=categoria_actual,
+                            movimiento=movimiento_actual
+                        ) }}"
+                        aria-label="Página anterior"
+                    >«</a>
+                </li>
+                {% for numero in range(1, total_paginas + 1) %}
+                <li class="page-item {% if numero == pagina_actual %}active{% endif %}">
+                    <a
+                        class="page-link"
+                        href="{{ url_for(
+                            'historial_inventario',
+                            pagina=numero,
+                            categoria=categoria_actual,
+                            movimiento=movimiento_actual
+                        ) }}"
+                    >{{ numero }}</a>
+                </li>
+                {% endfor %}
+                <li class="page-item {% if pagina_actual == total_paginas %}disabled{% endif %}">
+                    <a
+                        class="page-link"
+                        href="{{ url_for(
+                            'historial_inventario',
+                            pagina=pagina_actual + 1,
+                            categoria=categoria_actual,
+                            movimiento=movimiento_actual
+                        ) }}"
+                        aria-label="Página siguiente"
+                    >»</a>
+                </li>
+            </ul>
+        </nav>
+        {% endif %}
+
+        <p class="text-center text-muted small mb-0">
+            Página {{ pagina_actual }} de {{ total_paginas }}
+            · Máximo 10 cambios por página
+        </p>
+    </div>
+</div>
+
+{% endblock %}

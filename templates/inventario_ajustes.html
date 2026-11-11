@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+
+<div
+    class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"
+>
+
+    <div>
+
+        <h1 class="mb-1">
+            📋 Historial de ajustes
+        </h1>
+
+        <p class="text-muted mb-0">
+            Consulta las modificaciones manuales realizadas al inventario.
+        </p>
+
+    </div>
+
+    <a
+        href="/inventario"
+        class="btn btn-outline-dark"
+    >
+        ← Volver al inventario
+    </a>
+
+</div>
+
+
+<div class="card card-kpi">
+
+    <div class="card-body">
+
+        <div
+            class="d-flex justify-content-between align-items-center mb-4"
+        >
+
+            <h4 class="mb-0">
+                Ajustes registrados
+            </h4>
+
+            <span class="badge bg-dark">
+                {{ total_registros }} ajuste(s)
+            </span>
+
+        </div>
+
+
+        {% if ajustes %}
+
+        <div class="table-responsive">
+
+            <table class="table table-hover align-middle">
+
+                <thead>
+
+                    <tr>
+
+                        <th>Fecha</th>
+
+                        <th>Producto</th>
+
+                        <th class="text-end">
+                            Anterior
+                        </th>
+
+                        <th class="text-end">
+                            Nuevo
+                        </th>
+
+                        <th class="text-end">
+                            Variación
+                        </th>
+
+                        <th>Motivo</th>
+
+                        <th>Usuario</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for ajuste in ajustes %}
+
+                    <tr>
+
+                        <td>
+                            {{ ajuste.fecha.strftime(
+                                "%d/%m/%Y %H:%M"
+                            ) }}
+                        </td>
+
+                        <td>
+
+                            <strong>
+                                {{ ajuste.producto }}
+                            </strong>
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ ajuste.stock_anterior }}
+                            {{ ajuste.unidad }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ ajuste.stock_nuevo }}
+                            {{ ajuste.unidad }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {% if ajuste.variacion < 0 %}
+
+                            <span class="badge bg-danger">
+
+                                {{ ajuste.variacion }}
+                                {{ ajuste.unidad }}
+
+                            </span>
+
+                            {% else %}
+
+                            <span class="badge bg-success">
+
+                                +{{ ajuste.variacion }}
+                                {{ ajuste.unidad }}
+
+                            </span>
+
+                            {% endif %}
+
+                        </td>
+
+                        <td>
+                            {{ ajuste.motivo }}
+                        </td>
+
+                        <td>
+
+                            <span class="badge bg-light text-dark border">
+                                {{ ajuste.usuario }}
+                            </span>
+
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        {% else %}
+
+        <div class="text-center text-muted py-5">
+
+            <div class="fs-1 mb-3">
+                📦
+            </div>
+
+            Todavía no hay ajustes registrados.
+
+        </div>
+
+        {% endif %}
+
+
+        {% if total_paginas > 1 %}
+
+        <nav
+            class="mt-4"
+            aria-label="Páginas del historial de ajustes"
+        >
+
+            <ul
+                class="pagination justify-content-center mb-2"
+            >
+
+                <li
+                    class="page-item
+                    {% if pagina_actual == 1 %}
+                    disabled
+                    {% endif %}"
+                >
+
+                    <a
+                        class="page-link"
+                        href="{{ url_for(
+                            'historial_ajustes_inventario',
+                            pagina=pagina_actual - 1
+                        ) }}"
+                    >
+                        «
+                    </a>
+
+                </li>
+
+                {% for numero in range(
+                    1,
+                    total_paginas + 1
+                ) %}
+
+                <li
+                    class="page-item
+                    {% if numero == pagina_actual %}
+                    active
+                    {% endif %}"
+                >
+
+                    <a
+                        class="page-link"
+                        href="{{ url_for(
+                            'historial_ajustes_inventario',
+                            pagina=numero
+                        ) }}"
+                    >
+                        {{ numero }}
+                    </a>
+
+                </li>
+
+                {% endfor %}
+
+                <li
+                    class="page-item
+                    {% if pagina_actual == total_paginas %}
+                    disabled
+                    {% endif %}"
+                >
+
+                    <a
+                        class="page-link"
+                        href="{{ url_for(
+                            'historial_ajustes_inventario',
+                            pagina=pagina_actual + 1
+                        ) }}"
+                    >
+                        »
+                    </a>
+
+                </li>
+
+            </ul>
+
+        </nav>
+
+        <div class="text-center text-muted small">
+
+            Página {{ pagina_actual }}
+            de {{ total_paginas }}
+
+            ·
+
+            {{ total_registros }}
+            ajuste(s)
+
+        </div>
+
+        {% endif %}
+
+    </div>
+
+</div>
+
+{% endblock %}

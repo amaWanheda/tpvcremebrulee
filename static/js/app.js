@@ -1,0 +1,1718 @@
+let ventas = 0;
+let gastos = 0;
+let productosDisponibles = [];
+let cuentaSeleccionadaParaProductos = null;
+let nombreCuentaSeleccionadaParaProductos = "";
+let cuentaSeleccionadaParaCobro = null;
+let totalCuentaSeleccionadaCobro = 0;
+let metodosPagoSeleccionados = [];
+let efectivoRecibidoCuenta = 0;
+let confirmandoCobroCuenta = false;
+let cajaAbierta = false;
+
+function formato(numero) {
+    return "$" + numero.toLocaleString("es-CO");
+}
+
+async function cargarResumen() {
+
+    const response = await fetch("/api/resumen");
+
+    const data = await response.json();
+
+    ventas = data.ventas;
+    gastos = data.gastos;
+
+    actualizarTotales();
+}
+
+function actualizarTotales() {
+
+    document.getElementById("ventasTotal").innerText =
+        formato(ventas);
+
+    document.getElementById("gastosTotal").innerText =
+        formato(gastos);
+
+    document.getElementById("resultado").innerText =
+        formato(ventas - gastos);
+}
+
+function mostrarModalNuevaCuenta() {
+
+    if (!cajaAbierta) {
+        alert("Debes abrir tu caja antes de crear una cuenta");
+        return;
+    }
+
+    document.getElementById("nombreNuevaCuenta").value = "";
+
+    const modal = bootstrap.Modal.getOrCreateInstance(
+        document.getElementById("modalNuevaCuenta")
+    );
+
+    modal.show();
+
+    document.getElementById("modalNuevaCuenta").addEventListener(
+        "shown.bs.modal",
+        () => document.getElementById("nombreNuevaCuenta").focus(),
+        { once: true }
+    );
+}
+
+async function crearCuenta() {
+
+    if (!cajaAbierta) {
+        alert("Debes abrir tu caja antes de crear una cuenta");
+        return;
+    }
+
+    const nombre = document.getElementById(
+        "nombreNuevaCuenta"
+    ).value.trim();
+
+    if (!nombre || nombre.length > 100) {
+
+        alert(
+            "Escribe un nombre de cuenta de hasta 100 caracteres"
+        );
+
+        return;
+    }
+
+    const response = await fetch(
+        "/api/cuentas",
+        {
+            method: "POST",
+
+            headers: {
+                "Content-Type":
+                    "application/json"
+            },
+
+            body: JSON.stringify({
+                nombre
+            })
+        }
+    );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
+        alert(
+            resultado.mensaje ||
+            "No se pudo crear la cuenta"
+        );
+
+        return;
+    }
+
+    bootstrap.Modal.getInstance(
+        document.getElementById("modalNuevaCuenta")
+    ).hide();
+
+    await cargarCuentas();
+}
+
+async function cargarCuentas() {
+
+    const response = await fetch(
+        "/api/cuentas"
+    );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
+        return;
+    }
+
+    const contenedor = document.getElementById(
+        "listaCuentas"
+    );
+    const mensajeSinCuenta = document.getElementById(
+        "mensajeSinCuenta"
+    );
+
+    contenedor.innerHTML = "";
+
+    mensajeSinCuenta.classList.toggle(
+        "d-none",
+        resultado.cuentas.length > 0
+    );
+
+    resultado.cuentas.forEach(cuenta => {
+        contenedor.appendChild(
+            renderizarCuenta(cuenta)
+        );
+    });
+}
+
+function renderizarCuenta(cuenta) {
+
+    const tarjeta = document.createElement("article");
+    tarjeta.className = "cuenta-btn";
+
+    const encabezado = document.createElement("div");
+    encabezado.className = "cuenta-btn-encabezado";
+
+    const nombre = document.createElement("h5");
+    nombre.className = "cuenta-btn-nombre";
+    nombre.textContent = cuenta.nombre;
+
+    const total = document.createElement("strong");
+    total.className = "cuenta-btn-total";
+    total.textContent = formato(cuenta.total);
+
+    encabezado.append(nombre, total);
+    tarjeta.appendChild(encabezado);
+
+    const productos = document.createElement("ul");
+    productos.className = "cuenta-productos";
+
+    if (cuenta.items.length === 0) {
+        const vacio = document.createElement("li");
+        vacio.className = "cuenta-producto-vacio";
+        vacio.textContent = "Sin productos todavía";
+        productos.appendChild(vacio);
+    }
+
+    cuenta.items.forEach(item => {
+        const fila = document.createElement("li");
+        fila.className = "cuenta-producto";
+
+        const informacion = document.createElement("div");
+        informacion.className = "cuenta-producto-info";
+
+        const nombreProducto = document.createElement("span");
+        nombreProducto.className = "cuenta-producto-nombre";
+        nombreProducto.textContent = item.nombre;
+
+        const detalle = document.createElement("small");
+        detalle.className = "cuenta-producto-detalle";
+        detalle.textContent =
+            `${item.cantidad} × ${formato(item.precio_unitario)}`;
+
+        informacion.append(nombreProducto, detalle);
+
+        const subtotal = document.createElement("strong");
+        subtotal.className = "cuenta-producto-subtotal";
+        subtotal.textContent = formato(item.subtotal);
+
+        const cantidad = document.createElement("div");
+        cantidad.className = "cuenta-producto-cantidad";
+
+        const restar = crearBotonNota("−", "Restar una unidad");
+        restar.addEventListener("click", () =>
+            cambiarCantidadCuenta(
+                cuenta.id,
+                item.id,
+                item.cantidad - 1
+            )
+        );
+
+        const sumar = crearBotonNota("+", "Añadir una unidad");
+        sumar.addEventListener("click", () =>
+            cambiarCantidadCuenta(
+                cuenta.id,
+                item.id,
+                item.cantidad + 1
+            )
+        );
+
+        cantidad.append(restar, subtotal, sumar);
+        fila.append(informacion, cantidad);
+        productos.appendChild(fila);
+    });
+
+    tarjeta.appendChild(productos);
+
+    const agregar = document.createElement("button");
+    agregar.type = "button";
+    agregar.className = "btn btn-sm btn-outline-primary w-100";
+    agregar.textContent = "Añadir";
+    agregar.addEventListener("click", () =>
+        abrirSelectorProductosCuenta(cuenta.id, cuenta.nombre)
+    );
+    tarjeta.appendChild(agregar);
+
+    const acciones = document.createElement("div");
+    acciones.className = "cuenta-acciones";
+
+    const cancelar = document.createElement("button");
+    cancelar.type = "button";
+    cancelar.className = "btn btn-sm btn-outline-danger";
+    cancelar.textContent = "Cancelar";
+    cancelar.addEventListener("click", () =>
+        cancelarCuenta(cuenta.id)
+    );
+
+    const cobrar = document.createElement("button");
+    cobrar.type = "button";
+    cobrar.className = "btn btn-sm btn-success";
+    cobrar.textContent = "Cobrar";
+    cobrar.disabled = cuenta.items.length === 0;
+    cobrar.addEventListener("click", () =>
+        mostrarModalCobroCuenta(cuenta.id, cuenta.nombre, cuenta.total)
+    );
+
+    acciones.append(cancelar, cobrar);
+    tarjeta.appendChild(acciones);
+
+    return tarjeta;
+}
+
+function crearBotonNota(texto, etiqueta) {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "btn btn-sm btn-light cuenta-cantidad-btn";
+    boton.textContent = texto;
+    boton.setAttribute("aria-label", etiqueta);
+    return boton;
+}
+
+async function agregarProductoACuenta(
+    cuentaId,
+    productoId
+) {
+
+    const response = await fetch(
+
+        `/api/cuentas/${cuentaId}/productos`,
+
+        {
+            method: "POST",
+
+            headers: {
+                "Content-Type":
+                    "application/json"
+            },
+
+            body: JSON.stringify({
+                producto_id:
+                    Number(productoId)
+            })
+        }
+    );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
+        console.error(
+            "Error al añadir producto:",
+            response.status,
+            resultado
+        );
+
+        alert(
+            resultado.mensaje ||
+            "No se pudo añadir el producto"
+        );
+
+        return false;
+    }
+
+    await cargarCuentas();
+    return true;
+}
+
+async function abrirSelectorProductosCuenta(cuentaId, nombreCuenta) {
+
+    cuentaSeleccionadaParaProductos = cuentaId;
+    nombreCuentaSeleccionadaParaProductos = nombreCuenta;
+
+    const titulo = document.getElementById(
+        "subtituloProductosCuenta"
+    );
+    const categorias = document.getElementById(
+        "categoriasProductosCuenta"
+    );
+    const productos = document.getElementById(
+        "listaProductosCuenta"
+    );
+
+    titulo.textContent = `Cuenta: ${nombreCuenta}`;
+    categorias.classList.remove("d-none");
+    productos.classList.add("d-none");
+    productos.replaceChildren();
+    document.getElementById(
+        "volverCategoriasProductos"
+    ).classList.add("d-none");
+    categorias.innerHTML = `
+        <div class="text-center text-muted py-5">
+            Cargando categorías...
+        </div>
+    `;
+
+    bootstrap.Modal.getOrCreateInstance(
+        document.getElementById("modalProductosCuenta")
+    ).show();
+
+    try {
+        const [categoriasResponse, productosResponse] = await Promise.all([
+            fetch("/api/categorias-productos"),
+            fetch("/api/productos")
+        ]);
+        const categoriasResultado = await categoriasResponse.json();
+        const productosResultado = await productosResponse.json();
+
+        if (
+            !categoriasResponse.ok ||
+            !Array.isArray(categoriasResultado)
+        ) {
+            throw new Error(
+                categoriasResultado.mensaje ||
+                "No se pudieron cargar las categorías"
+            );
+        }
+
+        if (
+            !productosResponse.ok ||
+            !Array.isArray(productosResultado)
+        ) {
+            throw new Error(
+                productosResultado.mensaje ||
+                "No se pudieron cargar los productos"
+            );
+        }
+
+        productosDisponibles = productosResultado;
+        renderizarCategoriasProductosCuenta(categoriasResultado);
+    } catch (error) {
+        console.error("Error al cargar productos de la cuenta:", error);
+        const alerta = document.createElement("div");
+        alerta.className = "alert alert-danger mb-0";
+        alerta.setAttribute("role", "alert");
+        alerta.textContent = error.message;
+        categorias.replaceChildren(alerta);
+    }
+}
+
+function renderizarCategoriasProductosCuenta(categorias) {
+
+    const contenedor = document.getElementById(
+        "categoriasProductosCuenta"
+    );
+    contenedor.replaceChildren();
+
+    if (categorias.length === 0) {
+        contenedor.textContent =
+            "No hay categorías con productos activos.";
+        return;
+    }
+
+    categorias.forEach(categoria => {
+        const boton = document.createElement("button");
+        boton.type = "button";
+        boton.className = "selector-categoria-btn";
+        boton.textContent = categoria;
+        boton.addEventListener("click", () =>
+            mostrarProductosCategoriaCuenta(categoria)
+        );
+        contenedor.appendChild(boton);
+    });
+}
+
+function mostrarProductosCategoriaCuenta(categoria) {
+
+    const contenedor = document.getElementById(
+        "listaProductosCuenta"
+    );
+    const categorias = document.getElementById(
+        "categoriasProductosCuenta"
+    );
+    const titulo = document.getElementById(
+        "subtituloProductosCuenta"
+    );
+    const productosCategoria = productosDisponibles.filter(
+        producto => producto.categoria === categoria
+    );
+
+    titulo.textContent = `Categoría: ${categoria}`;
+    contenedor.replaceChildren();
+    categorias.classList.add("d-none");
+    contenedor.classList.remove("d-none");
+    document.getElementById(
+        "volverCategoriasProductos"
+    ).classList.remove("d-none");
+
+    if (productosCategoria.length === 0) {
+        contenedor.textContent =
+            "No hay productos activos en esta categoría.";
+        return;
+    }
+
+    productosCategoria.forEach(producto => {
+        const boton = document.createElement("button");
+        boton.type = "button";
+        boton.className = "selector-producto-btn";
+
+        const nombre = document.createElement("strong");
+        nombre.textContent = producto.nombre;
+
+        const precio = document.createElement("span");
+        precio.textContent = formato(producto.precio);
+
+        const accion = document.createElement("span");
+        accion.className = "small";
+        accion.textContent = "+ Añadir a la cuenta";
+
+        boton.setAttribute(
+            "aria-label",
+            `Añadir ${producto.nombre} a la cuenta por ${formato(producto.precio)}`
+        );
+        boton.append(nombre, precio, accion);
+        boton.addEventListener("click", async () => {
+            boton.disabled = true;
+            try {
+                await agregarProductoACuenta(
+                    cuentaSeleccionadaParaProductos,
+                    producto.id
+                );
+            } finally {
+                boton.disabled = false;
+            }
+        });
+        contenedor.appendChild(boton);
+    });
+}
+
+function mostrarCategoriasProductosCuenta() {
+
+    document.getElementById(
+        "categoriasProductosCuenta"
+    ).classList.remove("d-none");
+    document.getElementById(
+        "listaProductosCuenta"
+    ).classList.add("d-none");
+    document.getElementById(
+        "volverCategoriasProductos"
+    ).classList.add("d-none");
+    document.getElementById(
+        "subtituloProductosCuenta"
+    ).textContent = `Cuenta: ${nombreCuentaSeleccionadaParaProductos}`;
+}
+
+async function cambiarCantidadCuenta(
+    cuentaId,
+    detalleId,
+    cantidad
+) {
+
+    const response = await fetch(
+
+        `/api/cuentas/${cuentaId}` +
+        `/productos/${detalleId}`,
+
+        {
+            method:"PATCH",
+
+            headers:{
+                "Content-Type":
+                    "application/json"
+            },
+
+            body:JSON.stringify({
+                cantidad
+            })
+        }
+    );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
+        alert(
+            resultado.mensaje ||
+            "No se pudo cambiar la cantidad"
+        );
+
+        return;
+    }
+
+    await cargarCuentas();
+}
+
+async function cancelarCuenta(cuentaId) {
+    const confirmado = confirm(
+        "¿Quieres cancelar esta cuenta? " +
+        "Los productos pendientes se perderán."
+    );
+
+    if (!confirmado) {
+
+        return;
+    }
+
+    const response = await fetch(
+        `/api/cuentas/${cuentaId}/cancelar`,
+        {
+            method:"POST"
+        }
+    );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
+        alert(
+            resultado.mensaje ||
+            "No se pudo cancelar la cuenta"
+        );
+
+        return;
+    }
+
+    await cargarCuentas();
+}
+
+function mostrarModalCobroCuenta(cuentaId, nombreCuenta, total) {
+
+    cuentaSeleccionadaParaCobro = cuentaId;
+    totalCuentaSeleccionadaCobro = Math.round(total * 100) / 100;
+    document.getElementById(
+        "nombreCuentaMetodoPago"
+    ).textContent = nombreCuenta;
+    document.getElementById(
+        "totalCuentaMetodoPago"
+    ).textContent = formato(totalCuentaSeleccionadaCobro);
+    document.getElementById(
+        "metodoEfectivo"
+    ).checked = false;
+    document.getElementById(
+        "metodoTransferencia"
+    ).checked = false;
+    document.getElementById(
+        "metodoTarjeta"
+    ).checked = false;
+    metodosPagoSeleccionados = [];
+    efectivoRecibidoCuenta = 0;
+    confirmandoCobroCuenta = false;
+    habilitarControlesResumenCobro(true);
+
+    bootstrap.Modal.getOrCreateInstance(
+        document.getElementById("modalSeleccionMetodosPago")
+    ).show();
+}
+
+function habilitarControlesResumenCobro(habilitados) {
+
+    [
+        "confirmarCobroFinal",
+        "cerrarResumenCobro",
+        "cancelarResumenCobro",
+        "modificarResumenCobro"
+    ].forEach(id => {
+        document.getElementById(id).disabled = !habilitados;
+    });
+}
+
+function transicionarModalCobro(modalActualId, modalSiguienteId) {
+
+    const modalActual = document.getElementById(modalActualId);
+    const modalSiguiente = document.getElementById(modalSiguienteId);
+
+    modalActual.addEventListener(
+        "hidden.bs.modal",
+        () => bootstrap.Modal.getOrCreateInstance(modalSiguiente).show(),
+        { once: true }
+    );
+
+    bootstrap.Modal.getInstance(modalActual).hide();
+}
+
+function continuarSeleccionMetodosPago() {
+
+    const opciones = [
+        ["metodoEfectivo", "Efectivo"],
+        ["metodoTransferencia", "Transferencia"],
+        ["metodoTarjeta", "Tarjeta"]
+    ];
+
+    metodosPagoSeleccionados = opciones
+        .filter(([id]) => document.getElementById(id).checked)
+        .map(([, metodo]) => metodo);
+
+    if (metodosPagoSeleccionados.length === 0) {
+        alert("Selecciona al menos un método de pago");
+        return;
+    }
+
+    if (metodosPagoSeleccionados.includes("Efectivo")) {
+        document.getElementById(
+            "nombreCuentaEfectivoRecibido"
+        ).textContent = document.getElementById(
+            "nombreCuentaMetodoPago"
+        ).textContent;
+        document.getElementById(
+            "efectivoRecibidoCuenta"
+        ).value = "";
+        transicionarModalCobro(
+            "modalSeleccionMetodosPago",
+            "modalEfectivoRecibido"
+        );
+        return;
+    }
+
+    efectivoRecibidoCuenta = 0;
+    prepararDistribucionPagoCuenta();
+    transicionarModalCobro(
+        "modalSeleccionMetodosPago",
+        "modalCobroCuenta"
+    );
+}
+
+function volverASeleccionMetodosPago() {
+
+    transicionarModalCobro(
+        "modalEfectivoRecibido",
+        "modalSeleccionMetodosPago"
+    );
+}
+
+function continuarEfectivoRecibido() {
+
+    const input = document.getElementById("efectivoRecibidoCuenta");
+    const valor = input.value.trim();
+    const recibido = valor ? Number(valor) : NaN;
+
+    if (!Number.isFinite(recibido) || recibido <= 0) {
+        alert("Ingresa cuánto efectivo te entregó el cliente");
+        input.focus();
+        return;
+    }
+
+    efectivoRecibidoCuenta = Math.round(recibido * 100) / 100;
+    prepararDistribucionPagoCuenta();
+    transicionarModalCobro(
+        "modalEfectivoRecibido",
+        "modalCobroCuenta"
+    );
+}
+
+function prepararDistribucionPagoCuenta() {
+
+    const titulos = {
+        Efectivo: "pagoEfectivoCuenta",
+        Transferencia: "pagoTransferenciaCuenta",
+        Tarjeta: "pagoTarjetaCuenta"
+    };
+    const filas = {
+        Efectivo: "filaPagoEfectivo",
+        Transferencia: "filaPagoTransferencia",
+        Tarjeta: "filaPagoTarjeta"
+    };
+    document.getElementById(
+        "nombreCuentaCobro"
+    ).textContent = document.getElementById(
+        "nombreCuentaMetodoPago"
+    ).textContent;
+    document.getElementById(
+        "totalCuentaCobro"
+    ).textContent = formato(totalCuentaSeleccionadaCobro);
+
+    Object.entries(titulos).forEach(([metodo, inputId]) => {
+        const habilitado = metodosPagoSeleccionados.includes(metodo);
+        const input = document.getElementById(inputId);
+        document.getElementById(filas[metodo]).classList.toggle(
+            "d-none",
+            !habilitado
+        );
+        input.disabled = !habilitado;
+        input.value = "";
+        input.oninput = actualizarResumenPagoCuenta;
+    });
+
+    actualizarResumenPagoCuenta();
+}
+
+function actualizarResumenPagoCuenta() {
+
+    const pagos = {
+        Efectivo: "pagoEfectivoCuenta",
+        Transferencia: "pagoTransferenciaCuenta",
+        Tarjeta: "pagoTarjetaCuenta"
+    };
+    const importes = Object.entries(pagos)
+        .filter(([metodo]) => metodosPagoSeleccionados.includes(metodo))
+        .map(([, id]) => {
+            const valor = document.getElementById(id).value.trim();
+            return valor === "" ? 0 : Number(valor);
+        });
+    const valido = importes.every(
+        importe => Number.isFinite(importe) && importe > 0
+    );
+    const sumaCentavos = valido
+        ? importes.reduce(
+            (suma, importe) => suma + Math.round(importe * 100),
+            0
+        )
+        : 0;
+    const restanteCentavos =
+        Math.round(totalCuentaSeleccionadaCobro * 100) - sumaCentavos;
+    const estado = document.getElementById("estadoPagoCuenta");
+    const restante = document.getElementById("restanteCuentaCobro");
+
+    restante.textContent = formato(restanteCentavos / 100);
+    estado.className = "text-muted";
+
+    if (!valido) {
+        estado.textContent = "Revisa los importes ingresados";
+        estado.className = "text-danger";
+    } else if (metodosPagoSeleccionados.includes("Efectivo") &&
+        Number(document.getElementById("pagoEfectivoCuenta").value || 0) >
+            efectivoRecibidoCuenta) {
+        estado.textContent = "El efectivo aplicado supera el dinero recibido";
+        estado.className = "text-danger";
+    } else if (restanteCentavos === 0 && sumaCentavos > 0) {
+        estado.textContent = "El pago coincide con el total";
+        estado.className = "text-success";
+    } else if (restanteCentavos < 0) {
+        estado.textContent = "El pago supera el total";
+        estado.className = "text-danger";
+    } else {
+        estado.textContent = "Falta por pagar";
+    }
+
+    const efectivoAplicado = Number(
+        document.getElementById("pagoEfectivoCuenta").value || 0
+    );
+    const efectivoSuficiente = !metodosPagoSeleccionados.includes("Efectivo") ||
+        Math.round(efectivoAplicado * 100) <=
+            Math.round(efectivoRecibidoCuenta * 100);
+
+    document.getElementById(
+        "confirmarPagoCuenta"
+    ).disabled = !(
+        valido &&
+        sumaCentavos > 0 &&
+        restanteCentavos === 0 &&
+        efectivoSuficiente
+    );
+}
+
+function leerDistribucionPagoCuenta() {
+
+    return {
+        Efectivo: Number(
+            document.getElementById("pagoEfectivoCuenta").value || 0
+        ),
+        Transferencia: Number(
+            document.getElementById("pagoTransferenciaCuenta").value || 0
+        ),
+        Tarjeta: Number(
+            document.getElementById("pagoTarjetaCuenta").value || 0
+        )
+    };
+}
+
+function mostrarResumenCobroCuenta() {
+
+    actualizarResumenPagoCuenta();
+
+    if (document.getElementById("confirmarPagoCuenta").disabled) {
+        return;
+    }
+
+    const pagos = leerDistribucionPagoCuenta();
+    const lista = document.getElementById("metodosResumenCobro");
+    lista.replaceChildren();
+
+    const nombresMetodo = {
+        Efectivo: "💵 Efectivo",
+        Transferencia: "🏦 Transferencia bancaria",
+        Tarjeta: "💳 Tarjeta"
+    };
+
+    metodosPagoSeleccionados.forEach(metodo => {
+        const item = document.createElement("li");
+        item.className =
+            "list-group-item d-flex justify-content-between align-items-center";
+        const nombre = document.createElement("span");
+        nombre.textContent = nombresMetodo[metodo];
+        const valor = document.createElement("strong");
+        valor.textContent = formato(pagos[metodo]);
+        item.append(nombre, valor);
+        lista.appendChild(item);
+    });
+
+    document.getElementById(
+        "totalMediosPagoResumen"
+    ).textContent = formato(
+        Object.values(pagos).reduce((total, importe) => total + importe, 0)
+    );
+
+    document.getElementById(
+        "nombreCuentaResumenCobro"
+    ).textContent = document.getElementById(
+        "nombreCuentaMetodoPago"
+    ).textContent;
+    document.getElementById(
+        "totalResumenCobro"
+    ).textContent = formato(totalCuentaSeleccionadaCobro);
+
+    const detalleEfectivo = document.getElementById(
+        "detalleEfectivoResumen"
+    );
+    const efectivoAplicado = pagos.Efectivo;
+
+    if (metodosPagoSeleccionados.includes("Efectivo")) {
+        detalleEfectivo.classList.remove("d-none");
+        document.getElementById(
+            "efectivoRecibidoResumen"
+        ).textContent = formato(efectivoRecibidoCuenta);
+        document.getElementById(
+            "efectivoAplicadoResumen"
+        ).textContent = formato(efectivoAplicado);
+        document.getElementById(
+            "cambioResumen"
+        ).textContent = formato(efectivoRecibidoCuenta - efectivoAplicado);
+    } else {
+        detalleEfectivo.classList.add("d-none");
+    }
+
+    transicionarModalCobro(
+        "modalCobroCuenta",
+        "modalResumenCobroCuenta"
+    );
+}
+
+function volverDesdeDistribucionPago() {
+
+    if (metodosPagoSeleccionados.includes("Efectivo")) {
+        transicionarModalCobro(
+            "modalCobroCuenta",
+            "modalEfectivoRecibido"
+        );
+        return;
+    }
+
+    transicionarModalCobro(
+        "modalCobroCuenta",
+        "modalSeleccionMetodosPago"
+    );
+}
+
+function volverADistribucionPago() {
+
+    transicionarModalCobro(
+        "modalResumenCobroCuenta",
+        "modalCobroCuenta"
+    );
+}
+
+function cancelarFlujoCobro() {
+
+    const modal = document.getElementById("modalResumenCobroCuenta");
+    bootstrap.Modal.getInstance(modal).hide();
+    cuentaSeleccionadaParaCobro = null;
+    totalCuentaSeleccionadaCobro = 0;
+    metodosPagoSeleccionados = [];
+    efectivoRecibidoCuenta = 0;
+    confirmandoCobroCuenta = false;
+}
+
+async function confirmarCuentaSeleccionada() {
+
+    if (cuentaSeleccionadaParaCobro === null || confirmandoCobroCuenta) {
+        return;
+    }
+
+    confirmandoCobroCuenta = true;
+    habilitarControlesResumenCobro(false);
+
+    try {
+        const response = await fetch(
+            `/api/cuentas/${cuentaSeleccionadaParaCobro}/confirmar`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    pagos: leerDistribucionPagoCuenta(),
+                    efectivo_recibido: efectivoRecibidoCuenta
+                })
+            }
+        );
+
+        const resultado = await response.json();
+
+        if (!response.ok || !resultado.ok) {
+            alert(
+                resultado.mensaje ||
+                "No se pudo confirmar la venta"
+            );
+            confirmandoCobroCuenta = false;
+            habilitarControlesResumenCobro(true);
+            return;
+        }
+
+        bootstrap.Modal.getInstance(
+            document.getElementById("modalResumenCobroCuenta")
+        ).hide();
+        cuentaSeleccionadaParaCobro = null;
+        totalCuentaSeleccionadaCobro = 0;
+        metodosPagoSeleccionados = [];
+        efectivoRecibidoCuenta = 0;
+
+        await completarCobroCuenta(resultado);
+    } catch (error) {
+        console.error("Error al confirmar el cobro:", error);
+        alert("No se pudo completar el cobro. Inténtalo nuevamente.");
+        confirmandoCobroCuenta = false;
+        habilitarControlesResumenCobro(true);
+    }
+}
+
+async function completarCobroCuenta(resultado) {
+
+    const nombresMetodo = {
+        pago_efectivo: "efectivo",
+        pago_transferencia: "transferencia",
+        pago_tarjeta: "tarjeta"
+    };
+    const formasPago = Object.entries(resultado.pagos)
+        .filter(([, importe]) => importe > 0)
+        .map(([metodo]) => nombresMetodo[metodo]);
+
+    alert(
+        `Venta de ${formato(resultado.total)} confirmada ` +
+        `(${formasPago.join(" + ")}).`
+    );
+
+    await cargarCuentas();
+
+    await cargarResumen();
+
+    await cargarDashboard();
+
+    await cargarCaja();
+
+    await cargarVentas();
+}
+
+async function cargarProductos() {
+
+    const response = await fetch(
+        "/api/productos"
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+
+        console.error(
+            "No se pudieron cargar los productos",
+            data
+        );
+
+        return;
+    }
+
+    productosDisponibles = data;
+}
+
+async function cargarVentas() {
+
+    const response =
+        await fetch("/api/ventas");
+
+    const ventas =
+        await response.json();
+
+    const lista =
+        document.getElementById(
+            "ventasLista"
+        );
+
+    lista.innerHTML = "";
+
+    ventas.forEach(v => {
+
+        const item =
+            document.createElement("div");
+
+        item.className = "item";
+
+        item.innerHTML =
+            v.producto +
+            " - " +
+            formato(v.precio);
+
+        lista.appendChild(item);
+    });
+}
+
+async function iniciar() {
+
+    await cargarResumen();
+
+    await cargarCaja();
+
+    await cargarDashboard();
+
+    await cargarProductos();
+
+    await cargarCuentas();
+}
+
+async function cargarCaja() {
+
+    const response =
+        await fetch(
+            "/api/caja"
+        );
+
+    const data =
+        await response.json();
+
+    const contenedor =
+        document.getElementById(
+            "cajaContainer"
+        );
+
+    const boton =
+        document.getElementById(
+            "botonAccionCaja"
+        );
+
+    if (
+        !response.ok ||
+        data.ok === false
+    ) {
+        cajaAbierta = false;
+
+        contenedor.innerHTML = `
+
+            <div class="text-danger fw-semibold">
+
+                No se pudo consultar la caja
+
+            </div>
+
+        `;
+
+        boton.classList.add(
+            "d-none"
+        );
+
+        return;
+    }
+
+    cajaAbierta = Boolean(data.abierta);
+
+    if (!data.abierta) {
+
+        contenedor.innerHTML = `
+
+            <div class="d-flex align-items-center gap-3">
+
+                <span
+                    class="caja-estado-punto cerrada"
+                >
+                </span>
+
+                <strong>
+                    Caja cerrada
+                </strong>
+
+            </div>
+
+        `;
+
+        boton.classList.remove(
+            "d-none",
+            "btn-danger"
+        );
+
+        boton.classList.add(
+            "btn-success"
+        );
+
+        boton.textContent =
+            "Abrir caja";
+
+        boton.onclick =
+            mostrarModalAperturaCaja;
+
+        return;
+    }
+
+
+    contenedor.innerHTML = `
+
+        <div class="d-flex align-items-center gap-3">
+
+            <span
+                class="caja-estado-punto abierta"
+            >
+            </span>
+
+            <div>
+
+                <strong>
+                    Caja abierta
+                </strong>
+
+                <div class="small text-muted">
+
+                    Apertura:
+                    ${formato(data.apertura)}
+
+                </div>
+
+            </div>
+
+        </div>
+
+    `;
+
+    boton.classList.remove(
+        "d-none",
+        "btn-success"
+    );
+
+    boton.classList.add(
+        "btn-danger"
+    );
+
+    boton.textContent =
+        "Cerrar caja";
+
+    boton.onclick =
+        mostrarModalCierreCaja;
+
+}
+
+function mostrarModalAperturaCaja() {
+
+    document.getElementById(
+        "aperturaCaja"
+    ).value = "";
+
+    const modal =
+        bootstrap.Modal.getOrCreateInstance(
+            document.getElementById(
+                "modalAperturaCaja"
+            )
+        );
+
+    modal.show();
+
+    setTimeout(
+        () => {
+
+            document.getElementById(
+                "aperturaCaja"
+            ).focus();
+        },
+        300
+    );
+}
+
+
+function mostrarModalCierreCaja() {
+
+    document.getElementById(
+        "cierreCaja"
+    ).value = "";
+    document.getElementById(
+        "cierreTransferencia"
+    ).value = "";
+    document.getElementById(
+        "cierreTarjeta"
+    ).value = "";
+    document.getElementById(
+        "sinPagosElectronicos"
+    ).checked = false;
+    actualizarFormularioCierreElectronico();
+
+    const modal =
+        bootstrap.Modal.getOrCreateInstance(
+            document.getElementById(
+                "modalCierreCaja"
+            )
+        );
+
+    modal.show();
+
+    setTimeout(
+        () => {
+
+            document.getElementById(
+                "cierreCaja"
+            ).focus();
+        },
+        300
+    );
+}
+
+function actualizarFormularioCierreElectronico() {
+
+    const desactivar = document.getElementById(
+        "sinPagosElectronicos"
+    ).checked;
+
+    const campos = document.getElementById(
+        "camposPagosElectronicos"
+    );
+
+    campos.disabled = desactivar;
+
+    if (desactivar) {
+        document.getElementById(
+            "cierreTransferencia"
+        ).value = "";
+        document.getElementById(
+            "cierreTarjeta"
+        ).value = "";
+    }
+}
+
+
+function mostrarModalGastoCaja() {
+
+    if (!cajaAbierta) {
+        alert("Debes abrir tu caja antes de registrar un gasto");
+        return;
+    }
+
+    document.getElementById(
+        "conceptoGastoCaja"
+    ).value = "";
+
+    document.getElementById(
+        "categoriaGastoCaja"
+    ).value = "";
+
+    document.getElementById(
+        "valorGastoCaja"
+    ).value = "";
+
+    const modal =
+        bootstrap.Modal.getOrCreateInstance(
+            document.getElementById(
+                "modalGastoCaja"
+            )
+        );
+
+    modal.show();
+
+    setTimeout(
+        () => {
+            document.getElementById(
+                "conceptoGastoCaja"
+            ).focus();
+        },
+        300
+    );
+}
+
+
+async function abrirCaja() {
+
+    const aperturaInput =
+        document.getElementById(
+            "aperturaCaja"
+        ).value.trim();
+
+    const apertura =
+        Number(aperturaInput);
+
+    if (
+        !aperturaInput ||
+        !Number.isFinite(apertura) ||
+        apertura < 0
+    ) {
+
+        alert(
+            "Introduce un importe de apertura válido"
+        );
+
+        return;
+    }
+
+    const response = await fetch(
+        "/api/caja/apertura",
+        {
+            method: "POST",
+
+            headers: {
+                "Content-Type":
+                    "application/json"
+            },
+
+            body: JSON.stringify({
+                apertura
+            })
+        }
+    );
+
+    const resultado = await response.json();
+
+    if (!response.ok || !resultado.ok) {
+        alert(
+            resultado.mensaje ||
+            "No se pudo abrir la caja"
+        );
+        return;
+    }
+
+    bootstrap.Modal.getInstance(
+        document.getElementById(
+            "modalAperturaCaja"
+        )
+    ).hide();
+
+    await cargarCaja();
+}
+
+function transicionarModalGasto(modalActualId, modalSiguienteId) {
+
+    const modalActual = document.getElementById(modalActualId);
+    const modalSiguiente = document.getElementById(modalSiguienteId);
+
+    modalActual.addEventListener(
+        "hidden.bs.modal",
+        () => bootstrap.Modal.getOrCreateInstance(modalSiguiente).show(),
+        { once: true }
+    );
+
+    bootstrap.Modal.getInstance(modalActual).hide();
+}
+
+function revisarGastoCaja() {
+
+    const concepto = document.getElementById(
+        "conceptoGastoCaja"
+    ).value.trim();
+    const categoria = document.getElementById(
+        "categoriaGastoCaja"
+    ).value;
+    const valorInput = document.getElementById(
+        "valorGastoCaja"
+    ).value.trim();
+    const valor = Number(valorInput);
+
+    if (
+        !concepto ||
+        concepto.length > 200 ||
+        !categoria ||
+        !valorInput ||
+        !Number.isFinite(valor) ||
+        valor <= 0
+    ) {
+        alert(
+            "Introduce un concepto, selecciona una categoría y un valor válido mayor que cero"
+        );
+        return;
+    }
+
+    document.getElementById(
+        "resumenConceptoGasto"
+    ).textContent = concepto;
+    document.getElementById(
+        "resumenCategoriaGasto"
+    ).textContent = categoria;
+    document.getElementById(
+        "resumenValorGasto"
+    ).textContent = formato(valor);
+
+    transicionarModalGasto(
+        "modalGastoCaja",
+        "modalConfirmarGastoCaja"
+    );
+}
+
+async function confirmarRegistroGastoCaja() {
+
+    const concepto = document.getElementById(
+        "conceptoGastoCaja"
+    ).value.trim();
+    const categoria = document.getElementById(
+        "categoriaGastoCaja"
+    ).value;
+    const valor = Number(
+        document.getElementById("valorGastoCaja").value.trim()
+    );
+    const boton = document.getElementById("confirmarRegistroGastoCaja");
+    boton.disabled = true;
+
+    try {
+        const response = await fetch(
+            "/api/gasto",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    concepto,
+                    categoria,
+                    valor
+                })
+            }
+        );
+
+        const resultado = await response.json();
+
+        if (!response.ok || !resultado.ok) {
+            alert(
+                resultado.mensaje ||
+                "No se pudo registrar el gasto"
+            );
+            return;
+        }
+    } catch (error) {
+        console.error("Error al registrar el gasto:", error);
+        alert(
+            "No se pudo registrar el gasto. Inténtalo nuevamente."
+        );
+        return;
+    } finally {
+        boton.disabled = false;
+    }
+
+    bootstrap.Modal.getInstance(
+        document.getElementById(
+            "modalConfirmarGastoCaja"
+        )
+    ).hide();
+
+    await cargarCaja();
+    await cargarResumen();
+    await cargarDashboard();
+}
+
+function volverEditarGastoCaja() {
+
+    transicionarModalGasto(
+        "modalConfirmarGastoCaja",
+        "modalGastoCaja"
+    );
+}
+
+function transicionarModalCierreCaja(modalActualId, modalSiguienteId) {
+
+    const modalActual = document.getElementById(modalActualId);
+    const modalSiguiente = document.getElementById(modalSiguienteId);
+
+    modalActual.addEventListener(
+        "hidden.bs.modal",
+        () => bootstrap.Modal.getOrCreateInstance(modalSiguiente).show(),
+        { once: true }
+    );
+
+    bootstrap.Modal.getInstance(modalActual).hide();
+}
+
+function cerrarCaja() {
+
+    const cierreEfectivoInput = document.getElementById(
+        "cierreCaja"
+    ).value.trim();
+    const cierreEfectivo = Number(cierreEfectivoInput);
+    const cierreTransferenciaInput = document.getElementById(
+        "cierreTransferencia"
+    ).value.trim();
+    const cierreTarjetaInput = document.getElementById(
+        "cierreTarjeta"
+    ).value.trim();
+    const cierreTransferencia = cierreTransferenciaInput
+        ? Number(cierreTransferenciaInput)
+        : 0;
+    const cierreTarjeta = cierreTarjetaInput
+        ? Number(cierreTarjetaInput)
+        : 0;
+    const sinPagosElectronicos = document.getElementById(
+        "sinPagosElectronicos"
+    ).checked;
+
+    if (
+        !cierreEfectivoInput ||
+        !Number.isFinite(cierreEfectivo) ||
+        cierreEfectivo < 0 ||
+        !Number.isFinite(cierreTransferencia) ||
+        cierreTransferencia < 0 ||
+        !Number.isFinite(cierreTarjeta) ||
+        cierreTarjeta < 0
+    ) {
+
+        alert(
+            "Introduce correctamente el efectivo y los pagos electrónicos"
+        );
+
+        return;
+    }
+
+    document.getElementById(
+        "confirmarCierreEfectivo"
+    ).textContent = formato(cierreEfectivo);
+    document.getElementById(
+        "confirmarCierreTransferencias"
+    ).textContent = formato(sinPagosElectronicos ? 0 : cierreTransferencia);
+    document.getElementById(
+        "confirmarCierreTarjeta"
+    ).textContent = formato(sinPagosElectronicos ? 0 : cierreTarjeta);
+
+    transicionarModalCierreCaja(
+        "modalCierreCaja",
+        "modalConfirmarCierreCaja"
+    );
+}
+
+function volverEditarCierreCaja() {
+
+    transicionarModalCierreCaja(
+        "modalConfirmarCierreCaja",
+        "modalCierreCaja"
+    );
+}
+
+async function confirmarCierreCaja() {
+
+    const cierreEfectivo = Number(
+        document.getElementById("cierreCaja").value.trim()
+    );
+    const cierreTransferenciaInput = document.getElementById(
+        "cierreTransferencia"
+    ).value.trim();
+    const cierreTarjetaInput = document.getElementById(
+        "cierreTarjeta"
+    ).value.trim();
+    const sinPagosElectronicos = document.getElementById(
+        "sinPagosElectronicos"
+    ).checked;
+    const cierreTransferencia = sinPagosElectronicos || !cierreTransferenciaInput
+        ? 0
+        : Number(cierreTransferenciaInput);
+    const cierreTarjeta = sinPagosElectronicos || !cierreTarjetaInput
+        ? 0
+        : Number(cierreTarjetaInput);
+    const boton = document.getElementById("confirmarCierreFinal");
+    boton.disabled = true;
+
+    try {
+        const response = await fetch(
+            "/api/caja/cierre",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    cierre_efectivo: cierreEfectivo,
+                    cierre_transferencia: cierreTransferencia,
+                    cierre_tarjeta: cierreTarjeta,
+                    desactivar_electronicos: sinPagosElectronicos
+                })
+            }
+        );
+        const resultado = await response.json();
+
+        if (!response.ok || !resultado.ok) {
+            alert(
+                resultado.mensaje ||
+                "Debes cerrar todas tus cuentas antes de cerrar la caja"
+            );
+            return;
+        }
+
+        document.getElementById(
+            "resumenCierreEfectivo"
+        ).textContent = formato(resultado.cierre_efectivo);
+        document.getElementById(
+            "resumenCierreTransferencias"
+        ).textContent = formato(resultado.cierre_transferencia);
+        document.getElementById(
+            "resumenCierreTarjeta"
+        ).textContent = formato(resultado.cierre_tarjeta);
+        document.getElementById(
+            "resumenCierreGastos"
+        ).textContent = formato(resultado.total_gastos);
+        document.getElementById(
+            "resumenCierreCuentas"
+        ).textContent = resultado.cantidad_cuentas_cobradas;
+
+        transicionarModalCierreCaja(
+            "modalConfirmarCierreCaja",
+            "modalResumenCierreCaja"
+        );
+
+        await cargarCaja();
+        await cargarResumen();
+        await cargarDashboard();
+    } catch (error) {
+        console.error("Error al cerrar la caja:", error);
+        alert("No se pudo cerrar la caja. Inténtalo nuevamente.");
+    } finally {
+        boton.disabled = false;
+    }
+}
+
+async function cargarDashboard() {
+
+    const response =
+        await fetch(
+            "/api/dashboard"
+        );
+
+    const data =
+        await response.json();
+
+    document.getElementById(
+        "dashboardKPI"
+    ).innerHTML = `
+
+        <p>
+            📈 Ventas:
+            ${formato(data.ventas)}
+        </p>
+
+        <p>
+            💸 Gastos:
+            ${formato(data.gastos)}
+        </p>
+
+        <p>
+            💰 Beneficio:
+            ${formato(data.beneficio)}
+        </p>
+
+        <p>
+            🧾 Ventas realizadas:
+            ${data.numero_ventas}
+        </p>
+
+        <p>
+            🥇 Producto estrella:
+            ${data.producto_top}
+        </p>
+
+    `;
+}
+
+iniciar();

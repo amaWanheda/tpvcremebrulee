@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
+
+    <title>
+        Configuración Inicial
+    </title>
+
+    <style>
+
+        body {
+
+            box-sizing:border-box;
+
+            display:flex;
+
+            min-height:100vh;
+
+            flex-direction:column;
+
+            align-items:center;
+
+            justify-content:center;
+
+            margin:0;
+
+            padding:16px;
+
+            background:#f8f5f0;
+
+            font-family:Arial, sans-serif;
+
+            text-align:center;
+        }
+
+        input,
+        button {
+
+            box-sizing:border-box;
+
+            width:min(100%, 360px);
+
+            min-height:48px;
+
+            padding:10px 12px;
+
+            border:1px solid #d5c9ba;
+
+            border-radius:10px;
+
+            font:inherit;
+        }
+
+        button {
+
+            border:0;
+
+            background:#2d2d2d;
+
+            color:white;
+
+            font-weight:600;
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<h1>
+    👑 Crear SuperAdmin
+</h1>
+
+<p>
+
+    Usuario:
+
+    <strong>
+        juanrod.02
+    </strong>
+
+</p>
+
+<input
+    type="password"
+    id="password"
+    placeholder="Contraseña"
+>
+
+<br><br>
+
+<input
+    type="password"
+    id="confirmacion"
+    placeholder="Confirmar contraseña"
+>
+
+<br><br>
+
+<button onclick="crear()">
+
+    Crear SuperAdmin
+
+</button>
+
+<script>
+
+async function crear(){
+
+    const password =
+        document.getElementById(
+            "password"
+        ).value;
+
+    const confirmacion =
+        document.getElementById(
+            "confirmacion"
+        ).value;
+
+    if(password !== confirmacion){
+
+        alert(
+            "Las contraseñas no coinciden"
+        );
+
+        return;
+    }
+
+    const response =
+        await fetch(
+            "/setup",
+            {
+                method:"POST",
+
+                headers:{
+                    "Content-Type":
+                    "application/json"
+                },
+
+                body:JSON.stringify({
+                    password
+                })
+            }
+        );
+
+    const resultado =
+        await response.json();
+
+    if(resultado.ok){
+
+        alert(
+            "SuperAdmin creado"
+        );
+
+        location.href =
+            "/login";
+    }
+
+}
+
+</script>
+
+</body>
+
+</html>

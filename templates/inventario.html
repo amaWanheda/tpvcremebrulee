@@ -1,0 +1,730 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+
+{% macro formato_cop(valor) -%}
+{{ "{:,.2f}".format(valor or 0).replace(",", "X").replace(".", ",").replace("X", ".") }} COP
+{%- endmacro %}
+
+<style>
+    .modal.fade.modal-fallback-open {
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        position: fixed;
+        inset: 0;
+        z-index: 1055;
+        overflow-y: auto;
+        padding: 1rem;
+        opacity: 1 !important;
+        visibility: visible;
+        pointer-events: auto;
+        background: rgba(0, 0, 0, 0.5);
+    }
+
+    .modal-fallback-open .modal-dialog {
+        width: min(100%, 500px);
+        margin: auto;
+        transform: none !important;
+    }
+
+    .modal-fallback-open .modal-content {
+        background: #fff;
+        border-radius: 0.5rem;
+        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.2);
+    }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="mb-1">📦 Inventario de bodega</h1>
+        <p class="text-muted mb-0">
+            Existencias actuales agrupadas por categoría.
+        </p>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+        <button
+            type="button"
+            class="btn btn-primary"
+            id="abrirNuevoProductoBtn"
+        >
+            + Agregar producto
+        </button>
+        <a
+            href="{{ url_for('historial_inventario') }}"
+            class="btn btn-outline-dark"
+        >
+            🕘 Historial de cambios
+        </a>
+    </div>
+</div>
+
+<div class="card card-kpi">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div>
+                <h2 class="h4 mb-1">Stock actual</h2>
+                <span class="text-muted small">
+                    {{ total_registros }} producto(s)
+                    {% if total_registros %}
+                    · Página {{ pagina_actual }} de {{ total_paginas }}
+                    {% endif %}
+                </span>
+            </div>
+
+            <form
+                method="get"
+                action="{{ url_for('pantalla_inventario') }}"
+                class="d-flex flex-wrap align-items-end gap-2"
+            >
+                <div>
+                    <label class="form-label mb-1" for="filtroProducto">
+                        Producto
+                    </label>
+                    <select
+                        id="filtroProducto"
+                        name="producto"
+                        class="form-select"
+                        onchange="document.getElementById('filtroCategoria').value=''; this.form.submit()"
+                    >
+                        <option value="">Todo el inventario</option>
+                        {% for producto in productos_filtro %}
+                        <option
+                            value="{{ producto.id }}"
+                            {% if producto.id|string == producto_actual_id %}selected{% endif %}
+                        >
+                            {{ producto.nombre }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label mb-1" for="filtroCategoria">
+                        Categoría
+                    </label>
+                    <select
+                        id="filtroCategoria"
+                        name="categoria"
+                        class="form-select"
+                        onchange="document.getElementById('filtroProducto').value=''; this.form.submit()"
+                    >
+                        <option value="">Todas</option>
+                        {% for categoria in categorias %}
+                        <option
+                            value="{{ categoria }}"
+                            {% if categoria == categoria_actual %}selected{% endif %}
+                        >
+                            {{ categoria }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </form>
+        </div>
+
+        {% if inventario %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Producto</th>
+                        <th>Categoría</th>
+                        <th class="text-end">Stock actual</th>
+                        <th>Unidad</th>
+                        <th class="text-end">Valor unitario</th>
+                        <th class="text-end">Valor total</th>
+                        <th>Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for categoria, productos in inventario|groupby('categoria') %}
+                    <tr class="table-light">
+                        <th colspan="7" scope="rowgroup">
+                            {{ categoria }}
+                        </th>
+                    </tr>
+                    {% for item in productos %}
+                    <tr>
+                        <td><strong>{{ item.nombre }}</strong></td>
+                        <td>{{ item.categoria }}</td>
+                        <td class="text-end fw-semibold">
+                            {{ item.stock|int if item.stock == item.stock|int else item.stock }}
+                        </td>
+                        <td>{{ item.unidad }}</td>
+                        <td class="text-end">
+                            {{ formato_cop(item.precio_unitario) }}
+                        </td>
+                        <td class="text-end fw-semibold">
+                            {{ formato_cop(item.stock * item.precio_unitario) }}
+                        </td>
+                        <td>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-primary"
+                                data-ajuste
+                                data-id="{{ item.id }}"
+                                data-nombre="{{ item.nombre }}"
+                                data-stock="{{ item.stock }}"
+                                data-unidad="{{ item.unidad }}"
+                                data-precio-unitario="{{ item.precio_unitario }}"
+                                data-categoria="{{ item.categoria }}"
+                            >
+                                Ajustar stock
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center text-muted py-5">
+            <div class="fs-1 mb-3">📦</div>
+            {% if categoria_actual %}
+            No hay productos en esta categoría.
+            {% else %}
+            No hay productos registrados en bodega.
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="border rounded p-3 mt-4 bg-light">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <h3 class="h6 mb-1">
+                        {% if producto_balance %}
+                        Valor total de {{ producto_balance.nombre }}
+                        {% elif categoria_actual %}
+                        Valor total de la categoría {{ categoria_actual }}
+                        {% else %}
+                        Valor total de todo el inventario
+                        {% endif %}
+                    </h3>
+                    <span class="small text-muted">
+                        Calculado con el stock y el valor unitario actuales.
+                    </span>
+                </div>
+                <strong class="fs-4 text-success">
+                    {{ formato_cop(balance_inventario) }}
+                </strong>
+            </div>
+        </div>
+
+        {% if total_paginas > 1 %}
+        <nav class="mt-4" aria-label="Páginas del inventario">
+            <ul class="pagination justify-content-center flex-wrap mb-2">
+                <li class="page-item {% if pagina_actual == 1 %}disabled{% endif %}">
+                    <a
+                        class="page-link"
+                        href="{{ url_for(
+                            'pantalla_inventario',
+                            pagina=pagina_actual - 1,
+                            categoria=categoria_actual,
+                            producto=producto_actual_id
+                        ) }}"
+                        aria-label="Página anterior"
+                    >«</a>
+                </li>
+                {% for numero in range(1, total_paginas + 1) %}
+                <li class="page-item {% if numero == pagina_actual %}active{% endif %}">
+                    <a
+                        class="page-link"
+                        href="{{ url_for(
+                            'pantalla_inventario',
+                            pagina=numero,
+                            categoria=categoria_actual,
+                            producto=producto_actual_id
+                        ) }}"
+                    >{{ numero }}</a>
+                </li>
+                {% endfor %}
+                <li class="page-item {% if pagina_actual == total_paginas %}disabled{% endif %}">
+                    <a
+                        class="page-link"
+                        href="{{ url_for(
+                            'pantalla_inventario',
+                            pagina=pagina_actual + 1,
+                            categoria=categoria_actual,
+                            producto=producto_actual_id
+                        ) }}"
+                        aria-label="Página siguiente"
+                    >»</a>
+                </li>
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+
+<div
+    id="modalNuevoProducto"
+    class="modal fade"
+    tabindex="-1"
+    aria-labelledby="modalNuevoProductoTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modalNuevoProductoTitulo">
+                    Agregar producto al inventario
+                </h2>
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                ></button>
+            </div>
+            <div class="modal-body">
+                <label for="nuevoProductoNombre" class="form-label">
+                    Nombre del producto
+                </label>
+                <input
+                    type="text"
+                    id="nuevoProductoNombre"
+                    class="form-control mb-3"
+                    maxlength="100"
+                    required
+                >
+
+                <label for="nuevoProductoCantidad" class="form-label">
+                    Cantidad inicial
+                </label>
+                <input
+                    type="number"
+                    id="nuevoProductoCantidad"
+                    class="form-control mb-3"
+                    min="0.01"
+                    step="any"
+                    inputmode="decimal"
+                    required
+                >
+
+                <label for="nuevoProductoPrecioUnitario" class="form-label">
+                    Valor unitario (COP)
+                </label>
+                <input
+                    type="number"
+                    id="nuevoProductoPrecioUnitario"
+                    class="form-control mb-3"
+                    min="0.01"
+                    step="any"
+                    inputmode="decimal"
+                    required
+                >
+
+                <label for="nuevoProductoUnidad" class="form-label">
+                    Unidad
+                </label>
+                <input
+                    type="text"
+                    id="nuevoProductoUnidad"
+                    class="form-control mb-3"
+                    maxlength="20"
+                    placeholder="kg, g, unidades, litros..."
+                    required
+                >
+
+                <label for="nuevoProductoCategoria" class="form-label">
+                    Categoría
+                </label>
+                <input
+                    type="text"
+                    id="nuevoProductoCategoria"
+                    class="form-control"
+                    list="categoriasInventario"
+                    maxlength="50"
+                    placeholder="Escribe una categoría o elige una existente"
+                    required
+                >
+                <div class="form-text mb-3">
+                    Estas categorías pertenecen solo al inventario.
+                </div>
+                <datalist id="categoriasInventario">
+                    {% for categoria in categorias %}
+                    <option value="{{ categoria }}">{{ categoria }}</option>
+                    {% endfor %}
+                </datalist>
+            </div>
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    data-bs-dismiss="modal"
+                >
+                    Cancelar
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    id="guardarNuevoProductoBtn"
+                >
+                    Guardar producto
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div
+    id="modalAjuste"
+    class="modal fade"
+    tabindex="-1"
+    aria-labelledby="modalAjusteTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modalAjusteTitulo">
+                    Ajustar stock
+                </h2>
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                ></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="ajusteInventarioId">
+                <input type="hidden" id="stockAnterior">
+                <div id="resumenAjuste" class="alert alert-light border"></div>
+
+                <label for="categoriaInventario" class="form-label">
+                    Categoría
+                </label>
+                <input
+                    type="text"
+                    id="categoriaInventario"
+                    class="form-control mb-3"
+                    list="categoriasInventario"
+                    maxlength="50"
+                    required
+                >
+
+                <label for="stockNuevo" class="form-label">
+                    Nuevo stock
+                </label>
+                <input
+                    type="number"
+                    id="stockNuevo"
+                    class="form-control mb-3"
+                    min="0"
+                    step="0.01"
+                    inputmode="decimal"
+                >
+
+                <label for="precioUnitarioNuevo" class="form-label">
+                    Valor unitario (COP)
+                </label>
+                <input
+                    type="number"
+                    id="precioUnitarioNuevo"
+                    class="form-control mb-3"
+                    min="0"
+                    step="any"
+                    inputmode="decimal"
+                    required
+                >
+
+                <label for="motivoAjuste" class="form-label">
+                    Motivo del cambio de stock
+                </label>
+                <textarea
+                    id="motivoAjuste"
+                    class="form-control"
+                    rows="3"
+                    placeholder="Ejemplo: consumo de producción"
+                ></textarea>
+                <div class="form-text">
+                    El motivo es obligatorio cuando cambia la cantidad.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    data-bs-dismiss="modal"
+                >
+                    Cancelar
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    id="guardarAjusteBtn"
+                >
+                    Guardar cambios
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function conectarModal(elemento) {
+        const instancia = window.bootstrap?.Modal
+            ? new window.bootstrap.Modal(elemento)
+            : null;
+
+        function mostrar() {
+            if (instancia) {
+                instancia.show();
+                return;
+            }
+
+            elemento.classList.add("modal-fallback-open");
+            elemento.setAttribute("aria-hidden", "false");
+            document.body.style.overflow = "hidden";
+        }
+
+        function ocultar() {
+            if (instancia) {
+                instancia.hide();
+                return;
+            }
+
+            elemento.classList.remove("modal-fallback-open");
+            elemento.setAttribute("aria-hidden", "true");
+            document.body.style.overflow = "";
+        }
+
+        if (!instancia) {
+            elemento.querySelectorAll('[data-bs-dismiss="modal"]').forEach(
+                boton => boton.addEventListener("click", ocultar)
+            );
+            elemento.addEventListener("click", event => {
+                if (event.target === elemento) {
+                    ocultar();
+                }
+            });
+        }
+
+        return { mostrar, ocultar };
+    }
+
+    const modalNuevoProducto = conectarModal(
+        document.getElementById("modalNuevoProducto")
+    );
+
+    document.getElementById("abrirNuevoProductoBtn").addEventListener(
+        "click",
+        modalNuevoProducto.mostrar
+    );
+
+    document.getElementById("guardarNuevoProductoBtn").addEventListener(
+        "click",
+        async () => {
+            const nombre =
+                document.getElementById("nuevoProductoNombre").value.trim();
+            const cantidad =
+                document.getElementById("nuevoProductoCantidad").value;
+            const precioUnitario =
+                document.getElementById("nuevoProductoPrecioUnitario").value;
+            const unidad =
+                document.getElementById("nuevoProductoUnidad").value.trim();
+            const categoria =
+                document.getElementById("nuevoProductoCategoria").value;
+            const botonGuardar =
+                document.getElementById("guardarNuevoProductoBtn");
+
+            if (
+                !nombre ||
+                cantidad === "" ||
+                precioUnitario === "" ||
+                !unidad ||
+                !categoria.trim()
+            ) {
+                alert(
+                    "Completa el nombre, la cantidad, el valor unitario, la unidad y la categoría."
+                );
+                return;
+            }
+
+            if (
+                !Number.isFinite(Number(cantidad)) ||
+                Number(cantidad) <= 0 ||
+                !Number.isFinite(Number(precioUnitario)) ||
+                Number(precioUnitario) <= 0
+            ) {
+                alert("Ingresa una cantidad válida y un valor unitario mayor que cero.");
+                return;
+            }
+
+            botonGuardar.disabled = true;
+            botonGuardar.textContent = "Guardando...";
+
+            try {
+                const response = await fetch("/api/inventario", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        nombre,
+                        cantidad,
+                        precio_unitario: precioUnitario,
+                        unidad,
+                        categoria
+                    })
+                });
+
+                const resultado = await response.json();
+
+                if (!response.ok || !resultado.ok) {
+                    alert(
+                        resultado.mensaje ||
+                        "No se pudo agregar el producto."
+                    );
+                    return;
+                }
+
+                modalNuevoProducto.ocultar();
+                location.reload();
+            } catch (error) {
+                console.error("Error al guardar el producto de inventario:", error);
+                alert(
+                    "No se pudo guardar el producto. Revisa tu conexión e inténtalo de nuevo."
+                );
+            } finally {
+                botonGuardar.disabled = false;
+                botonGuardar.textContent = "Guardar producto";
+            }
+        }
+    );
+
+    const modalAjuste = conectarModal(
+        document.getElementById("modalAjuste")
+    );
+
+    document.querySelectorAll("[data-ajuste]").forEach(boton => {
+        boton.addEventListener("click", () => {
+            document.getElementById("ajusteInventarioId").value =
+                boton.dataset.id;
+            document.getElementById("stockAnterior").value =
+                boton.dataset.stock;
+            document.getElementById("stockNuevo").value =
+                boton.dataset.stock;
+            document.getElementById("precioUnitarioNuevo").value =
+                boton.dataset.precioUnitario;
+            document.getElementById("categoriaInventario").value =
+                boton.dataset.categoria;
+            document.getElementById("motivoAjuste").value = "";
+
+            const resumen = document.getElementById("resumenAjuste");
+            resumen.textContent =
+                `${boton.dataset.nombre} · Stock actual: ` +
+                `${boton.dataset.stock} ${boton.dataset.unidad} · ` +
+                `Valor unitario: ${Number(boton.dataset.precioUnitario).toLocaleString("es-CO")} COP`;
+
+            modalAjuste.mostrar();
+        });
+    });
+
+    document.getElementById("guardarAjusteBtn").addEventListener(
+        "click",
+        async () => {
+            const inventarioId =
+                document.getElementById("ajusteInventarioId").value;
+            const stockAnterior =
+                Number(document.getElementById("stockAnterior").value);
+            const stockNuevo =
+                Number(document.getElementById("stockNuevo").value);
+            const precioUnitarioNuevo =
+                Number(document.getElementById("precioUnitarioNuevo").value);
+            const precioUnitarioAnterior =
+                Number(document.querySelector(
+                    `[data-ajuste][data-id="${inventarioId}"]`
+                ).dataset.precioUnitario);
+            const categoria =
+                document.getElementById("categoriaInventario").value;
+            const motivo =
+                document.getElementById("motivoAjuste").value.trim();
+            const botonGuardar =
+                document.getElementById("guardarAjusteBtn");
+
+            if (!Number.isFinite(stockNuevo) || stockNuevo < 0) {
+                alert("Introduce un nuevo stock válido.");
+                return;
+            }
+
+            if (
+                !Number.isFinite(precioUnitarioNuevo) ||
+                precioUnitarioNuevo < 0
+            ) {
+                alert("Introduce un valor unitario válido.");
+                return;
+            }
+
+            if (!categoria.trim()) {
+                alert("Escribe una categoría para el producto.");
+                return;
+            }
+
+            if (
+                stockNuevo !== stockAnterior &&
+                !motivo
+            ) {
+                alert("Indica el motivo del cambio de stock.");
+                return;
+            }
+
+            if (
+                stockNuevo === stockAnterior &&
+                precioUnitarioNuevo === precioUnitarioAnterior &&
+                categoria === document.querySelector(
+                    `[data-ajuste][data-id="${inventarioId}"]`
+                ).dataset.categoria
+            ) {
+                alert("No hay cambios para guardar.");
+                return;
+            }
+
+            botonGuardar.disabled = true;
+            botonGuardar.textContent = "Guardando...";
+
+            try {
+                const response = await fetch(
+                    `/api/inventario/${inventarioId}/ajuste`,
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            stock_nuevo: stockNuevo,
+                            precio_unitario: precioUnitarioNuevo,
+                            categoria,
+                            motivo
+                        })
+                    }
+                );
+
+                const resultado = await response.json();
+
+                if (!response.ok || !resultado.ok) {
+                    alert(
+                        resultado.mensaje ||
+                        "No se pudieron guardar los cambios."
+                    );
+                    return;
+                }
+
+                location.reload();
+            } catch (error) {
+                console.error("Error al ajustar el inventario:", error);
+                alert(
+                    "No se pudieron guardar los cambios. Revisa tu conexión e inténtalo de nuevo."
+                );
+            } finally {
+                botonGuardar.disabled = false;
+                botonGuardar.textContent = "Guardar cambios";
+            }
+        }
+    );
+</script>
+
+{% endblock %}
