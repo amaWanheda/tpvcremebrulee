@@ -18,6 +18,7 @@ from models import (
     Consumo,
     Usuario,
     Cuenta,
+    TransferenciaCuenta,
     DetalleCuenta,
     AjusteInventario,
     MovimientoFondo
@@ -1451,6 +1452,11 @@ def estado_caja():
         total_gastos
     )
 
+    cuentas_abiertas = Cuenta.query.filter_by(
+        usuario_id=session["usuario_id"],
+        estado="abierta"
+    ).count()
+
     return jsonify({
         "abierta": True,
         "caja_id": caja.id,
@@ -1460,7 +1466,8 @@ def estado_caja():
         "ventas_transferencia": ventas_por_metodo["Transferencia"],
         "ventas_tarjeta": ventas_por_metodo["Tarjeta"],
         "gastos": total_gastos,
-        "esperada": caja_esperada
+        "esperada": caja_esperada,
+        "cuentas_abiertas": cuentas_abiertas
     })
 
 @app.route(
@@ -1592,6 +1599,14 @@ def cerrar_caja():
         cierre_transferencia = 0
         cierre_tarjeta = 0
 
+    recaudo_neto = round(
+        cierre_efectivo +
+        cierre_transferencia +
+        cierre_tarjeta -
+        total_gastos,
+        2
+    )
+
     diferencia = (
         cierre_efectivo -
         esperada
@@ -1613,6 +1628,7 @@ def cerrar_caja():
         "cierre_transferencia": cierre_transferencia,
         "cierre_tarjeta": cierre_tarjeta,
         "total_gastos": round(total_gastos, 2),
+        "recaudo_neto": recaudo_neto,
         "cantidad_cuentas_cobradas": cantidad_cuentas_cobradas
     })
 
@@ -2841,6 +2857,14 @@ def eliminar_usuario(usuario_id):
         ).first()
     ]
 
+    if TransferenciaCuenta.query.filter(
+        or_(
+            TransferenciaCuenta.remitente_id == usuario.id,
+            TransferenciaCuenta.destinatario_id == usuario.id
+        )
+    ).first():
+        referencias_existentes.append("transferencias de cuentas")
+
     if referencias_existentes:
 
         return jsonify({
@@ -3678,6 +3702,268 @@ def listar_cuentas():
         "cuentas": resultado
     })
 
+@app.route("/api/cuentas/transferencias/destinatarios")
+def destinatarios_transferencia_cuenta():
+
+    if "usuario_id" not in session:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Sesión no iniciada"
+        }), 401
+
+    if session.get("rol") not in [
+        "SuperAdmin",
+        "Administrador",
+        "Cajero"
+    ]:
+        return jsonify({
+            "ok": False,
+            "mensaje": "No autorizado"
+        }), 403
+
+    usuarios = Usuario.query.filter(
+        Usuario.activo.is_(True),
+        Usuario.rol.in_(["SuperAdmin", "Administrador", "Cajero"]),
+        Usuario.id != session["usuario_id"]
+    ).order_by(
+        Usuario.usuario
+    ).all()
+
+    return jsonify({
+        "ok": True,
+        "usuarios": [
+            {
+                "id": usuario.id,
+                "usuario": usuario.usuario,
+                "rol": usuario.rol
+            }
+            for usuario in usuarios
+        ]
+    })
+
+
+@app.route(
+    "/api/cuentas/<int:cuenta_id>/transferir",
+    methods=["POST"]
+)
+def transferir_cuenta(cuenta_id):
+
+    if "usuario_id" not in session:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Sesión no iniciada"
+        }), 401
+
+    if session.get("rol") not in [
+        "SuperAdmin",
+        "Administrador",
+        "Cajero"
+    ]:
+        return jsonify({
+            "ok": False,
+            "mensaje": "No autorizado"
+        }), 403
+
+    caja = Caja.query.filter_by(
+        usuario_id=session["usuario_id"],
+        abierta=True
+    ).first()
+    if not caja:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Debes abrir tu caja antes de transferir una cuenta"
+        }), 400
+
+    cuenta = Cuenta.query.filter_by(
+        id=cuenta_id,
+        usuario_id=session["usuario_id"],
+        estado="abierta"
+    ).first()
+    if not cuenta:
+        return jsonify({
+            "ok": False,
+            "mensaje": "La cuenta ya no está disponible para transferir"
+        }), 404
+
+    data = obtener_json_dict()
+    try:
+        destinatario_id = int(data.get("destinatario_id")) if data else 0
+    except (TypeError, ValueError):
+        destinatario_id = 0
+
+    destinatario = db.session.get(Usuario, destinatario_id)
+    if (
+        not destinatario
+        or not destinatario.activo
+        or destinatario.rol not in ["SuperAdmin", "Administrador", "Cajero"]
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "Selecciona un usuario activo que pueda recibir cuentas"
+        }), 400
+
+    if destinatario.id == session["usuario_id"]:
+        return jsonify({
+            "ok": False,
+            "mensaje": "No puedes transferir una cuenta a tu propio usuario"
+        }), 400
+
+    transferencia_pendiente = TransferenciaCuenta.query.filter_by(
+        cuenta_id=cuenta.id,
+        estado="pendiente"
+    ).first()
+    if transferencia_pendiente:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Esta cuenta ya tiene una transferencia pendiente"
+        }), 409
+
+    cuenta.estado = "transferida"
+    cuenta.caja_id = caja.id
+    db.session.add(
+        TransferenciaCuenta(
+            cuenta_id=cuenta.id,
+            remitente_id=session["usuario_id"],
+            destinatario_id=destinatario.id
+        )
+    )
+    db.session.commit()
+
+    return jsonify({
+        "ok": True,
+        "mensaje": f"Cuenta enviada a {destinatario.usuario}"
+    })
+
+
+@app.route("/api/cuentas/transferencias/recibidas")
+def transferencias_cuenta_recibidas():
+
+    if "usuario_id" not in session:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Sesión no iniciada"
+        }), 401
+
+    if session.get("rol") not in [
+        "SuperAdmin",
+        "Administrador",
+        "Cajero"
+    ]:
+        return jsonify({
+            "ok": False,
+            "mensaje": "No autorizado"
+        }), 403
+
+    transferencias = TransferenciaCuenta.query.filter_by(
+        destinatario_id=session["usuario_id"],
+        estado="pendiente"
+    ).order_by(
+        TransferenciaCuenta.fecha_solicitud.desc(),
+        TransferenciaCuenta.id.desc()
+    ).all()
+
+    resultado = []
+    for transferencia in transferencias:
+        cuenta = db.session.get(Cuenta, transferencia.cuenta_id)
+        remitente = db.session.get(Usuario, transferencia.remitente_id)
+        if (
+            not cuenta
+            or cuenta.estado != "transferida"
+            or cuenta.usuario_id != transferencia.remitente_id
+        ):
+            continue
+
+        resultado.append({
+            "id": transferencia.id,
+            "cuenta_id": cuenta.id,
+            "nombre": cuenta.nombre,
+            "remitente": (
+                remitente.usuario
+                if remitente
+                else "Usuario no disponible"
+            ),
+            "fecha": transferencia.fecha_solicitud.strftime(
+                "%d/%m/%Y %H:%M"
+            ),
+            "productos": db.session.query(
+                func.coalesce(func.sum(DetalleCuenta.cantidad), 0)
+            ).filter_by(
+                cuenta_id=cuenta.id
+            ).scalar()
+        })
+
+    return jsonify({
+        "ok": True,
+        "transferencias": resultado
+    })
+
+
+@app.route(
+    "/api/cuentas/transferencias/<int:transferencia_id>/aceptar",
+    methods=["POST"]
+)
+def aceptar_transferencia_cuenta(transferencia_id):
+
+    if "usuario_id" not in session:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Sesión no iniciada"
+        }), 401
+
+    if session.get("rol") not in [
+        "SuperAdmin",
+        "Administrador",
+        "Cajero"
+    ]:
+        return jsonify({
+            "ok": False,
+            "mensaje": "No autorizado"
+        }), 403
+
+    transferencia = TransferenciaCuenta.query.filter_by(
+        id=transferencia_id,
+        destinatario_id=session["usuario_id"],
+        estado="pendiente"
+    ).first()
+    if not transferencia:
+        return jsonify({
+            "ok": False,
+            "mensaje": "La transferencia ya no está disponible"
+        }), 404
+
+    caja = Caja.query.filter_by(
+        usuario_id=session["usuario_id"],
+        abierta=True
+    ).first()
+    if not caja:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Debes abrir tu caja para recibir cuentas transferidas"
+        }), 400
+
+    cuenta = db.session.get(Cuenta, transferencia.cuenta_id)
+    if (
+        not cuenta
+        or cuenta.estado != "transferida"
+        or cuenta.usuario_id != transferencia.remitente_id
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "La cuenta transferida ya no está disponible"
+        }), 409
+
+    cuenta.usuario_id = session["usuario_id"]
+    cuenta.caja_id = caja.id
+    cuenta.estado = "abierta"
+    transferencia.estado = "aceptada"
+    transferencia.fecha_respuesta = datetime.now()
+    db.session.commit()
+
+    return jsonify({
+        "ok": True,
+        "mensaje": f"Recibiste la cuenta «{cuenta.nombre}»"
+    })
+
 @app.route(
     "/api/cuentas",
     methods=["POST"]
@@ -3735,7 +4021,8 @@ def crear_cuenta():
     cuenta = Cuenta(
         nombre=nombre,
         estado="abierta",
-        usuario_id=session["usuario_id"]
+        usuario_id=session["usuario_id"],
+        caja_id=caja_abierta.id
     )
 
     db.session.add(cuenta)

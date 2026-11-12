@@ -434,6 +434,49 @@ class Cuenta(db.Model):
     )
 
 
+class TransferenciaCuenta(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    cuenta_id = db.Column(
+        db.Integer,
+        db.ForeignKey("cuenta.id"),
+        nullable=False
+    )
+
+    remitente_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=False
+    )
+
+    destinatario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=False
+    )
+
+    estado = db.Column(
+        db.String(20),
+        nullable=False,
+        default="pendiente"
+    )
+
+    fecha_solicitud = db.Column(
+        db.DateTime,
+        default=datetime.now,
+        nullable=False
+    )
+
+    fecha_respuesta = db.Column(
+        db.DateTime,
+        nullable=True
+    )
+
+
 class DetalleCuenta(db.Model):
 
     id = db.Column(

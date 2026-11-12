@@ -9,6 +9,8 @@ let metodosPagoSeleccionados = [];
 let efectivoRecibidoCuenta = 0;
 let confirmandoCobroCuenta = false;
 let cajaAbierta = false;
+let cuentaSeleccionadaParaTransferir = null;
+let usuarioSeleccionadoParaTransferir = null;
 
 function formato(numero) {
     return "$" + numero.toLocaleString("es-CO");
@@ -265,11 +267,292 @@ function renderizarCuenta(cuenta) {
         mostrarModalCobroCuenta(cuenta.id, cuenta.nombre, cuenta.total)
     );
 
-    acciones.append(cancelar, cobrar);
+    const transferir = document.createElement("button");
+    transferir.type = "button";
+    transferir.className = "btn btn-sm btn-outline-primary";
+    transferir.textContent = "↗";
+    transferir.setAttribute(
+        "aria-label",
+        `Enviar cuenta ${cuenta.nombre}`
+    );
+    transferir.title = "Enviar cuenta a otro usuario";
+    transferir.addEventListener("click", () =>
+        mostrarModalTransferirCuenta(cuenta)
+    );
+
+    acciones.append(cancelar, cobrar, transferir);
     tarjeta.appendChild(acciones);
 
     return tarjeta;
 }
+
+async function mostrarModalTransferirCuenta(cuenta) {
+
+    cuentaSeleccionadaParaTransferir = cuenta;
+    const selector = document.getElementById("destinatarioCuenta");
+    const error = document.getElementById("errorDestinatarioCuenta");
+    selector.replaceChildren(
+        new Option("Cargando usuarios...", "")
+    );
+    selector.disabled = true;
+    document.getElementById(
+        "continuarTransferenciaCuenta"
+    ).disabled = true;
+    error.classList.add("d-none");
+    document.getElementById("resumenCuentaTransferir").textContent =
+        `${cuenta.nombre} · ${cuenta.unidades} producto(s) · ${formato(cuenta.total)}`;
+
+    bootstrap.Modal.getOrCreateInstance(
+        document.getElementById("modalTransferirCuenta")
+    ).show();
+
+    try {
+        const response = await fetch(
+            "/api/cuentas/transferencias/destinatarios"
+        );
+        const resultado = await response.json();
+
+        if (!response.ok || !resultado.ok) {
+            selector.replaceChildren(
+                new Option("No se pudieron cargar los usuarios", "")
+            );
+            error.textContent =
+                resultado.mensaje || "No se pudieron cargar los usuarios.";
+            error.classList.remove("d-none");
+            return;
+        }
+
+        selector.replaceChildren(
+            new Option("Selecciona un usuario", "")
+        );
+        resultado.usuarios.forEach(usuario => {
+            const opcion = new Option(
+                `${usuario.usuario} · ${usuario.rol}`,
+                usuario.id
+            );
+            selector.appendChild(opcion);
+        });
+        selector.disabled = false;
+        document.getElementById(
+            "continuarTransferenciaCuenta"
+        ).disabled = resultado.usuarios.length === 0;
+        if (resultado.usuarios.length === 0) {
+            error.textContent =
+                "No hay otros usuarios activos que puedan recibir cuentas.";
+            error.classList.remove("d-none");
+        }
+    } catch (errorCarga) {
+        console.error("Error al cargar usuarios para transferir:", errorCarga);
+        selector.replaceChildren(
+            new Option("No se pudieron cargar los usuarios", "")
+        );
+        error.textContent =
+            "No se pudieron cargar los usuarios. Revisa tu conexión.";
+        error.classList.remove("d-none");
+    }
+}
+
+
+function prepararConfirmacionTransferenciaCuenta() {
+
+    const selector = document.getElementById("destinatarioCuenta");
+    const error = document.getElementById("errorDestinatarioCuenta");
+    const destinatarioId = selector.value;
+
+    if (!cuentaSeleccionadaParaTransferir || !destinatarioId) {
+        error.textContent = "Selecciona quién recibirá la cuenta.";
+        error.classList.remove("d-none");
+        return;
+    }
+
+    const cuenta = cuentaSeleccionadaParaTransferir;
+    document.getElementById(
+        "resumenConfirmacionTransferencia"
+    ).textContent =
+        `Cuenta: ${cuenta.nombre} · ${cuenta.unidades} producto(s) · ` +
+        `${formato(cuenta.total)}. Destinatario: ${usuarioSeleccionadoParaTransferir}.`;
+
+    transicionarModalGasto(
+        "modalTransferirCuenta",
+        "modalConfirmarTransferenciaCuenta"
+    );
+}
+
+
+async function confirmarTransferenciaCuenta() {
+
+    if (
+        !cuentaSeleccionadaParaTransferir ||
+        !document.getElementById("destinatarioCuenta").value
+    ) {
+        alert("Selecciona un usuario para transferir la cuenta.");
+        return;
+    }
+
+    const boton = document.getElementById("confirmarTransferenciaCuenta");
+    boton.disabled = true;
+    boton.textContent = "Enviando...";
+
+    try {
+        const response = await fetch(
+            `/api/cuentas/${cuentaSeleccionadaParaTransferir.id}/transferir`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    destinatario_id: Number(
+                        document.getElementById("destinatarioCuenta").value
+                    )
+                })
+            }
+        );
+        const resultado = await response.json();
+
+        if (!response.ok || !resultado.ok) {
+            alert(
+                resultado.mensaje || "No se pudo enviar la cuenta."
+            );
+            return;
+        }
+
+        bootstrap.Modal.getInstance(
+            document.getElementById("modalConfirmarTransferenciaCuenta")
+        ).hide();
+        cuentaSeleccionadaParaTransferir = null;
+        await cargarCuentas();
+        alert(resultado.mensaje);
+    } catch (errorEnvio) {
+        console.error("Error al transferir la cuenta:", errorEnvio);
+        alert("No se pudo enviar la cuenta. Revisa tu conexión e inténtalo nuevamente.");
+    } finally {
+        boton.disabled = false;
+        boton.textContent = "Confirmar envío";
+    }
+}
+
+
+async function cargarTransferenciasRecibidas() {
+
+    const lista = document.getElementById(
+        "listaTransferenciasRecibidas"
+    );
+    if (!lista) {
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            "/api/cuentas/transferencias/recibidas"
+        );
+        const resultado = await response.json();
+
+        if (!response.ok || !resultado.ok) {
+            lista.replaceChildren();
+            const mensaje = document.createElement("p");
+            mensaje.className = "text-muted";
+            mensaje.textContent =
+                resultado.mensaje || "No se pudieron cargar las cuentas recibidas.";
+            lista.appendChild(mensaje);
+            return;
+        }
+
+        const transferencias = resultado.transferencias;
+        const contador = document.getElementById("contadorTransferencias");
+        contador.textContent = transferencias.length;
+        contador.classList.toggle(
+            "d-none",
+            transferencias.length === 0
+        );
+        lista.replaceChildren();
+
+        if (transferencias.length === 0) {
+            const vacio = document.createElement("div");
+            vacio.className = "text-center text-muted py-4";
+            vacio.textContent = "No tienes cuentas pendientes de aceptar.";
+            lista.appendChild(vacio);
+            return;
+        }
+
+        transferencias.forEach(transferencia => {
+            const tarjeta = document.createElement("article");
+            tarjeta.className = "border rounded-3 p-3 mb-3";
+
+            const titulo = document.createElement("h3");
+            titulo.className = "h6 mb-1";
+            titulo.textContent = transferencia.nombre;
+
+            const remitente = document.createElement("p");
+            remitente.className = "small text-muted mb-1";
+            remitente.textContent =
+                `Enviada por ${transferencia.remitente} · ${transferencia.fecha}`;
+
+            const detalle = document.createElement("p");
+            detalle.className = "small mb-3";
+            detalle.textContent =
+                `${transferencia.productos} producto(s) cargado(s)`;
+
+            const aceptar = document.createElement("button");
+            aceptar.type = "button";
+            aceptar.className = "btn btn-sm btn-success w-100";
+            aceptar.textContent = "Aceptar cuenta";
+            aceptar.addEventListener("click", () =>
+                aceptarTransferenciaCuenta(transferencia.id, aceptar)
+            );
+
+            tarjeta.append(titulo, remitente, detalle, aceptar);
+            lista.appendChild(tarjeta);
+        });
+    } catch (errorCarga) {
+        console.error("Error al consultar cuentas transferidas:", errorCarga);
+        lista.replaceChildren();
+        const mensaje = document.createElement("p");
+        mensaje.className = "text-danger";
+        mensaje.textContent =
+            "No se pudieron cargar las cuentas recibidas. Revisa tu conexión.";
+        lista.appendChild(mensaje);
+    }
+}
+
+
+async function aceptarTransferenciaCuenta(transferenciaId, boton) {
+
+    boton.disabled = true;
+
+    try {
+        const response = await fetch(
+            `/api/cuentas/transferencias/${transferenciaId}/aceptar`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({})
+            }
+        );
+        const resultado = await response.json();
+
+        if (!response.ok || !resultado.ok) {
+            alert(
+                resultado.mensaje || "No se pudo aceptar la cuenta."
+            );
+            return;
+        }
+
+        await Promise.all([
+            cargarCuentas(),
+            cargarTransferenciasRecibidas()
+        ]);
+        alert(resultado.mensaje);
+    } catch (errorAceptacion) {
+        console.error("Error al aceptar la cuenta transferida:", errorAceptacion);
+        alert("No se pudo aceptar la cuenta. Revisa tu conexión e inténtalo nuevamente.");
+    } finally {
+        boton.disabled = false;
+    }
+}
+
 
 function crearBotonNota(texto, etiqueta) {
     const boton = document.createElement("button");
@@ -1068,6 +1351,19 @@ async function cargarVentas() {
 
 async function iniciar() {
 
+    document.getElementById(
+        "continuarTransferenciaCuenta"
+    ).addEventListener(
+        "click",
+        prepararConfirmacionTransferenciaCuenta
+    );
+    document.getElementById(
+        "confirmarTransferenciaCuenta"
+    ).addEventListener(
+        "click",
+        confirmarTransferenciaCuenta
+    );
+
     await cargarResumen();
 
     await cargarCaja();
@@ -1077,6 +1373,21 @@ async function iniciar() {
     await cargarProductos();
 
     await cargarCuentas();
+
+    const bandejaTransferencias = document.getElementById(
+        "bandejaTransferencias"
+    );
+    if (bandejaTransferencias) {
+        await cargarTransferenciasRecibidas();
+        bandejaTransferencias.addEventListener(
+            "shown.bs.offcanvas",
+            cargarTransferenciasRecibidas
+        );
+        window.setInterval(
+            cargarTransferenciasRecibidas,
+            30000
+        );
+    }
 }
 
 async function cargarCaja() {
@@ -1234,7 +1545,33 @@ function mostrarModalAperturaCaja() {
 }
 
 
-function mostrarModalCierreCaja() {
+async function mostrarModalCierreCaja() {
+
+    try {
+        const response = await fetch("/api/caja");
+        const data = await response.json();
+
+        if (!response.ok || data.ok === false) {
+            alert(data.mensaje || "No se pudo consultar la caja");
+            return;
+        }
+
+        if (!data.abierta) {
+            alert("No tienes una caja abierta");
+            return;
+        }
+
+        if (data.cuentas_abiertas > 0) {
+            alert(
+                `No puedes cerrar la caja. Tienes ${data.cuentas_abiertas} cuenta(s) abierta(s). Confírmalas o cancélalas primero.`
+            );
+            return;
+        }
+    } catch (error) {
+        console.error("Error al validar el cierre de caja:", error);
+        alert("No se pudo consultar la caja. Inténtalo nuevamente.");
+        return;
+    }
 
     document.getElementById(
         "cierreCaja"
@@ -1653,6 +1990,9 @@ async function confirmarCierreCaja() {
         document.getElementById(
             "resumenCierreGastos"
         ).textContent = formato(resultado.total_gastos);
+        document.getElementById(
+            "resumenCierreRecaudo"
+        ).textContent = formato(resultado.recaudo_neto);
         document.getElementById(
             "resumenCierreCuentas"
         ).textContent = resultado.cantidad_cuentas_cobradas;
