@@ -765,6 +765,34 @@
     }
 }
 
+.sidebar-logo {
+
+    display:flex;
+
+    justify-content:center;
+
+    margin-bottom:14px;
+}
+
+.sidebar-logo-img {
+
+    display:block;
+
+    width:170px;
+
+    max-width:100%;
+
+    height:auto;
+
+    border-radius:100px;
+
+    object-fit:contain;
+
+    box-shadow:
+        0 8px 22px
+        rgba(0,0,0,.25);
+}
+
     </style>
 
 </head>
@@ -790,14 +818,15 @@
     <div class="d-flex justify-content-between align-items-start mb-4">
 
         <div class="text-center flex-grow-1">
-            <div
-                style="
-                    font-size:60px;
-                    margin-bottom:10px;
-                "
-            >
-                🥐
-            </div>
+            <div class="sidebar-logo">
+
+    <img
+        src="{{ url_for('static', filename='img/logo.png') }}"
+        alt="Logo Crème Brûlée"
+        class="sidebar-logo-img"
+    >
+
+</div>
 
             <h2
                 style="
@@ -816,7 +845,7 @@
                     letter-spacing:1px;
                 "
             >
-                Gestión Integral de Panadería
+                Panadería y Pastelería
             </small>
         </div>
 
