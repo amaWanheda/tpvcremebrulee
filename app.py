@@ -1,3 +1,5 @@
+import os
+
 from flask import (
     Flask,
     render_template,
@@ -35,7 +37,10 @@ from werkzeug.security import (
 
 app = Flask(__name__)
 
-app.secret_key = "creme_brulee_secret"
+app.secret_key = os.environ.get(
+    "SECRET_KEY",
+    "clave-local-solo-desarrollo"
+)
 
 CATEGORIAS_FONDO = (
     "Nomina",
@@ -328,8 +333,34 @@ def login():
         "login.html"
     )
 
-app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///tpv.db"
-app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+database_url = os.environ.get(
+    "DATABASE_URL",
+    "sqlite:///tpv.db"
+)
+
+if database_url.startswith(
+    "postgres://"
+):
+
+    database_url = database_url.replace(
+        "postgres://",
+        "postgresql://",
+        1
+    )
+
+app.config[
+    "SQLALCHEMY_DATABASE_URI"
+] = database_url
+
+app.config[
+    "SQLALCHEMY_TRACK_MODIFICATIONS"
+] = False
+
+app.config[
+    "SQLALCHEMY_ENGINE_OPTIONS"
+] = {
+    "pool_pre_ping": True
+}
 
 db.init_app(app)
 
