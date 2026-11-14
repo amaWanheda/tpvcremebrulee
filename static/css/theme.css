@@ -1,0 +1,410 @@
+:root {
+    color-scheme: light;
+    --brand-wine: #670819;
+    --brand-wine-dark: #450510;
+    --brand-wine-soft: #f7ecee;
+    --brand-gold: #e9b553;
+    --brand-gold-soft: #fbf2df;
+    --brand-ink: #1b1113;
+    --brand-page: #f8f5f1;
+    --brand-surface: #fffdfb;
+    --brand-line: #eadfe0;
+    --bs-primary: var(--brand-wine);
+    --bs-primary-rgb: 103, 8, 25;
+    --bs-warning: var(--brand-gold);
+    --bs-warning-rgb: 233, 181, 83;
+    --bs-body-color: var(--brand-ink);
+    --bs-body-bg: var(--brand-page);
+    --bs-link-color: var(--brand-wine);
+    --bs-link-hover-color: var(--brand-wine-dark);
+    --bs-border-color: var(--brand-line);
+    --bs-focus-ring-color: rgba(103, 8, 25, .2);
+}
+
+body {
+    color: var(--brand-ink);
+    background-color: var(--brand-page);
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+a {
+    text-underline-offset: .18em;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+    color: var(--brand-wine);
+    letter-spacing: -.025em;
+}
+
+.sidebar {
+    border-right: 1px solid rgba(233, 181, 83, .2);
+    background: linear-gradient(165deg, var(--brand-wine) 0%, #39040d 72%, #170b0d 100%);
+    box-shadow: 8px 0 30px rgba(39, 5, 12, .16);
+}
+
+.sidebar a {
+    border: 1px solid transparent;
+    color: rgba(255, 253, 251, .88);
+    transition: background-color .18s ease, color .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+.sidebar a:hover,
+.sidebar a:focus-visible {
+    border-color: rgba(233, 181, 83, .45);
+    background: rgba(233, 181, 83, .16);
+    color: var(--brand-gold);
+    transform: translateX(3px);
+}
+
+.sidebar-logo-img {
+    border: 2px solid rgba(233, 181, 83, .65);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+}
+
+.mobile-nav-toggle {
+    background: var(--brand-wine);
+    color: var(--brand-gold);
+}
+
+.contenido {
+    min-height: 100vh;
+}
+
+.card,
+.card-kpi {
+    border: 1px solid rgba(103, 8, 25, .07);
+    border-radius: 18px;
+    background-color: var(--brand-surface);
+    box-shadow: 0 8px 24px rgba(48, 17, 22, .06);
+}
+
+.card-kpi:hover {
+    box-shadow: 0 12px 30px rgba(48, 17, 22, .1);
+}
+
+.btn {
+    border-radius: 10px;
+    font-weight: 600;
+    transition: color .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+
+.btn-primary {
+    --bs-btn-color: #fffdfb;
+    --bs-btn-bg: var(--brand-wine);
+    --bs-btn-border-color: var(--brand-wine);
+    --bs-btn-hover-color: #fffdfb;
+    --bs-btn-hover-bg: var(--brand-wine-dark);
+    --bs-btn-hover-border-color: var(--brand-wine-dark);
+    --bs-btn-active-color: #fffdfb;
+    --bs-btn-active-bg: var(--brand-wine-dark);
+    --bs-btn-active-border-color: var(--brand-wine-dark);
+    --bs-btn-focus-shadow-rgb: 103, 8, 25;
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--brand-wine);
+    --bs-btn-border-color: var(--brand-wine);
+    --bs-btn-hover-color: var(--brand-wine);
+    --bs-btn-hover-bg: var(--brand-gold);
+    --bs-btn-hover-border-color: var(--brand-gold);
+    --bs-btn-active-color: var(--brand-wine);
+    --bs-btn-active-bg: var(--brand-gold);
+    --bs-btn-active-border-color: var(--brand-gold);
+    --bs-btn-focus-shadow-rgb: 103, 8, 25;
+}
+
+.btn-dark {
+    --bs-btn-color: var(--brand-gold);
+    --bs-btn-bg: #170b0d;
+    --bs-btn-border-color: #170b0d;
+    --bs-btn-hover-color: var(--brand-gold);
+    --bs-btn-hover-bg: var(--brand-wine);
+    --bs-btn-hover-border-color: var(--brand-wine);
+    --bs-btn-active-color: var(--brand-gold);
+    --bs-btn-active-bg: var(--brand-wine-dark);
+    --bs-btn-active-border-color: var(--brand-wine-dark);
+}
+
+.btn-outline-dark {
+    --bs-btn-color: var(--brand-wine);
+    --bs-btn-border-color: rgba(103, 8, 25, .55);
+    --bs-btn-hover-color: var(--brand-wine);
+    --bs-btn-hover-bg: var(--brand-gold-soft);
+    --bs-btn-hover-border-color: var(--brand-wine);
+    --bs-btn-active-color: var(--brand-wine);
+    --bs-btn-active-bg: var(--brand-gold-soft);
+    --bs-btn-active-border-color: var(--brand-wine);
+}
+
+.btn-warning {
+    --bs-btn-color: #32140a;
+    --bs-btn-bg: var(--brand-gold);
+    --bs-btn-border-color: var(--brand-gold);
+    --bs-btn-hover-color: #32140a;
+    --bs-btn-hover-bg: #d9a13b;
+    --bs-btn-hover-border-color: #d9a13b;
+    --bs-btn-active-color: #32140a;
+    --bs-btn-active-bg: #d9a13b;
+    --bs-btn-active-border-color: #d9a13b;
+}
+
+.btn-danger {
+    --bs-btn-color: #fffdfb;
+    --bs-btn-bg: var(--brand-wine);
+    --bs-btn-border-color: var(--brand-wine);
+    --bs-btn-hover-color: var(--brand-gold);
+    --bs-btn-hover-bg: var(--brand-wine-dark);
+    --bs-btn-hover-border-color: var(--brand-wine-dark);
+    --bs-btn-active-color: var(--brand-gold);
+    --bs-btn-active-bg: var(--brand-wine-dark);
+    --bs-btn-active-border-color: var(--brand-wine-dark);
+}
+
+.btn-outline-danger {
+    --bs-btn-color: var(--brand-wine);
+    --bs-btn-border-color: var(--brand-wine);
+    --bs-btn-hover-color: var(--brand-gold);
+    --bs-btn-hover-bg: var(--brand-wine);
+    --bs-btn-hover-border-color: var(--brand-wine);
+    --bs-btn-active-color: var(--brand-gold);
+    --bs-btn-active-bg: var(--brand-wine-dark);
+    --bs-btn-active-border-color: var(--brand-wine-dark);
+}
+
+.btn:focus-visible,
+.form-control:focus,
+.form-select:focus {
+    box-shadow: 0 0 0 .22rem rgba(103, 8, 25, .16);
+}
+
+.form-control,
+.form-select {
+    border-color: #dfd1d2;
+    border-radius: 10px;
+    background-color: #fff;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--brand-wine);
+}
+
+.form-label {
+    color: #4a3337;
+}
+
+.table {
+    --bs-table-color: var(--brand-ink);
+    --bs-table-border-color: #eee5e4;
+    --bs-table-hover-bg: #fbf4e8;
+}
+
+.table thead th {
+    background-color: var(--brand-wine);
+    color: #fffdfb;
+    font-size: .82rem;
+    font-weight: 650;
+    letter-spacing: .025em;
+    white-space: nowrap;
+}
+
+.table-light {
+    --bs-table-color: var(--brand-wine);
+    --bs-table-bg: #f8edf0;
+    --bs-table-border-color: #ead8dc;
+}
+
+.table-light > th,
+.table-light > td {
+    color: var(--brand-wine);
+}
+
+.modal-content,
+.offcanvas {
+    border: 1px solid rgba(103, 8, 25, .12);
+    border-radius: 16px;
+    background-color: var(--brand-surface);
+    box-shadow: 0 20px 60px rgba(23, 11, 13, .2);
+}
+
+.modal-header,
+.offcanvas-header {
+    border-bottom-color: rgba(233, 181, 83, .35);
+    background: linear-gradient(110deg, var(--brand-wine), #450510);
+    color: #fffdfb;
+}
+
+.modal-header .modal-title,
+.offcanvas-header .offcanvas-title {
+    color: var(--brand-gold);
+}
+
+.modal-header .btn-close,
+.offcanvas-header .btn-close {
+    filter: invert(1) grayscale(100%) brightness(1.7);
+}
+
+.modal-footer {
+    border-top-color: var(--brand-line);
+    background-color: #fcf8f5;
+}
+
+.list-group-item {
+    border-color: #eee5e4;
+}
+
+.badge.bg-dark,
+.bg-dark {
+    background-color: var(--brand-wine) !important;
+}
+
+.text-dark {
+    color: var(--brand-wine-dark) !important;
+}
+
+.bg-light {
+    background-color: #f8f1ed !important;
+}
+
+.text-primary {
+    color: var(--brand-wine) !important;
+}
+
+.page-link {
+    color: var(--brand-wine);
+}
+
+.page-item.active .page-link {
+    border-color: var(--brand-wine);
+    background-color: var(--brand-wine);
+    color: #fffdfb;
+}
+
+.categoria-btn {
+    border-color: rgba(103, 8, 25, .25);
+    background: var(--brand-surface);
+    color: var(--brand-wine);
+}
+
+.categoria-btn:hover {
+    border-color: var(--brand-gold);
+    background: var(--brand-gold-soft);
+    color: var(--brand-wine);
+}
+
+.categoria-btn.activa {
+    border-color: var(--brand-wine);
+    background: var(--brand-wine);
+    color: var(--brand-gold);
+    box-shadow: 0 6px 16px rgba(103, 8, 25, .2);
+}
+
+.producto-venta-btn,
+.selector-categoria-btn,
+.selector-producto-btn {
+    border-color: rgba(103, 8, 25, .13);
+    background: linear-gradient(145deg, #fffdfb, #fbf4e8);
+    color: var(--brand-wine);
+}
+
+.producto-venta-btn:hover,
+.selector-categoria-btn:hover,
+.selector-producto-btn:hover {
+    border-color: rgba(233, 181, 83, .85);
+    background: var(--brand-gold-soft);
+    color: var(--brand-wine);
+}
+
+.producto-venta-precio,
+.selector-producto-btn span {
+    color: var(--brand-wine);
+}
+
+.caja-control {
+    border-color: rgba(103, 8, 25, .14);
+    background: #fcf6f1;
+}
+
+.caja-estado-punto.abierta {
+    background: #23805a;
+}
+
+.cuenta-btn {
+    border-color: rgba(103, 8, 25, .15);
+    background: linear-gradient(145deg, #fffdfb, #fbf4e8);
+}
+
+.cuenta-btn:hover {
+    border-color: var(--brand-gold);
+}
+
+.cuenta-btn-nombre,
+.cuenta-producto-subtotal {
+    color: var(--brand-wine);
+}
+
+.cuenta-btn-total {
+    color: #85520b;
+}
+
+.cuenta-producto {
+    border-bottom-color: #eadfe0;
+}
+
+.cuenta-acciones {
+    border-top-color: #eadfe0;
+}
+
+.login-header {
+    background: linear-gradient(145deg, var(--brand-wine), #23070c);
+}
+
+.login-body {
+    background: var(--brand-surface);
+}
+
+.marca {
+    color: #fffdfb;
+}
+
+.subtitulo {
+    color: var(--brand-gold);
+}
+
+.btn-acceso {
+    background: var(--brand-wine);
+    color: #fffdfb;
+}
+
+.btn-acceso:hover {
+    background: var(--brand-wine-dark);
+    color: var(--brand-gold);
+}
+
+@media (max-width: 575.98px) {
+    .card,
+    .card-kpi {
+        border-radius: 15px;
+    }
+
+    .modal-content,
+    .offcanvas {
+        border-radius: 13px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+    }
+}

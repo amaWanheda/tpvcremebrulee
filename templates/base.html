@@ -23,7 +23,7 @@
 
         body{
 
-            background:#f8f5f0;
+            background:#f8f5f1;
 
             margin:0;
 
@@ -52,8 +52,8 @@
 
     background:linear-gradient(
         180deg,
-        #2D2D2D,
-        #1E1E1E
+        #670819,
+        #170b0d
     );
 
     color:white;
@@ -87,9 +87,9 @@
 
         .sidebar a:hover{
 
-    background:#D4A373;
+    background:#e9b553;
 
-    color:white;
+    color:#670819;
 
     transform:
         translateX(5px);
@@ -148,11 +148,11 @@
 
 .categoria-btn {
 
-    border:1px solid #D4A373;
+    border:1px solid rgba(103,8,25,.25);
 
     background:white;
 
-    color:#6B4F4F;
+    color:#670819;
 
     border-radius:12px;
 
@@ -165,16 +165,16 @@
 
 .categoria-btn:hover {
 
-    background:#F4EBD0;
+    background:#fbf2df;
 
     transform:translateY(-2px);
 }
 
 .categoria-btn.activa {
 
-    background:#D4A373;
+    background:#670819;
 
-    color:white;
+    color:#e9b553;
 
     box-shadow:
         0 6px 14px
@@ -191,9 +191,9 @@
 
     border-radius:16px;
 
-    background:#fff8ed;
+    background:#fbf2df;
 
-    color:#2D2D2D;
+    color:#1b1113;
 
     padding:16px;
 
@@ -208,7 +208,7 @@
 
 .producto-venta-btn:hover {
 
-    background:#F4EBD0;
+    background:#fbf2df;
 
     transform:translateY(-3px);
 
@@ -232,7 +232,7 @@
 
     display:block;
 
-    color:#9A6735;
+    color:#670819;
 
     font-size:18px;
 
@@ -325,13 +325,13 @@
 
     padding:14px;
 
-    border:1px solid #e8d5bb;
+    border:1px solid rgba(103,8,25,.15);
 
     border-radius:16px;
 
-    background:#fff8ed;
+    background:#fbf2df;
 
-    color:#2D2D2D;
+    color:#1b1113;
 
     box-shadow:0 5px 16px rgba(80,54,30,.08);
 
@@ -340,7 +340,7 @@
 
 .cuenta-btn:hover {
 
-    border-color:#D4A373;
+    border-color:#e9b553;
 
     box-shadow:0 8px 20px rgba(80,54,30,.13);
 }
@@ -353,7 +353,7 @@
 
     overflow-wrap:anywhere;
 
-    color:#4b3324;
+    color:#670819;
 
     font-size:1.05rem;
 
@@ -375,7 +375,7 @@
 
     flex-shrink:0;
 
-    color:#946536;
+    color:#85520b;
 
     font-size:1.05rem;
 }
@@ -459,7 +459,7 @@
 
     min-width:64px;
 
-    color:#4b3324;
+    color:#670819;
 
     font-size:.8rem;
 
@@ -529,13 +529,13 @@
 
     padding:18px;
 
-    border:1px solid #e8d5bb;
+    border:1px solid rgba(103,8,25,.15);
 
     border-radius:14px;
 
-    background:#fff8ed;
+    background:#fbf2df;
 
-    color:#4b3324;
+    color:#670819;
 
     text-align:left;
 
@@ -548,7 +548,7 @@
 
     justify-content:center;
 
-    color:#6B4F4F;
+    color:#670819;
 
     font-size:1.05rem;
 
@@ -559,7 +559,7 @@
 
 .selector-producto-btn span {
 
-    color:#946536;
+    color:#670819;
 
     font-weight:700;
 }
@@ -567,9 +567,9 @@
 .selector-categoria-btn:hover,
 .selector-producto-btn:hover {
 
-    border-color:#D4A373;
+    border-color:#e9b553;
 
-    background:#F4EBD0;
+    background:#fbf2df;
 
     box-shadow:0 6px 16px rgba(80,54,30,.12);
 
@@ -637,9 +637,9 @@
 
         border-radius:12px;
 
-        background:#2D2D2D;
+        background:#670819;
 
-        color:#F4EBD0;
+        color:#e9b553;
 
         box-shadow:0 3px 12px rgba(0,0,0,.2);
 
@@ -795,6 +795,11 @@
 
     </style>
 
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/theme.css') }}"
+    >
+
 </head>
 
 <body>
@@ -830,7 +835,7 @@
 
             <h2
                 style="
-                    color:#F4EBD0;
+                    color:#fffdfb;
                     margin-bottom:5px;
                     font-weight:bold;
                 "
@@ -840,7 +845,7 @@
 
             <small
                 style="
-                    color:#D4A373;
+                    color:#e9b553;
                     font-size:14px;
                     letter-spacing:1px;
                 "
@@ -862,7 +867,7 @@
     <div
     class="mb-4 p-3"
     style="
-        background:#444;
+        background:#450510;
         border-radius:10px;
     "
 >
