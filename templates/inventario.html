@@ -3,7 +3,7 @@
 {% block contenido %}
 
 {% macro formato_cop(valor) -%}
-{{ "{:,.2f}".format(valor or 0).replace(",", "X").replace(".", ",").replace("X", ".") }} COP
+{{ "{:,.0f}".format(valor or 0).replace(",", "X").replace(".", ",").replace("X", ".") }} COP
 {%- endmacro %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>
@@ -588,7 +588,7 @@
             resumen.textContent =
                 `${boton.dataset.nombre} · Stock actual: ` +
                 `${boton.dataset.stock} ${boton.dataset.unidad} · ` +
-                `Valor unitario: ${Number(boton.dataset.precioUnitario).toLocaleString("es-CO")} COP`;
+                `Valor unitario: ${Number(boton.dataset.precioUnitario).toLocaleString("es-CO", { maximumFractionDigits: 0 })} COP`;
 
             modalAjuste.mostrar();
         });

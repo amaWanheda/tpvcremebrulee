@@ -81,6 +81,10 @@ a {
 
 .sidebar {
     --bs-offcanvas-width: min(320px, 88vw);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding: 1rem;
+    -webkit-overflow-scrolling: touch;
     border: 0;
     border-right: 1px solid rgba(233, 181, 83, .2);
     background: linear-gradient(165deg, var(--brand-wine) 0%, #39040d 72%, #170b0d 100%);

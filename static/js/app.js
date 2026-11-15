@@ -13,7 +13,10 @@ let cuentaSeleccionadaParaTransferir = null;
 let usuarioSeleccionadoParaTransferir = null;
 
 function formato(numero) {
-    return "$" + numero.toLocaleString("es-CO");
+    return "$" + numero.toLocaleString(
+        "es-CO",
+        { maximumFractionDigits: 0 }
+    );
 }
 
 async function cargarResumen() {

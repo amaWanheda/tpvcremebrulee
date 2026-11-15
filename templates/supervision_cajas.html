@@ -569,7 +569,8 @@ function formatoDinero(valor) {
 
     return "$" +
         Number(valor).toLocaleString(
-            "es-CO"
+            "es-CO",
+            { maximumFractionDigits: 0 }
         );
 }
 

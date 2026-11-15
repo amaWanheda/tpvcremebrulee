@@ -179,7 +179,7 @@ async function cargarCompras(){
                 <td>${compra.unidad}</td>
 
                 <td>
-    ${Number(compra.precio).toLocaleString("es-CO")} COP
+    ${Number(compra.precio).toLocaleString("es-CO", { maximumFractionDigits: 0 })} COP
 </td>
 
                 <td>${compra.metodo_pago}</td>

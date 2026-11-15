@@ -4859,7 +4859,7 @@ def confirmar_cuenta(cuenta_id):
             "ok": False,
             "mensaje": (
                 "La suma de los pagos debe coincidir con el total "
-                f"de la cuenta ({total_cuenta:.2f})"
+                f"de la cuenta ({formato_dinero(total_cuenta)})"
             )
         }), 400
 
@@ -6356,8 +6356,8 @@ def listar_movimientos_fondo():
 
 def formato_dinero(valor):
     signo = "-" if valor < 0 else ""
-    entero, decimales = f"{abs(valor):,.2f}".rsplit(".", 1)
-    return f"{signo}${entero.replace(',', '.')},{decimales}"
+    entero = f"{abs(valor):,.0f}"
+    return f"{signo}${entero.replace(',', '.')}"
 
 
 @app.route("/api/fondo/transferencias", methods=["POST"])

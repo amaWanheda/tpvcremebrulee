@@ -475,7 +475,8 @@ async function confirmarCreacionProducto() {
 
         "\nPrecio: $" +
         precio.toLocaleString(
-            "es-CO"
+            "es-CO",
+            { maximumFractionDigits: 0 }
         ) +
 
         " COP"
@@ -675,7 +676,8 @@ async function guardarPrecioProducto(
         "Nuevo precio: $" +
 
         precio.toLocaleString(
-            "es-CO"
+            "es-CO",
+            { maximumFractionDigits: 0 }
         ) +
 
         " COP"
