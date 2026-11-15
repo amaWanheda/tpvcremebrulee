@@ -23,12 +23,16 @@ from models import (
     TransferenciaCuenta,
     DetalleCuenta,
     AjusteInventario,
-    MovimientoFondo
+    MovimientoFondo,
+    TransferenciaFondo,
+    ConciliacionFondo
 )
 
 from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from math import isfinite
 from sqlalchemy import case, func, inspect, literal, or_, text, union_all
+from sqlalchemy.exc import SQLAlchemyError
 
 from werkzeug.security import (
     generate_password_hash,
@@ -61,6 +65,10 @@ CATEGORIAS_GASTO_CAJA = (
     "Servicios",
     "Otros"
 )
+
+UBICACIONES_FONDO = ("Efectivo", "Banco")
+METODOS_VENTA_FONDO = ("Efectivo", "Transferencia", "Tarjeta")
+CENTAVOS = Decimal("0.01")
 
 
 def obtener_json_dict():
@@ -109,6 +117,317 @@ def parsear_float(valor, nombre_campo, *, minimo=None):
         raise ValueError(f"{nombre_campo} debe ser mayor o igual a {minimo}")
 
     return numero
+
+
+def decimal_fondo(valor):
+
+    if valor is None:
+        return Decimal("0.00")
+
+    try:
+        numero = Decimal(str(valor))
+        if not numero.is_finite():
+            raise ValueError("Hay un importe histórico no finito en el Fondo")
+        return numero.quantize(
+            CENTAVOS,
+            rounding=ROUND_HALF_UP
+        )
+    except InvalidOperation as exc:
+        raise ValueError("Hay un importe histórico no válido en el Fondo") from exc
+
+
+def parsear_decimal_fondo(valor, nombre_campo, *, minimo=None):
+
+    if isinstance(valor, bool):
+        raise ValueError(f"{nombre_campo} no es válido")
+
+    try:
+        numero = Decimal(str(valor)).quantize(
+            CENTAVOS,
+            rounding=ROUND_HALF_UP
+        )
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"{nombre_campo} no es válido")
+
+    if not numero.is_finite():
+        raise ValueError(f"{nombre_campo} no es válido")
+
+    if minimo is not None and numero < minimo:
+        raise ValueError(f"{nombre_campo} debe ser mayor o igual a {minimo}")
+
+    return numero
+
+
+def valor_json_fondo(valor):
+    return float(decimal_fondo(valor))
+
+
+def en_rango_fondo(fecha_movimiento, desde=None, hasta_exclusivo=None):
+
+    if fecha_movimiento is None:
+        return False
+
+    return (
+        (desde is None or fecha_movimiento >= desde)
+        and (
+            hasta_exclusivo is None
+            or fecha_movimiento < hasta_exclusivo
+        )
+    )
+
+
+def obtener_cuentas_confirmadas_fondo(desde=None, hasta_exclusivo=None):
+
+    cuentas = Cuenta.query.filter_by(
+        estado="confirmada"
+    ).all()
+
+    ids_sin_desglose = [
+        cuenta.id
+        for cuenta in cuentas
+        if (
+            cuenta.pago_efectivo is None
+            and cuenta.pago_transferencia is None
+            and cuenta.pago_tarjeta is None
+        )
+    ]
+
+    totales_detalle = {}
+    if ids_sin_desglose:
+        detalles = db.session.query(
+            DetalleCuenta.cuenta_id,
+            DetalleCuenta.precio_unitario,
+            DetalleCuenta.cantidad
+        ).filter(
+            DetalleCuenta.cuenta_id.in_(ids_sin_desglose)
+        ).all()
+
+        for cuenta_id, precio_unitario, cantidad in detalles:
+            importe = decimal_fondo(
+                Decimal(str(precio_unitario)) *
+                Decimal(str(cantidad))
+            )
+            totales_detalle[cuenta_id] = (
+                totales_detalle.get(cuenta_id, Decimal("0.00")) +
+                importe
+            )
+
+    resultado = []
+    for cuenta in cuentas:
+        fecha_movimiento = cuenta.fecha_cierre or cuenta.fecha_creacion
+        if not en_rango_fondo(fecha_movimiento, desde, hasta_exclusivo):
+            continue
+
+        pagos = (
+            cuenta.pago_efectivo,
+            cuenta.pago_transferencia,
+            cuenta.pago_tarjeta
+        )
+        if any(valor is not None for valor in pagos):
+            efectivo = decimal_fondo(cuenta.pago_efectivo)
+            banco = (
+                decimal_fondo(cuenta.pago_transferencia) +
+                decimal_fondo(cuenta.pago_tarjeta)
+            )
+            sin_clasificar = Decimal("0.00")
+        else:
+            total_legacy = totales_detalle.get(
+                cuenta.id,
+                Decimal("0.00")
+            )
+            efectivo = (
+                total_legacy
+                if cuenta.metodo_pago == "Efectivo"
+                else Decimal("0.00")
+            )
+            banco = (
+                total_legacy
+                if cuenta.metodo_pago in ("Transferencia", "Tarjeta")
+                else Decimal("0.00")
+            )
+            sin_clasificar = (
+                total_legacy
+                if cuenta.metodo_pago not in (
+                    "Efectivo",
+                    "Transferencia",
+                    "Tarjeta"
+                )
+                else Decimal("0.00")
+            )
+
+        resultado.append({
+            "id": cuenta.id,
+            "nombre": cuenta.nombre,
+            "fecha": fecha_movimiento,
+            "caja_id": cuenta.caja_id,
+            "usuario_id": cuenta.usuario_id,
+            "efectivo": efectivo,
+            "banco": banco,
+            "sin_clasificar": sin_clasificar
+        })
+
+    return resultado
+
+
+def componentes_fondo(desde=None, hasta_exclusivo=None):
+
+    ventas_directas = db.session.query(
+        Venta.metodo_pago,
+        Venta.precio
+    ).filter(
+        Venta.metodo_pago.in_(METODOS_VENTA_FONDO)
+    )
+    if desde is not None:
+        ventas_directas = ventas_directas.filter(Venta.fecha >= desde)
+    if hasta_exclusivo is not None:
+        ventas_directas = ventas_directas.filter(
+            Venta.fecha < hasta_exclusivo
+        )
+
+    ventas_efectivo = Decimal("0.00")
+    ventas_banco = Decimal("0.00")
+    for metodo, importe in ventas_directas.all():
+        if metodo == "Efectivo":
+            ventas_efectivo += decimal_fondo(importe)
+        else:
+            ventas_banco += decimal_fondo(importe)
+
+    cuentas = obtener_cuentas_confirmadas_fondo(
+        desde,
+        hasta_exclusivo
+    )
+    ventas_efectivo += sum(
+        (cuenta["efectivo"] for cuenta in cuentas),
+        Decimal("0.00")
+    )
+    ventas_banco += sum(
+        (cuenta["banco"] for cuenta in cuentas),
+        Decimal("0.00")
+    )
+    ventas_sin_clasificar = sum(
+        (cuenta["sin_clasificar"] for cuenta in cuentas),
+        Decimal("0.00")
+    )
+
+    gastos_query = db.session.query(Gasto.valor)
+    if desde is not None:
+        gastos_query = gastos_query.filter(Gasto.fecha >= desde)
+    if hasta_exclusivo is not None:
+        gastos_query = gastos_query.filter(Gasto.fecha < hasta_exclusivo)
+    gastos_caja = sum(
+        (decimal_fondo(row[0]) for row in gastos_query.all()),
+        Decimal("0.00")
+    )
+
+    movimientos_query = db.session.query(
+        MovimientoFondo.origen_fondo,
+        MovimientoFondo.valor
+    )
+    if desde is not None:
+        movimientos_query = movimientos_query.filter(
+            MovimientoFondo.fecha >= desde
+        )
+    if hasta_exclusivo is not None:
+        movimientos_query = movimientos_query.filter(
+            MovimientoFondo.fecha < hasta_exclusivo
+        )
+    salidas_manuales = {
+        "Efectivo": Decimal("0.00"),
+        "Banco": Decimal("0.00")
+    }
+    for origen, importe in movimientos_query.all():
+        if origen in salidas_manuales:
+            salidas_manuales[origen] += decimal_fondo(importe)
+
+    compras_query = db.session.query(
+        Compra.metodo_pago,
+        Compra.precio
+    )
+    if desde is not None:
+        compras_query = compras_query.filter(Compra.fecha >= desde)
+    if hasta_exclusivo is not None:
+        compras_query = compras_query.filter(
+            Compra.fecha < hasta_exclusivo
+        )
+    compras = {
+        "Efectivo": Decimal("0.00"),
+        "Banco": Decimal("0.00")
+    }
+    for metodo, importe in compras_query.all():
+        if metodo in compras:
+            compras[metodo] += decimal_fondo(importe)
+
+    transferencias_query = db.session.query(
+        TransferenciaFondo.origen,
+        TransferenciaFondo.destino,
+        TransferenciaFondo.valor
+    )
+    if desde is not None:
+        transferencias_query = transferencias_query.filter(
+            TransferenciaFondo.fecha >= desde
+        )
+    if hasta_exclusivo is not None:
+        transferencias_query = transferencias_query.filter(
+            TransferenciaFondo.fecha < hasta_exclusivo
+        )
+    transferencias = {
+        "Efectivo": {"entrada": Decimal("0.00"), "salida": Decimal("0.00")},
+        "Banco": {"entrada": Decimal("0.00"), "salida": Decimal("0.00")}
+    }
+    for origen, destino, importe in transferencias_query.all():
+        importe = decimal_fondo(importe)
+        transferencias[origen]["salida"] += importe
+        transferencias[destino]["entrada"] += importe
+
+    salidas_efectivo = (
+        gastos_caja +
+        salidas_manuales["Efectivo"] +
+        compras["Efectivo"]
+    )
+    salidas_banco = (
+        salidas_manuales["Banco"] +
+        compras["Banco"]
+    )
+    efectivo = (
+        ventas_efectivo -
+        salidas_efectivo -
+        transferencias["Efectivo"]["salida"] +
+        transferencias["Efectivo"]["entrada"]
+    )
+    banco = (
+        ventas_banco -
+        salidas_banco -
+        transferencias["Banco"]["salida"] +
+        transferencias["Banco"]["entrada"]
+    )
+
+    return {
+        "ventas_efectivo": ventas_efectivo,
+        "ventas_banco": ventas_banco,
+        "ventas_sin_clasificar": ventas_sin_clasificar,
+        "gastos_caja": gastos_caja,
+        "salidas_manuales": salidas_manuales,
+        "compras": compras,
+        "transferencias": transferencias,
+        "salidas_efectivo": salidas_efectivo,
+        "salidas_banco": salidas_banco,
+        "ventas": ventas_efectivo + ventas_banco,
+        "salidas": salidas_efectivo + salidas_banco,
+        "efectivo": efectivo,
+        "banco": banco,
+        "total": efectivo + banco
+    }
+
+
+def bloquear_operacion_fondo():
+
+    dialecto = db.engine.dialect.name
+    if dialecto == "postgresql":
+        db.session.execute(
+            text("SELECT pg_advisory_xact_lock(670819)")
+        )
+    elif dialecto == "sqlite":
+        db.session.execute(text("BEGIN IMMEDIATE"))
 
 
 def obtener_rango_fondo(parametros):
@@ -170,21 +489,6 @@ def obtener_rango_fondo(parametros):
     )
 
     return periodo, fecha_inicio, fecha_fin, desde, hasta_exclusivo
-
-
-def sumar_fondo(modelo, columna, desde=None, hasta_exclusivo=None):
-
-    consulta = db.session.query(
-        func.coalesce(func.sum(columna), 0)
-    )
-
-    if desde is not None:
-        consulta = consulta.filter(modelo.fecha >= desde)
-
-    if hasta_exclusivo is not None:
-        consulta = consulta.filter(modelo.fecha < hasta_exclusivo)
-
-    return float(consulta.scalar() or 0)
 
 
 def resumen_ventas_caja(caja_id):
@@ -472,6 +776,37 @@ with app.app_context():
             )
         )
 
+        db.session.commit()
+
+    if "metodo_pago" not in columnas_compra:
+        db.session.execute(
+            text(
+                """
+                ALTER TABLE compra
+                ADD COLUMN metodo_pago VARCHAR(20)
+                NOT NULL DEFAULT 'Sin clasificar'
+                """
+            )
+        )
+        db.session.commit()
+
+    columnas_movimiento_fondo = [
+        columna["name"]
+        for columna in inspect(db.engine).get_columns(
+            MovimientoFondo.__tablename__
+        )
+    ]
+
+    if "origen_fondo" not in columnas_movimiento_fondo:
+        db.session.execute(
+            text(
+                f"""
+                ALTER TABLE {MovimientoFondo.__tablename__}
+                ADD COLUMN origen_fondo VARCHAR(20)
+                NOT NULL DEFAULT 'Efectivo'
+                """
+            )
+        )
         db.session.commit()
 
     columnas_cuenta = [
@@ -875,12 +1210,6 @@ def crear_gasto():
             "mensaje": "El concepto es obligatorio"
         }), 400
 
-    if len(concepto) > 200:
-        return jsonify({
-            "ok": False,
-            "mensaje": "El concepto no puede superar 200 caracteres"
-        }), 400
-
     if categoria not in CATEGORIAS_GASTO_CAJA:
         return jsonify({
             "ok": False,
@@ -888,36 +1217,56 @@ def crear_gasto():
         }), 400
 
     try:
-        valor = parsear_float(data.get("valor"), "El valor", minimo=0)
+        valor_decimal = parsear_decimal_fondo(
+            data.get("valor"),
+            "El valor",
+            minimo=CENTAVOS
+        )
     except ValueError as exc:
         return jsonify({
             "ok": False,
             "mensaje": str(exc)
         }), 400
 
-    if valor == 0:
-        return jsonify({
-            "ok": False,
-            "mensaje": "El valor debe ser mayor que cero"
-        }), 400
+    valor = float(valor_decimal)
+    bloquear_operacion_fondo()
 
-    ventas_caja = db.session.query(
-        func.coalesce(func.sum(Venta.precio), 0)
+    ventas_directas = db.session.query(
+        Venta.precio
     ).filter_by(
         caja_id=caja.id
-    ).scalar()
+    ).filter(
+        Venta.metodo_pago == "Efectivo"
+    ).all()
+    pagos_cuentas = db.session.query(
+        Cuenta.pago_efectivo
+    ).filter_by(
+        caja_id=caja.id,
+        estado="confirmada"
+    ).all()
     gastos_caja = db.session.query(
-        func.coalesce(func.sum(Gasto.valor), 0)
-    ).filter_by(
-        caja_id=caja.id
-    ).scalar()
+        Gasto.valor
+    ).filter_by(caja_id=caja.id).all()
+    ventas_efectivo = sum(
+        (decimal_fondo(row[0]) for row in ventas_directas),
+        Decimal("0.00")
+    )
+    efectivo_cuentas = sum(
+        (decimal_fondo(row[0]) for row in pagos_cuentas),
+        Decimal("0.00")
+    )
+    total_gastos_caja = sum(
+        (decimal_fondo(row[0]) for row in gastos_caja),
+        Decimal("0.00")
+    )
     efectivo_disponible = (
-        caja.apertura +
-        ventas_caja -
-        gastos_caja
+        decimal_fondo(caja.apertura) +
+        ventas_efectivo +
+        efectivo_cuentas -
+        total_gastos_caja
     )
 
-    if valor > efectivo_disponible:
+    if valor_decimal > efectivo_disponible:
         return jsonify({
             "ok": False,
             "mensaje": "El gasto supera el efectivo disponible en la caja"
@@ -932,7 +1281,15 @@ def crear_gasto():
     )
 
     db.session.add(nuevo_gasto)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo registrar el gasto de caja")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo registrar el gasto. Inténtalo nuevamente."
+        }), 500
 
     return jsonify({
         "ok": True
@@ -2242,7 +2599,15 @@ def registrar_compra():
             "mensaje": "La cantidad y el precio deben ser mayores que cero"
         }), 400
 
+    metodo_pago = str(data.get("metodo_pago", "")).strip()
+    if metodo_pago not in UBICACIONES_FONDO:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Selecciona si la compra se paga en efectivo o banco"
+        }), 400
+
     categoria = normalizar_categoria_inventario(data.get("categoria")) or "Otros"
+    bloquear_operacion_fondo()
 
     producto_existente = Inventario.query.filter_by(
         nombre=nombre
@@ -2283,11 +2648,16 @@ def registrar_compra():
         cantidad=cantidad,
         unidad=unidad_final,
         precio=precio,
+        metodo_pago=metodo_pago,
         usuario_id=session["usuario_id"]
     )
 
     db.session.add(compra)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        raise
 
     return jsonify({
         "ok": True
@@ -2326,8 +2696,8 @@ def listar_compras():
             "cantidad": compra.cantidad,
 
             "unidad": compra.unidad,
-
-            "precio": compra.precio
+            "precio": compra.precio,
+            "metodo_pago": compra.metodo_pago
         }
 
         for compra in compras
@@ -4754,7 +5124,19 @@ def registrar_compra_inventario():
             "mensaje": "No autorizado"
         }), 403
 
-    data = request.get_json() or {}
+    data = obtener_json_dict()
+    if data is None:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los datos de la compra no son válidos"
+        }), 400
+
+    metodo_pago = str(data.get("metodo_pago", "")).strip()
+    if metodo_pago not in UBICACIONES_FONDO:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Selecciona si la compra se paga en efectivo o banco"
+        }), 400
 
     tipo_producto = str(
         data.get(
@@ -4765,26 +5147,23 @@ def registrar_compra_inventario():
 
     try:
 
-        cantidad = float(
-            data.get(
-                "cantidad",
-                0
-            )
+        cantidad = parsear_float(
+            data.get("cantidad", 0),
+            "La cantidad",
+            minimo=0
         )
-
-        precio = float(
-            data.get(
-                "precio",
-                0
-            )
+        precio_decimal = parsear_decimal_fondo(
+            data.get("precio", 0),
+            "El precio",
+            minimo=Decimal("0.00")
         )
+        precio = float(precio_decimal)
 
-    except (TypeError, ValueError):
+    except ValueError as exc:
 
         return jsonify({
             "ok": False,
-            "mensaje":
-                "La cantidad o el precio no son válidos"
+            "mensaje": str(exc)
         }), 400
 
     if cantidad <= 0:
@@ -4802,6 +5181,8 @@ def registrar_compra_inventario():
             "mensaje":
                 "El precio debe ser mayor que cero"
         }), 400
+
+    bloquear_operacion_fondo()
 
     if tipo_producto == "existente":
 
@@ -4937,6 +5318,7 @@ def registrar_compra_inventario():
         cantidad=cantidad,
         unidad=unidad,
         precio=precio,
+        metodo_pago=metodo_pago,
         usuario_id=session["usuario_id"]
     )
 
@@ -4944,7 +5326,11 @@ def registrar_compra_inventario():
         compra
     )
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        raise
 
     return jsonify({
         "ok": True,
@@ -5370,71 +5756,59 @@ def resumen_fondo():
             "mensaje": str(exc)
         }), 400
 
-    ventas_historicas = sumar_fondo(Venta, Venta.precio)
-    salidas_historicas = (
-        sumar_fondo(
-            MovimientoFondo,
-            MovimientoFondo.valor
-        ) +
-        sumar_fondo(Gasto, Gasto.valor)
-    )
-    ventas_periodo = sumar_fondo(
-        Venta,
-        Venta.precio,
-        desde,
-        hasta_exclusivo
-    )
-    salidas_periodo = (
-        sumar_fondo(
-            MovimientoFondo,
-            MovimientoFondo.valor,
-            desde,
-            hasta_exclusivo
-        ) +
-        sumar_fondo(
-            Gasto,
-            Gasto.valor,
-            desde,
-            hasta_exclusivo
-        )
-    )
-
-    saldo_actual = ventas_historicas - salidas_historicas
-    saldo_periodo = ventas_periodo - salidas_periodo
-    if hasta_exclusivo is None:
-        saldo_fin_periodo = saldo_actual
+    saldos_actuales = componentes_fondo()
+    if periodo == "historico":
+        movimientos_periodo = saldos_actuales
+        saldos_al_cierre = saldos_actuales
     else:
-        ventas_hasta_fin = sumar_fondo(
-            Venta,
-            Venta.precio,
-            hasta_exclusivo=hasta_exclusivo
+        movimientos_periodo = componentes_fondo(
+            desde,
+            hasta_exclusivo
         )
-        salidas_hasta_fin = (
-            sumar_fondo(
-                MovimientoFondo,
-                MovimientoFondo.valor,
-                hasta_exclusivo=hasta_exclusivo
-            ) +
-            sumar_fondo(
-                Gasto,
-                Gasto.valor,
-                hasta_exclusivo=hasta_exclusivo
-            )
+        saldos_al_cierre = (
+            saldos_actuales
+            if fecha_fin == date.today()
+            else componentes_fondo(hasta_exclusivo=hasta_exclusivo)
         )
-        saldo_fin_periodo = ventas_hasta_fin - salidas_hasta_fin
 
     return jsonify({
         "ok": True,
         "periodo": periodo,
         "desde": fecha_inicio.isoformat() if fecha_inicio else None,
         "hasta": fecha_fin.isoformat() if fecha_fin else None,
-        "ventas_historicas": ventas_historicas,
-        "salidas_historicas": salidas_historicas,
-        "ventas_periodo": ventas_periodo,
-        "salidas_periodo": salidas_periodo,
-        "saldo_periodo": saldo_periodo,
-        "saldo_fin_periodo": saldo_fin_periodo,
-        "saldo_actual": saldo_actual
+        "ventas_historicas": valor_json_fondo(saldos_actuales["ventas"]),
+        "ventas_efectivo_historicas": valor_json_fondo(
+            saldos_actuales["ventas_efectivo"]
+        ),
+        "ventas_banco_historicas": valor_json_fondo(
+            saldos_actuales["ventas_banco"]
+        ),
+        "ventas_sin_clasificar_historicas": valor_json_fondo(
+            saldos_actuales["ventas_sin_clasificar"]
+        ),
+        "salidas_historicas": valor_json_fondo(saldos_actuales["salidas"]),
+        "saldo_historico": valor_json_fondo(saldos_actuales["total"]),
+        "ventas_periodo": valor_json_fondo(movimientos_periodo["ventas"]),
+        "ventas_sin_clasificar_periodo": valor_json_fondo(
+            movimientos_periodo["ventas_sin_clasificar"]
+        ),
+        "salidas_periodo": valor_json_fondo(movimientos_periodo["salidas"]),
+        "saldo_periodo": valor_json_fondo(
+            movimientos_periodo["ventas"] -
+            movimientos_periodo["salidas"]
+        ),
+        "efectivo_periodo": valor_json_fondo(saldos_al_cierre["efectivo"]),
+        "banco_periodo": valor_json_fondo(saldos_al_cierre["banco"]),
+        "saldo_fin_periodo": valor_json_fondo(saldos_al_cierre["total"]),
+        "efectivo_actual": valor_json_fondo(saldos_actuales["efectivo"]),
+        "banco_actual": valor_json_fondo(saldos_actuales["banco"]),
+        "saldo_actual": valor_json_fondo(saldos_actuales["total"]),
+        "movimiento_efectivo_periodo": valor_json_fondo(
+            movimientos_periodo["efectivo"]
+        ),
+        "movimiento_banco_periodo": valor_json_fondo(
+            movimientos_periodo["banco"]
+        )
     })
 
 @app.route(
@@ -5460,7 +5834,12 @@ def registrar_movimiento_fondo():
             "mensaje": "No autorizado"
         }), 403
 
-    data = request.get_json() or {}
+    data = obtener_json_dict()
+    if data is None:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los datos de la salida no son válidos"
+        }), 400
 
     concepto = str(
         data.get(
@@ -5476,20 +5855,23 @@ def registrar_movimiento_fondo():
         )
     ).strip()
 
-    try:
-
-        valor = float(
-            data.get(
-                "valor",
-                0
-            )
-        )
-
-    except (TypeError, ValueError):
-
+    origen_fondo = str(data.get("origen_fondo", "")).strip()
+    if origen_fondo not in UBICACIONES_FONDO:
         return jsonify({
             "ok": False,
-            "mensaje": "El valor no es válido"
+            "mensaje": "Selecciona Efectivo o Banco como origen de la salida"
+        }), 400
+
+    try:
+        valor = parsear_decimal_fondo(
+            data.get("valor"),
+            "El valor",
+            minimo=CENTAVOS
+        )
+    except ValueError as exc:
+        return jsonify({
+            "ok": False,
+            "mensaje": str(exc)
         }), 400
 
     if not concepto:
@@ -5497,6 +5879,11 @@ def registrar_movimiento_fondo():
         return jsonify({
             "ok": False,
             "mensaje": "Escribe el concepto de la salida"
+        }), 400
+    if len(concepto) > 200:
+        return jsonify({
+            "ok": False,
+            "mensaje": "El concepto no puede superar 200 caracteres"
         }), 400
 
     if categoria not in CATEGORIAS_FONDO:
@@ -5506,44 +5893,38 @@ def registrar_movimiento_fondo():
             "mensaje": "Selecciona una categoría válida"
         }), 400
 
-    if valor <= 0:
-
+    bloquear_operacion_fondo()
+    saldo_actual = componentes_fondo()
+    saldo_origen = saldo_actual[origen_fondo.lower()]
+    if valor > saldo_origen:
+        mensaje = (
+            "Esta salida supera el efectivo disponible."
+            if origen_fondo == "Efectivo"
+            else "Esta salida supera el saldo disponible en banco."
+        )
         return jsonify({
             "ok": False,
-            "mensaje": "El valor debe ser mayor que cero"
-        }), 400
-
-    saldo_actual = (
-        sumar_fondo(Venta, Venta.precio) -
-        sumar_fondo(
-            MovimientoFondo,
-            MovimientoFondo.valor
-        ) -
-        sumar_fondo(Gasto, Gasto.valor)
-    )
-
-    if valor > saldo_actual:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": (
-                "La salida supera el saldo "
-                "disponible del Fondo"
-            )
+            "mensaje": mensaje
         }), 400
 
     movimiento = MovimientoFondo(
         concepto=concepto,
         categoria=categoria,
-        valor=valor,
+        valor=float(valor),
+        origen_fondo=origen_fondo,
         usuario_id=session["usuario_id"]
     )
 
-    db.session.add(
-        movimiento
-    )
-
-    db.session.commit()
+    db.session.add(movimiento)
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo registrar la salida del Fondo")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo registrar la salida. Inténtalo nuevamente."
+        }), 500
 
     return jsonify({
         "ok": True,
@@ -5584,159 +5965,384 @@ def listar_movimientos_fondo():
             "mensaje": str(exc)
         }), 400
 
-    pagina = request.args.get(
-        "pagina",
-        default=1,
-        type=int
-    )
-
-    categoria = request.args.get(
-        "categoria",
+    pagina = max(1, request.args.get("pagina", default=1, type=int))
+    categoria = request.args.get("categoria", default="", type=str).strip()
+    tipo = request.args.get("tipo", default="", type=str).strip()
+    ubicacion = request.args.get(
+        "ubicacion",
         default="",
         type=str
     ).strip()
-
-    if categoria not in CATEGORIAS_FONDO:
-        categoria = ""
-
-    por_pagina = 10
-
-    if pagina < 1:
-
-        pagina = 1
-
-    consulta_fondo = db.session.query(
-        MovimientoFondo.id.label("id"),
-        MovimientoFondo.fecha.label("fecha"),
-        MovimientoFondo.concepto.label("concepto"),
-        MovimientoFondo.categoria.label("categoria"),
-        MovimientoFondo.usuario_id.label("usuario_id"),
-        MovimientoFondo.valor.label("valor"),
-        literal("fondo").label("origen")
+    tipos_validos = (
+        "Venta",
+        "Gasto de caja",
+        "Salida manual",
+        "Compra de inventario",
+        "Transferencia interna",
+        "Conciliación"
     )
-    consulta_gastos = db.session.query(
-        Gasto.id.label("id"),
-        Gasto.fecha.label("fecha"),
-        Gasto.concepto.label("concepto"),
-        literal("Gastos de caja").label("categoria"),
-        Gasto.usuario_id.label("usuario_id"),
-        Gasto.valor.label("valor"),
-        literal("caja").label("origen")
+    if tipo and tipo not in tipos_validos:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Selecciona un tipo de movimiento válido"
+        }), 400
+    if ubicacion and ubicacion not in UBICACIONES_FONDO:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Selecciona Efectivo o Banco como ubicación"
+        }), 400
+
+    fecha_cuenta = func.coalesce(
+        Cuenta.fecha_cierre,
+        Cuenta.fecha_creacion
+    )
+    total_detalles_cuenta = db.session.query(
+        func.coalesce(
+            func.sum(
+                DetalleCuenta.precio_unitario *
+                DetalleCuenta.cantidad
+            ),
+            0
+        )
+    ).filter(
+        DetalleCuenta.cuenta_id == Cuenta.id
+    ).correlate(
+        Cuenta
+    ).scalar_subquery()
+    pago_efectivo_cuenta = case(
+        (
+            Cuenta.pago_efectivo.isnot(None),
+            Cuenta.pago_efectivo
+        ),
+        (
+            Cuenta.metodo_pago == "Efectivo",
+            total_detalles_cuenta
+        ),
+        else_=0.0
+    )
+    pago_banco_cuenta = case(
+        (
+            or_(
+                Cuenta.pago_transferencia.isnot(None),
+                Cuenta.pago_tarjeta.isnot(None)
+            ),
+            func.coalesce(Cuenta.pago_transferencia, 0) +
+            func.coalesce(Cuenta.pago_tarjeta, 0)
+        ),
+        (
+            Cuenta.metodo_pago.in_(("Transferencia", "Tarjeta")),
+            total_detalles_cuenta
+        ),
+        else_=0.0
     )
 
-    if desde is not None:
-        consulta_fondo = consulta_fondo.filter(
-            MovimientoFondo.fecha >= desde
+    def consulta_movimiento(
+        id_columna,
+        fecha_columna,
+        tipo_columna,
+        concepto_columna,
+        categoria_columna,
+        origen_columna,
+        destino_columna,
+        usuario_columna,
+        caja_columna,
+        entrada_columna,
+        salida_columna,
+        detalle_columna
+    ):
+        consulta = db.session.query(
+            id_columna.label("id"),
+            fecha_columna.label("fecha"),
+            tipo_columna.label("tipo"),
+            concepto_columna.label("concepto"),
+            categoria_columna.label("categoria"),
+            origen_columna.label("origen"),
+            destino_columna.label("destino"),
+            usuario_columna.label("usuario_id"),
+            caja_columna.label("caja_id"),
+            entrada_columna.label("entrada"),
+            salida_columna.label("salida"),
+            detalle_columna.label("detalle")
         )
-        consulta_gastos = consulta_gastos.filter(
-            Gasto.fecha >= desde
-        )
+        if desde is not None:
+            consulta = consulta.filter(fecha_columna >= desde)
+        if hasta_exclusivo is not None:
+            consulta = consulta.filter(fecha_columna < hasta_exclusivo)
+        return consulta
 
-    if hasta_exclusivo is not None:
-        consulta_fondo = consulta_fondo.filter(
-            MovimientoFondo.fecha < hasta_exclusivo
+    consultas = [
+        consulta_movimiento(
+            Venta.id,
+            Venta.fecha,
+            literal("Venta"),
+            Venta.producto,
+            literal("Ventas"),
+            literal("Cliente"),
+            case(
+                (Venta.metodo_pago == "Efectivo", "Efectivo"),
+                else_="Banco"
+            ),
+            Venta.usuario_id,
+            Venta.caja_id,
+            Venta.precio,
+            literal(0.0),
+            literal("")
+        ).filter(Venta.metodo_pago.in_(METODOS_VENTA_FONDO)),
+        consulta_movimiento(
+            Cuenta.id,
+            fecha_cuenta,
+            literal("Venta"),
+            Cuenta.nombre,
+            literal("Ventas"),
+            literal("Cliente"),
+            literal("Efectivo"),
+            Cuenta.usuario_id,
+            Cuenta.caja_id,
+            pago_efectivo_cuenta,
+            literal(0.0),
+            literal("")
+        ).filter(
+            Cuenta.estado == "confirmada",
+            pago_efectivo_cuenta > 0
+        ),
+        consulta_movimiento(
+            Cuenta.id,
+            fecha_cuenta,
+            literal("Venta"),
+            Cuenta.nombre,
+            literal("Ventas"),
+            literal("Cliente"),
+            literal("Banco"),
+            Cuenta.usuario_id,
+            Cuenta.caja_id,
+            pago_banco_cuenta,
+            literal(0.0),
+            literal("")
+        ).filter(
+            Cuenta.estado == "confirmada",
+            pago_banco_cuenta > 0
+        ),
+        consulta_movimiento(
+            Gasto.id,
+            Gasto.fecha,
+            literal("Gasto de caja"),
+            Gasto.concepto,
+            Gasto.categoria,
+            literal("Efectivo"),
+            literal("Proveedor"),
+            Gasto.usuario_id,
+            Gasto.caja_id,
+            literal(0.0),
+            Gasto.valor,
+            literal("")
+        ),
+        consulta_movimiento(
+            MovimientoFondo.id,
+            MovimientoFondo.fecha,
+            literal("Salida manual"),
+            MovimientoFondo.concepto,
+            MovimientoFondo.categoria,
+            MovimientoFondo.origen_fondo,
+            literal("Salida del negocio"),
+            MovimientoFondo.usuario_id,
+            literal(None, type_=db.Integer),
+            literal(0.0),
+            MovimientoFondo.valor,
+            literal("")
+        ),
+        consulta_movimiento(
+            Compra.id,
+            Compra.fecha,
+            literal("Compra de inventario"),
+            Compra.producto,
+            literal("Inventario"),
+            Compra.metodo_pago,
+            literal("Proveedor"),
+            Compra.usuario_id,
+            literal(None, type_=db.Integer),
+            literal(0.0),
+            case(
+                (
+                    Compra.metodo_pago.in_(UBICACIONES_FONDO),
+                    Compra.precio
+                ),
+                else_=0.0
+            ),
+            case(
+                (
+                    Compra.metodo_pago == "Sin clasificar",
+                    "Compra histórica sin método de pago"
+                ),
+                else_=""
+            )
+        ),
+        consulta_movimiento(
+            TransferenciaFondo.id,
+            TransferenciaFondo.fecha,
+            literal("Transferencia interna"),
+            TransferenciaFondo.concepto,
+            literal("Transferencia"),
+            TransferenciaFondo.origen,
+            TransferenciaFondo.destino,
+            TransferenciaFondo.usuario_id,
+            literal(None, type_=db.Integer),
+            TransferenciaFondo.valor,
+            TransferenciaFondo.valor,
+            literal("No modifica el Fondo total")
+        ),
+        consulta_movimiento(
+            ConciliacionFondo.id,
+            ConciliacionFondo.fecha,
+            literal("Conciliación"),
+            ConciliacionFondo.motivo,
+            literal("Conciliación"),
+            literal("—"),
+            literal("—"),
+            ConciliacionFondo.usuario_id,
+            literal(None, type_=db.Integer),
+            literal(0.0),
+            literal(0.0),
+            literal("")
         )
-        consulta_gastos = consulta_gastos.filter(
-            Gasto.fecha < hasta_exclusivo
-        )
+    ]
 
-    if categoria == "Gastos de caja":
-        consulta_fondo = consulta_fondo.filter(
-            literal(False)
-        )
-    elif categoria:
-        consulta_fondo = consulta_fondo.filter(
-            MovimientoFondo.categoria == categoria
-        )
-        consulta_gastos = consulta_gastos.filter(
-            literal(False)
-        )
-
-    movimientos_unificados = union_all(
-        consulta_fondo,
-        consulta_gastos
-    ).subquery()
-
-    total_registros = db.session.query(
-        func.count()
-    ).select_from(
+    movimientos_unificados = union_all(*consultas).subquery()
+    consulta_final = db.session.query(
         movimientos_unificados
-    ).scalar()
+    )
+    if categoria:
+        consulta_final = consulta_final.filter(
+            movimientos_unificados.c.categoria == categoria
+        )
+    if tipo:
+        consulta_final = consulta_final.filter(
+            movimientos_unificados.c.tipo == tipo
+        )
+    if ubicacion:
+        consulta_final = consulta_final.filter(
+            or_(
+                movimientos_unificados.c.origen == ubicacion,
+                movimientos_unificados.c.destino == ubicacion
+            )
+        )
 
+    total_registros = consulta_final.count()
+    por_pagina = 10
     total_paginas = max(
         1,
-        (
-            total_registros +
-            por_pagina -
-            1
-        ) // por_pagina
+        (total_registros + por_pagina - 1) // por_pagina
     )
+    pagina = min(pagina, total_paginas)
 
-    if pagina > total_paginas:
-
-        pagina = total_paginas
-
-    movimientos = db.session.query(
+    movimientos = consulta_final.with_entities(
         movimientos_unificados.c.id,
         movimientos_unificados.c.fecha,
+        movimientos_unificados.c.tipo,
         movimientos_unificados.c.concepto,
         movimientos_unificados.c.categoria,
-        movimientos_unificados.c.valor,
+        movimientos_unificados.c.origen,
+        movimientos_unificados.c.destino,
+        movimientos_unificados.c.caja_id,
+        movimientos_unificados.c.entrada,
+        movimientos_unificados.c.salida,
+        movimientos_unificados.c.detalle,
         Usuario.usuario
     ).outerjoin(
         Usuario,
         Usuario.id == movimientos_unificados.c.usuario_id
     ).order_by(
         movimientos_unificados.c.fecha.desc(),
-        movimientos_unificados.c.id.desc()
+        movimientos_unificados.c.tipo,
+        movimientos_unificados.c.id.desc(),
+        movimientos_unificados.c.concepto,
+        movimientos_unificados.c.origen,
+        movimientos_unificados.c.destino
     ).offset(
         (pagina - 1) * por_pagina
     ).limit(
         por_pagina
     ).all()
 
-    resultado = []
+    conciliacion_ids = [
+        movimiento[0]
+        for movimiento in movimientos
+        if movimiento[2] == "Conciliación"
+    ]
+    conciliaciones = {
+        registro.id: registro
+        for registro in ConciliacionFondo.query.filter(
+            ConciliacionFondo.id.in_(conciliacion_ids)
+        ).all()
+    } if conciliacion_ids else {}
 
-    for (
-        movimiento_id,
-        fecha,
-        concepto,
-        categoria,
-        valor,
-        usuario
-    ) in movimientos:
+    resultado = []
+    for movimiento in movimientos:
+        (
+            movimiento_id,
+            fecha,
+            tipo_movimiento,
+            concepto_movimiento,
+            categoria_movimiento,
+            origen_movimiento,
+            destino_movimiento,
+            caja_id,
+            entrada,
+            salida,
+            detalle_movimiento,
+            usuario
+        ) = movimiento
+        detalle = detalle_movimiento or ""
+        if tipo_movimiento == "Conciliación":
+            registro = conciliaciones[movimiento_id]
+            detalle = (
+                "Efectivo: calculado " +
+                formato_dinero(decimal_fondo(registro.efectivo_calculado)) +
+                ", real " +
+                formato_dinero(decimal_fondo(registro.efectivo_real)) +
+                ", diferencia " +
+                formato_dinero(decimal_fondo(registro.diferencia_efectivo)) +
+                ". Banco: calculado " +
+                formato_dinero(decimal_fondo(registro.banco_calculado)) +
+                ", real " +
+                formato_dinero(decimal_fondo(registro.banco_real)) +
+                ", diferencia " +
+                formato_dinero(decimal_fondo(registro.diferencia_banco))
+            )
 
         resultado.append({
             "id": movimiento_id,
-
-            "fecha": fecha.strftime(
-                "%d/%m/%Y %H:%M"
+            "fecha": (
+                fecha.strftime("%d/%m/%Y %H:%M")
+                if fecha
+                else "-"
             ),
-
-            "concepto": concepto,
-
-            "categoria": categoria,
-
-            "valor": valor,
-
-            "usuario": (
-                usuario
-                if usuario
-                else "Usuario no disponible"
-            )
+            "tipo": tipo_movimiento,
+            "concepto": concepto_movimiento,
+            "categoria": categoria_movimiento,
+            "origen": origen_movimiento,
+            "destino": destino_movimiento,
+            "usuario": usuario or "Usuario no disponible",
+            "caja": caja_id,
+            "entrada": valor_json_fondo(entrada),
+            "salida": valor_json_fondo(salida),
+            "detalle": detalle
         })
 
     return jsonify({
         "ok": True,
-
         "movimientos": resultado,
-
-        "categorias": CATEGORIAS_FONDO + ("Gastos de caja",),
+        "categorias": tuple(dict.fromkeys(
+            CATEGORIAS_FONDO +
+            CATEGORIAS_GASTO_CAJA +
+            ("Ventas", "Inventario", "Transferencia", "Conciliación")
+        )),
         "categoria_actual": categoria,
+        "tipo_actual": tipo,
+        "ubicacion_actual": ubicacion,
+        "tipos": tipos_validos,
         "periodo": periodo,
         "desde": fecha_inicio.isoformat() if fecha_inicio else None,
         "hasta": fecha_fin.isoformat() if fecha_fin else None,
-
         "paginacion": {
             "pagina_actual": pagina,
             "total_registros": total_registros,
@@ -5744,6 +6350,246 @@ def listar_movimientos_fondo():
             "tiene_anterior": pagina > 1,
             "tiene_siguiente":
                 pagina < total_paginas
+        }
+    })
+
+
+def formato_dinero(valor):
+    signo = "-" if valor < 0 else ""
+    entero, decimales = f"{abs(valor):,.2f}".rsplit(".", 1)
+    return f"{signo}${entero.replace(',', '.')},{decimales}"
+
+
+@app.route("/api/fondo/transferencias", methods=["POST"])
+def registrar_transferencia_fondo():
+
+    if "usuario_id" not in session:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Sesión no iniciada"
+        }), 401
+    if session.get("rol") not in ("SuperAdmin", "Administrador"):
+        return jsonify({
+            "ok": False,
+            "mensaje": "No autorizado"
+        }), 403
+
+    data = obtener_json_dict()
+    if data is None:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los datos de la transferencia no son válidos"
+        }), 400
+
+    origen = str(data.get("origen", "")).strip()
+    destino = str(data.get("destino", "")).strip()
+    concepto = str(data.get("concepto", "")).strip()
+    if origen not in UBICACIONES_FONDO or destino not in UBICACIONES_FONDO:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Selecciona Efectivo o Banco como origen y destino"
+        }), 400
+    if origen == destino:
+        return jsonify({
+            "ok": False,
+            "mensaje": "El origen y el destino deben ser diferentes"
+        }), 400
+    if not concepto:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Escribe el concepto o motivo de la transferencia"
+        }), 400
+    if len(concepto) > 200:
+        return jsonify({
+            "ok": False,
+            "mensaje": "El concepto no puede superar 200 caracteres"
+        }), 400
+    try:
+        valor = parsear_decimal_fondo(
+            data.get("valor"),
+            "El valor",
+            minimo=CENTAVOS
+        )
+    except ValueError as exc:
+        return jsonify({
+            "ok": False,
+            "mensaje": str(exc)
+        }), 400
+
+    bloquear_operacion_fondo()
+    saldos = componentes_fondo()
+    if valor > saldos[origen.lower()]:
+        mensaje = (
+            "La transferencia supera el efectivo disponible."
+            if origen == "Efectivo"
+            else "La transferencia supera el saldo disponible en banco."
+        )
+        return jsonify({
+            "ok": False,
+            "mensaje": mensaje
+        }), 400
+
+    db.session.add(TransferenciaFondo(
+        origen=origen,
+        destino=destino,
+        valor=float(valor),
+        concepto=concepto,
+        usuario_id=session["usuario_id"]
+    ))
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo registrar la transferencia del Fondo")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo registrar la transferencia. Inténtalo nuevamente."
+        }), 500
+
+    return jsonify({
+        "ok": True,
+        "mensaje": "Transferencia registrada correctamente"
+    })
+
+
+@app.route(
+    "/api/fondo/conciliaciones",
+    methods=["GET", "POST"]
+)
+def conciliaciones_fondo():
+
+    if "usuario_id" not in session:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Sesión no iniciada"
+        }), 401
+    if session.get("rol") not in ("SuperAdmin", "Administrador"):
+        return jsonify({
+            "ok": False,
+            "mensaje": "No autorizado"
+        }), 403
+
+    if request.method == "POST":
+        data = obtener_json_dict()
+        if data is None:
+            return jsonify({
+                "ok": False,
+                "mensaje": "Los datos de conciliación no son válidos"
+            }), 400
+
+        motivo = str(data.get("motivo", "")).strip()
+        if not motivo:
+            return jsonify({
+                "ok": False,
+                "mensaje": "Escribe el motivo de la conciliación"
+            }), 400
+        if len(motivo) > 250:
+            return jsonify({
+                "ok": False,
+                "mensaje": "El motivo no puede superar 250 caracteres"
+            }), 400
+        try:
+            efectivo_real = parsear_decimal_fondo(
+                data.get("efectivo_real"),
+                "El efectivo real",
+                minimo=Decimal("0.00")
+            )
+            banco_real = parsear_decimal_fondo(
+                data.get("banco_real"),
+                "El saldo real del banco",
+                minimo=Decimal("0.00")
+            )
+        except ValueError as exc:
+            return jsonify({
+                "ok": False,
+                "mensaje": str(exc)
+            }), 400
+
+        bloquear_operacion_fondo()
+        saldos = componentes_fondo()
+        efectivo_calculado = saldos["efectivo"]
+        banco_calculado = saldos["banco"]
+        registro = ConciliacionFondo(
+            efectivo_calculado=float(efectivo_calculado),
+            efectivo_real=float(efectivo_real),
+            diferencia_efectivo=float(efectivo_real - efectivo_calculado),
+            banco_calculado=float(banco_calculado),
+            banco_real=float(banco_real),
+            diferencia_banco=float(banco_real - banco_calculado),
+            motivo=motivo,
+            usuario_id=session["usuario_id"]
+        )
+        db.session.add(registro)
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            app.logger.exception("No se pudo registrar la conciliación del Fondo")
+            return jsonify({
+                "ok": False,
+                "mensaje": "No se pudo registrar la conciliación. Inténtalo nuevamente."
+            }), 500
+
+        return jsonify({
+            "ok": True,
+            "mensaje": "Conciliación registrada; los saldos calculados no fueron modificados",
+            "conciliacion": {
+                "id": registro.id,
+                "efectivo_calculado": valor_json_fondo(registro.efectivo_calculado),
+                "efectivo_real": valor_json_fondo(registro.efectivo_real),
+                "diferencia_efectivo": valor_json_fondo(
+                    registro.diferencia_efectivo
+                ),
+                "banco_calculado": valor_json_fondo(registro.banco_calculado),
+                "banco_real": valor_json_fondo(registro.banco_real),
+                "diferencia_banco": valor_json_fondo(registro.diferencia_banco)
+            }
+        }), 201
+
+    pagina = max(1, request.args.get("pagina", default=1, type=int))
+    por_pagina = 10
+    consulta = ConciliacionFondo.query
+    total_registros = consulta.count()
+    total_paginas = max(
+        1,
+        (total_registros + por_pagina - 1) // por_pagina
+    )
+    pagina = min(pagina, total_paginas)
+    registros = consulta.order_by(
+        ConciliacionFondo.fecha.desc(),
+        ConciliacionFondo.id.desc()
+    ).offset(
+        (pagina - 1) * por_pagina
+    ).limit(
+        por_pagina
+    ).all()
+    return jsonify({
+        "ok": True,
+        "conciliaciones": [
+            {
+                "id": registro.id,
+                "fecha": registro.fecha.strftime("%d/%m/%Y %H:%M"),
+                "efectivo_calculado": valor_json_fondo(
+                    registro.efectivo_calculado
+                ),
+                "efectivo_real": valor_json_fondo(registro.efectivo_real),
+                "diferencia_efectivo": valor_json_fondo(
+                    registro.diferencia_efectivo
+                ),
+                "banco_calculado": valor_json_fondo(registro.banco_calculado),
+                "banco_real": valor_json_fondo(registro.banco_real),
+                "diferencia_banco": valor_json_fondo(registro.diferencia_banco),
+                "motivo": registro.motivo,
+                "usuario_id": registro.usuario_id
+            }
+            for registro in registros
+        ],
+        "paginacion": {
+            "pagina_actual": pagina,
+            "total_registros": total_registros,
+            "total_paginas": total_paginas,
+            "tiene_anterior": pagina > 1,
+            "tiene_siguiente": pagina < total_paginas
         }
     })
 

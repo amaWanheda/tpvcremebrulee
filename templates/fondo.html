@@ -2,17 +2,35 @@
 
 {% block contenido %}
 
-<div class="mb-4">
-
-    <h1 class="mb-1">
-        🏦 Fondo del negocio
-    </h1>
-
-    <p class="text-muted mb-0">
-        Consulta el dinero generado por ventas y registra salidas generales.
-    </p>
-
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+        <h1 class="mb-1">🏦 Fondo del negocio</h1>
+        <p class="text-muted mb-0">
+            Tesorería separada entre efectivo y banco, con historial auditable.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button
+            type="button"
+            class="btn btn-outline-primary"
+            data-bs-toggle="modal"
+            data-bs-target="#transferenciaFondoModal"
+        >
+            Transferir entre fondos
+        </button>
+        <button
+            type="button"
+            class="btn btn-outline-secondary"
+            data-bs-toggle="modal"
+            data-bs-target="#conciliacionFondoModal"
+            id="abrirConciliacionFondo"
+        >
+            Comprobar saldos
+        </button>
+    </div>
 </div>
+
+<div id="mensajeFondo" class="alert d-none" role="alert"></div>
 
 <div class="card card-kpi mb-4">
 
@@ -80,229 +98,249 @@
 
 <!-- RESUMEN -->
 
-<div class="row g-4 mb-4">
-
-    <div class="col-12 col-md-4">
-
-        <div class="card card-kpi h-100">
-
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-6 col-xl-3">
+        <div class="card card-kpi h-100 border-start border-4 border-success">
             <div class="card-body">
-
-                <div class="text-muted mb-2">
-                    Ventas del período
-                </div>
-
-                <div
-                    id="ventasPeriodoFondo"
-                    class="fs-2 fw-bold text-success"
-                >
-                    $0
-                </div>
-
+                <div class="text-muted mb-2">Efectivo disponible actual</div>
+                <div id="efectivoActualFondo" class="fs-2 fw-bold">$0</div>
                 <small class="text-muted">
-                    <span id="etiquetaPeriodoFondo">Todo el histórico</span>.
-                    Histórico total:
-                    <strong id="ventasHistoricasFondo">$0</strong>
+                    Al cierre del período:
+                    <strong id="efectivoPeriodoFondo">$0</strong>
                 </small>
-
             </div>
-
         </div>
-
     </div>
-
-    <div class="col-12 col-md-4">
-
-        <div class="card card-kpi h-100">
-
+    <div class="col-12 col-md-6 col-xl-3">
+        <div class="card card-kpi h-100 border-start border-4 border-primary">
             <div class="card-body">
-
-                <div class="text-muted mb-2">
-                    Salidas del período
-                </div>
-
-                <div
-                    id="salidasPeriodoFondo"
-                    class="fs-2 fw-bold text-danger"
-                >
-                    $0
-                </div>
-
+                <div class="text-muted mb-2">Banco disponible actual</div>
+                <div id="bancoActualFondo" class="fs-2 fw-bold">$0</div>
+                <small class="text-muted">
+                    Al cierre del período:
+                    <strong id="bancoPeriodoFondo">$0</strong>
+                </small>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-6 col-xl-3">
+        <div class="card card-kpi h-100 border-start border-4 border-warning">
+            <div class="card-body">
+                <div class="text-muted mb-2">Fondo total actual</div>
+                <div id="saldoActualFondo" class="fs-2 fw-bold">$0</div>
+                <small class="text-muted">
+                    Fondo total al cierre del período:
+                    <strong id="saldoFinPeriodoFondo">$0</strong>
+                </small>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-6 col-xl-3">
+        <div class="card card-kpi h-100 border-start border-4 border-danger">
+            <div class="card-body">
+                <div class="text-muted mb-2">Salidas del período</div>
+                <div id="salidasPeriodoFondo" class="fs-2 fw-bold">$0</div>
                 <small class="text-muted">
                     <span id="etiquetaSalidasPeriodoFondo">Todo el histórico</span>.
-                    Histórico total:
-                    <strong id="salidasHistoricasFondo">$0</strong>
+                    Variación neta:
+                    <strong id="variacionPeriodoFondo">$0</strong>
                 </small>
-
             </div>
-
         </div>
-
     </div>
-
-    <div class="col-12 col-md-4">
-
-        <div
-            class="card card-kpi h-100"
-            style="background:#fbf2df;"
-        >
-
-            <div class="card-body">
-
-                <div class="text-muted mb-2">
-                    Saldo estimado al final del período
-                </div>
-
-                <div
-                    id="saldoFinPeriodoFondo"
-                    class="fs-2 fw-bold"
-                >
-                    $0
-                </div>
-
-                <small class="text-muted">
-                    <span id="variacionPeriodoFondo">Variación del período: $0</span>.
-                    <span class="d-inline-block mt-1">
-                        Saldo disponible actual:
-                        <strong
-                            id="saldoActualFondo"
-                            class="fs-6"
-                        >$0</strong>
-                    </span>
-                </small>
-
-            </div>
-
-        </div>
-
-    </div>
-
 </div>
 
+<div class="d-flex flex-wrap gap-3 mb-4 small text-muted">
+    <span>
+        Ventas del período:
+        <strong id="ventasPeriodoFondo">$0</strong>
+    </span>
+    <span>
+        Ventas históricas:
+        <strong id="ventasHistoricasFondo">$0</strong>
+    </span>
+    <span>
+        Salidas históricas:
+        <strong id="salidasHistoricasFondo">$0</strong>
+    </span>
+    <span id="etiquetaPeriodoFondo">Todo el histórico</span>
+</div>
+<div id="ventasSinClasificarFondo" class="alert alert-warning d-none" role="status"></div>
 
 <!-- REGISTRAR SALIDA -->
 
 <div class="card card-kpi mb-4">
-
     <div class="card-body">
-
-        <h4 class="mb-1">
-            Registrar salida de dinero
-        </h4>
-
+        <h4 class="mb-1">Registrar salida de dinero</h4>
         <p class="text-muted mb-4">
-            Registra pagos o retiros realizados con dinero del negocio.
+            Los gastos pagados desde caja ya se descuentan automáticamente de Efectivo.
+            No los registres nuevamente aquí.
         </p>
-
         <div class="row g-3">
-
-            <div class="col-12 col-md-4">
-
-                <label
-                    for="conceptoFondo"
-                    class="form-label"
-                >
-                    Concepto
-                </label>
-
+            <div class="col-12 col-md-6 col-xl-3">
+                <label for="conceptoFondo" class="form-label">Concepto</label>
                 <input
                     type="text"
                     id="conceptoFondo"
                     class="form-control"
+                    maxlength="200"
                     placeholder="Ejemplo: Pago de alquiler"
+                    required
                 >
-
             </div>
-
-            <div class="col-12 col-md-4">
-
-                <label
-                    for="categoriaFondo"
-                    class="form-label"
-                >
-                    Categoría
-                </label>
-
-                <select
-                    id="categoriaFondo"
-                    class="form-select"
-                >
-
-                    <option value="Nomina">
-                        Nómina
-                    </option>
-
-                    <option value="Alquiler">
-                        Alquiler
-                    </option>
-
-                    <option value="Servicios">
-                        Servicios
-                    </option>
-
-                    <option value="Proveedores">
-                        Proveedores
-                    </option>
-
-                    <option value="Equipos">
-                        Equipos
-                    </option>
-
-                    <option value="Retiro de ganancias">
-                        Retiro de ganancias
-                    </option>
-
-                    <option value="Impuestos">
-                        Impuestos
-                    </option>
-
-                    <option value="Otros">
-                        Otros
-                    </option>
-
+            <div class="col-12 col-md-6 col-xl-3">
+                <label for="categoriaFondo" class="form-label">Categoría</label>
+                <select id="categoriaFondo" class="form-select">
+                    <option value="Nomina">Nómina</option>
+                    <option value="Alquiler">Alquiler</option>
+                    <option value="Servicios">Servicios</option>
+                    <option value="Proveedores">Proveedores</option>
+                    <option value="Equipos">Equipos</option>
+                    <option value="Retiro de ganancias">Retiro de ganancias</option>
+                    <option value="Impuestos">Impuestos</option>
+                    <option value="Otros">Otros</option>
                 </select>
-
             </div>
-
-            <div class="col-12 col-md-4">
-
-                <label
-                    for="valorFondo"
-                    class="form-label"
-                >
-                    Valor
-                </label>
-
+            <div class="col-12 col-md-6 col-xl-3">
+                <label for="origenSalidaFondo" class="form-label">Pagar desde</label>
+                <select id="origenSalidaFondo" class="form-select" required>
+                    <option value="Efectivo">Efectivo</option>
+                    <option value="Banco">Banco</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-6 col-xl-3">
+                <label for="valorFondo" class="form-label">Valor</label>
                 <div class="input-group">
-
-                    <span class="input-group-text">
-                        $
-                    </span>
-
+                    <span class="input-group-text">$</span>
                     <input
                         type="number"
                         id="valorFondo"
                         class="form-control"
-                        min="1"
+                        min="0.01"
+                        step="0.01"
                         placeholder="Valor en COP"
+                        required
                     >
-
                 </div>
-
             </div>
-
         </div>
-
         <button
             type="button"
+            id="registrarSalidaFondo"
             class="btn btn-danger mt-4"
             onclick="confirmarSalidaFondo()"
         >
             Registrar salida
         </button>
-
     </div>
+</div>
 
+<div class="modal fade" id="transferenciaFondoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Transferir entre fondos</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info py-2">
+                    La transferencia mueve dinero entre ubicaciones, pero no cambia el Fondo total.
+                </div>
+                <div class="mb-3">
+                    <label for="origenTransferenciaFondo" class="form-label">Origen</label>
+                    <select id="origenTransferenciaFondo" class="form-select">
+                        <option value="Efectivo">Efectivo</option>
+                        <option value="Banco">Banco</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="destinoTransferenciaFondo" class="form-label">Destino</label>
+                    <select id="destinoTransferenciaFondo" class="form-select">
+                        <option value="Banco">Banco</option>
+                        <option value="Efectivo">Efectivo</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="valorTransferenciaFondo" class="form-label">Valor</label>
+                    <input
+                        type="number"
+                        id="valorTransferenciaFondo"
+                        class="form-control"
+                        min="0.01"
+                        step="0.01"
+                    >
+                </div>
+                <div>
+                    <label for="conceptoTransferenciaFondo" class="form-label">Concepto o motivo</label>
+                    <input
+                        type="text"
+                        id="conceptoTransferenciaFondo"
+                        class="form-control"
+                        maxlength="200"
+                        placeholder="Ejemplo: Consignación de efectivo"
+                    >
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" id="confirmarTransferenciaFondo" class="btn btn-primary">
+                    Confirmar transferencia
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="conciliacionFondoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Comprobar saldos reales</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted">
+                    La comprobación se guarda como auditoría y no modifica los saldos calculados.
+                </p>
+                <div class="row g-3">
+                    <div class="col-12 col-sm-6">
+                        <label for="efectivoCalculadoFondo" class="form-label">Efectivo calculado</label>
+                        <input id="efectivoCalculadoFondo" class="form-control" readonly>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label for="efectivoRealFondo" class="form-label">Efectivo real contado</label>
+                        <input type="number" id="efectivoRealFondo" class="form-control" min="0" step="0.01">
+                        <small id="diferenciaEfectivoFondo" class="text-muted"></small>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label for="bancoCalculadoFondo" class="form-label">Banco calculado</label>
+                        <input id="bancoCalculadoFondo" class="form-control" readonly>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label for="bancoRealFondo" class="form-label">Saldo real del banco</label>
+                        <input type="number" id="bancoRealFondo" class="form-control" min="0" step="0.01">
+                        <small id="diferenciaBancoFondo" class="text-muted"></small>
+                    </div>
+                    <div class="col-12">
+                        <label for="motivoConciliacionFondo" class="form-label">Motivo de la diferencia</label>
+                        <textarea
+                            id="motivoConciliacionFondo"
+                            class="form-control"
+                            rows="2"
+                            maxlength="250"
+                            required
+                        ></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" id="guardarConciliacionFondo" class="btn btn-primary">
+                    Guardar comprobación
+                </button>
+            </div>
+        </div>
+    </div>
 </div>
 
 
@@ -318,17 +356,29 @@
 
             <div>
 
-                <h4 class="mb-1">
-                    Historial de salidas
-                </h4>
+                <h4 class="mb-1">Historial financiero unificado</h4>
 
                 <small class="text-muted">
-                    Movimientos que han reducido el Fondo.
+                    Ventas, gastos de caja, compras, salidas, transferencias y conciliaciones.
                 </small>
 
             </div>
 
             <div class="d-flex flex-wrap align-items-end gap-2">
+                <div>
+                    <label for="filtroTipoFondo" class="form-label mb-1">Tipo</label>
+                    <select id="filtroTipoFondo" class="form-select">
+                        <option value="">Todos los tipos</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="filtroUbicacionFondo" class="form-label mb-1">Efectivo o Banco</label>
+                    <select id="filtroUbicacionFondo" class="form-select">
+                        <option value="">Todas las ubicaciones</option>
+                        <option value="Efectivo">Efectivo</option>
+                        <option value="Banco">Banco</option>
+                    </select>
+                </div>
                 <div>
                     <label
                         for="filtroCategoriaFondo"
@@ -363,15 +413,15 @@
 
                         <th>Fecha</th>
 
+                        <th>Tipo</th>
                         <th>Concepto</th>
-
                         <th>Categoría</th>
-
-                        <th>Registrado por</th>
-
-                        <th class="text-end">
-                            Valor
-                        </th>
+                        <th>Origen</th>
+                        <th>Destino</th>
+                        <th>Usuario</th>
+                        <th>Caja</th>
+                        <th class="text-end">Entrada</th>
+                        <th class="text-end">Salida</th>
 
                     </tr>
 
@@ -382,7 +432,7 @@
                     <tr>
 
                         <td
-                            colspan="5"
+                            colspan="10"
                             class="text-center text-muted py-4"
                         >
                             Cargando movimientos...
@@ -400,7 +450,7 @@
             id="sinMovimientos"
             class="text-center text-muted py-5 d-none"
         >
-            No hay salidas para los filtros seleccionados.
+            No hay movimientos para los filtros seleccionados.
         </div>
 
         <nav
@@ -425,10 +475,33 @@
 
 function formatoDinero(valor) {
 
-    return "$" +
-        Number(valor).toLocaleString(
-            "es-CO"
-        );
+    const numero = Number(valor);
+    if (!Number.isFinite(numero)) {
+        return "—";
+    }
+
+    return new Intl.NumberFormat("es-CO", {
+        style: "currency",
+        currency: "COP",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    }).format(numero);
+}
+
+
+function mostrarMensajeFondo(mensaje, tipo = "danger") {
+
+    const alerta = document.getElementById("mensajeFondo");
+    alerta.textContent = mensaje;
+    alerta.className = `alert alert-${tipo}`;
+}
+
+
+function actualizarCampoCalculado(id, valor) {
+
+    const campo = document.getElementById(id);
+    campo.value = formatoDinero(valor);
+    campo.dataset.centavos = String(Math.round(Number(valor) * 100));
 }
 
 
@@ -499,9 +572,15 @@ async function cargarResumenFondo() {
         return;
     }
 
-    const response = await fetch(
-        `/api/fondo/resumen?${parametros.toString()}`
-    );
+    let response;
+    try {
+        response = await fetch(
+            `/api/fondo/resumen?${parametros.toString()}`
+        );
+    } catch (error) {
+        mostrarMensajeFondo("No se pudo conectar para cargar los saldos.");
+        return;
+    }
 
     const resultado =
         await response.json();
@@ -547,40 +626,52 @@ async function cargarResumenFondo() {
             resultado.salidas_historicas
         );
 
-    const saldoPeriodo = document.getElementById(
-        "saldoFinPeriodoFondo"
-    );
-    saldoPeriodo.textContent =
-        formatoDinero(
-            resultado.saldo_fin_periodo
-        );
-
-    saldoPeriodo.className =
-        resultado.saldo_fin_periodo < 0
-            ? "fs-2 fw-bold text-danger"
-            : "fs-2 fw-bold text-success";
-
-    const saldoActual =
-        document.getElementById("saldoActualFondo");
-    saldoActual.textContent =
+    document.getElementById("efectivoActualFondo").textContent =
+        formatoDinero(resultado.efectivo_actual);
+    document.getElementById("bancoActualFondo").textContent =
+        formatoDinero(resultado.banco_actual);
+    document.getElementById("efectivoPeriodoFondo").textContent =
+        formatoDinero(resultado.efectivo_periodo);
+    document.getElementById("bancoPeriodoFondo").textContent =
+        formatoDinero(resultado.banco_periodo);
+    document.getElementById("saldoActualFondo").textContent =
         formatoDinero(resultado.saldo_actual);
-    saldoActual.className =
-        resultado.saldo_actual < 0
-            ? "text-danger"
-            : "text-success";
+    document.getElementById("saldoFinPeriodoFondo").textContent =
+        formatoDinero(resultado.saldo_fin_periodo);
+    actualizarCampoCalculado(
+        "efectivoCalculadoFondo",
+        resultado.efectivo_actual
+    );
+    actualizarCampoCalculado(
+        "bancoCalculadoFondo",
+        resultado.banco_actual
+    );
+    actualizarDiferenciasConciliacion();
 
     document.getElementById(
         "variacionPeriodoFondo"
     ).textContent =
-        `Variación del período: ${formatoDinero(resultado.saldo_periodo)}`;
+        formatoDinero(resultado.saldo_periodo);
 
     const etiqueta = etiquetaPeriodoFondo(resultado);
     document.getElementById(
         "etiquetaPeriodoFondo"
     ).textContent = etiqueta;
-    document.getElementById(
-        "etiquetaSalidasPeriodoFondo"
-    ).textContent = etiqueta;
+    const ventasSinClasificar = Number(
+        resultado.ventas_sin_clasificar_historicas
+    );
+    const avisoSinClasificar = document.getElementById(
+        "ventasSinClasificarFondo"
+    );
+    if (Number.isFinite(ventasSinClasificar) && ventasSinClasificar > 0) {
+        avisoSinClasificar.textContent =
+            `Hay ${formatoDinero(ventasSinClasificar)} en cuentas históricas sin desglose de pago. ` +
+            "No se incluyen en Efectivo ni Banco para no inventar su procedencia.";
+        avisoSinClasificar.classList.remove("d-none");
+    } else {
+        avisoSinClasificar.classList.add("d-none");
+    }
+    document.getElementById("mensajeFondo").classList.add("d-none");
 }
 
 
@@ -602,44 +693,34 @@ async function confirmarSalidaFondo() {
                 "valorFondo"
             ).value
         );
+    const origenFondo = document.getElementById(
+        "origenSalidaFondo"
+    ).value;
 
     if (
         !concepto ||
-        !valor ||
+        !Number.isFinite(valor) ||
         valor <= 0
     ) {
-
-        alert(
-            "Completa correctamente el concepto y el valor"
-        );
-
+        mostrarMensajeFondo("Completa el concepto y un valor mayor que cero.");
         return;
     }
 
     const confirmacion =
         confirm(
-
-            "¿Quieres registrar esta salida?\n\n" +
-
-            "Concepto: " +
-            concepto +
-
-            "\nCategoría: " +
-            categoria +
-
-            "\nValor: " +
-            formatoDinero(
-                valor
-            )
+            `¿Registrar la salida de ${formatoDinero(valor)} desde ${origenFondo}?\n\n` +
+            `Concepto: ${concepto}\nCategoría: ${categoria}`
         );
 
     if (!confirmacion) {
-
         return;
     }
 
-    const response =
-        await fetch(
+    const boton = document.getElementById("registrarSalidaFondo");
+    boton.disabled = true;
+    boton.textContent = "Registrando...";
+    try {
+        const response = await fetch(
             "/api/fondo/movimientos",
             {
                 method: "POST",
@@ -652,44 +733,32 @@ async function confirmarSalidaFondo() {
                 body: JSON.stringify({
                     concepto,
                     categoria,
-                    valor
+                    valor,
+                    origen_fondo: origenFondo
                 })
             }
         );
+        const resultado = await response.json();
+        if (!response.ok || !resultado.ok) {
+            mostrarMensajeFondo(
+                resultado.mensaje || "No se pudo registrar la salida."
+            );
+            return;
+        }
 
-    const resultado =
-        await response.json();
-
-    if (
-        !response.ok ||
-        !resultado.ok
-    ) {
-
-        alert(
-            resultado.mensaje ||
-            "No se pudo registrar la salida"
-        );
-
-        return;
+        mostrarMensajeFondo(resultado.mensaje, "success");
+        document.getElementById("conceptoFondo").value = "";
+        document.getElementById("valorFondo").value = "";
+        await Promise.all([
+            cargarResumenFondo(),
+            cargarMovimientosFondo(1)
+        ]);
+    } catch (error) {
+        mostrarMensajeFondo("No se pudo conectar para registrar la salida.");
+    } finally {
+        boton.disabled = false;
+        boton.textContent = "Registrar salida";
     }
-
-    alert(
-        "Salida registrada correctamente"
-    );
-
-    document.getElementById(
-        "conceptoFondo"
-    ).value = "";
-
-    document.getElementById(
-        "valorFondo"
-    ).value = "";
-
-    await cargarResumenFondo();
-
-    await cargarMovimientosFondo(
-        1
-    );
 }
 
 
@@ -702,146 +771,303 @@ async function cargarMovimientosFondo(
         return;
     }
 
-    const categoria =
-        document.getElementById(
-            "filtroCategoriaFondo"
-        ).value;
-
+    const categoria = document.getElementById("filtroCategoriaFondo").value;
     parametros.set("pagina", pagina);
     parametros.set("categoria", categoria);
-
-    const response = await fetch(
-        `/api/fondo/movimientos?${parametros.toString()}`
+    parametros.set("tipo", document.getElementById("filtroTipoFondo").value);
+    parametros.set(
+        "ubicacion",
+        document.getElementById("filtroUbicacionFondo").value
     );
 
-    const resultado =
-        await response.json();
-
-    const tabla =
-        document.getElementById(
-            "tablaMovimientos"
-        );
-
-    const sinMovimientos =
-        document.getElementById(
-            "sinMovimientos"
-        );
-
+    const tabla = document.getElementById("tablaMovimientos");
+    const sinMovimientos = document.getElementById("sinMovimientos");
     tabla.innerHTML = "";
 
-    if (!response.ok || !resultado.ok) {
-
-        sinMovimientos.classList.add(
-            "d-none"
+    try {
+        const response = await fetch(
+            `/api/fondo/movimientos?${parametros.toString()}`
         );
-
-        tabla.innerHTML = `
-            <tr>
-                <td colspan="5" class="text-center text-danger py-4">
-                    ${resultado.mensaje || "No se pudieron cargar los movimientos."}
-                </td>
-            </tr>
-        `;
-
-        renderizarPaginacionFondo(null);
-        return;
-    }
-
-    const filtroCategoria =
-        document.getElementById(
-            "filtroCategoriaFondo"
-        );
-
-    if (filtroCategoria.options.length === 1) {
-        resultado.categorias.forEach(categoriaDisponible => {
-            const opcion = document.createElement("option");
-            opcion.value = categoriaDisponible;
-            opcion.textContent = categoriaDisponible;
-            filtroCategoria.appendChild(opcion);
-        });
-
-        filtroCategoria.value =
-            resultado.categoria_actual;
-    }
-
-    document.getElementById(
-        "contadorMovimientos"
-    ).textContent =
-        `${resultado.paginacion.total_registros} movimiento(s)`;
-
-    if (resultado.movimientos.length === 0) {
-
-        sinMovimientos.classList.remove(
-            "d-none"
-        );
-
-        tabla.innerHTML = `
-            <tr>
-                <td colspan="5" class="text-center text-muted py-4">
-                    No hay salidas para este período y categoría.
-                </td>
-            </tr>
-        `;
-
-        renderizarPaginacionFondo(null);
-        return;
-    }
-
-    sinMovimientos.classList.add(
-        "d-none"
-    );
-
-    resultado.movimientos.forEach(
-        movimiento => {
-
-            const fila =
-                document.createElement(
-                    "tr"
-                );
-
-            fila.innerHTML = `
-
-                <td>
-                    ${movimiento.fecha}
-                </td>
-
-                <td>
-                    <strong>
-                        ${movimiento.concepto}
-                    </strong>
-                </td>
-
-                <td>
-                    <span
-                        class="badge bg-light text-dark border"
-                    >
-                        ${movimiento.categoria}
-                    </span>
-                </td>
-
-                <td>
-                    ${movimiento.usuario}
-                </td>
-
-                <td
-                    class="text-end fw-bold text-danger"
-                >
-                    -${formatoDinero(
-                        movimiento.valor
-                    )}
-                </td>
-
-            `;
-
-            tabla.appendChild(
-                fila
+        const resultado = await response.json();
+        if (!response.ok || !resultado.ok) {
+            throw new Error(
+                resultado.mensaje || "No se pudieron cargar los movimientos."
             );
         }
-    );
 
-    renderizarPaginacionFondo(
-        resultado.paginacion
+        const filtroCategoria = document.getElementById("filtroCategoriaFondo");
+        if (filtroCategoria.options.length === 1) {
+            resultado.categorias.forEach(valor => {
+                const opcion = document.createElement("option");
+                opcion.value = valor;
+                opcion.textContent = valor;
+                filtroCategoria.appendChild(opcion);
+            });
+        }
+
+        const filtroTipo = document.getElementById("filtroTipoFondo");
+        if (filtroTipo.options.length === 1) {
+            resultado.tipos.forEach(valor => {
+                const opcion = document.createElement("option");
+                opcion.value = valor;
+                opcion.textContent = valor;
+                filtroTipo.appendChild(opcion);
+            });
+        }
+
+        document.getElementById("contadorMovimientos").textContent =
+            `${resultado.paginacion.total_registros} movimiento(s)`;
+        if (resultado.movimientos.length === 0) {
+            sinMovimientos.classList.add("d-none");
+            tabla.innerHTML = `
+                <tr>
+                    <td colspan="10" class="text-center text-muted py-4">
+                        No hay movimientos para los filtros seleccionados.
+                    </td>
+                </tr>
+            `;
+            renderizarPaginacionFondo(null);
+            return;
+        }
+
+        sinMovimientos.classList.add("d-none");
+        resultado.movimientos.forEach(movimiento => {
+            const fila = document.createElement("tr");
+            const agregarCelda = (valor, clase = "") => {
+                const celda = document.createElement("td");
+                celda.className = clase;
+                celda.textContent = valor;
+                fila.appendChild(celda);
+                return celda;
+            };
+
+            agregarCelda(movimiento.fecha);
+            const tipo = agregarCelda("");
+            const badge = document.createElement("span");
+            badge.className = "badge bg-light text-dark border";
+            badge.textContent = movimiento.tipo;
+            tipo.appendChild(badge);
+
+            const concepto = agregarCelda("");
+            const titulo = document.createElement("strong");
+            titulo.textContent = movimiento.concepto;
+            concepto.appendChild(titulo);
+            if (movimiento.detalle) {
+                const detalle = document.createElement("div");
+                detalle.className = "small text-muted mt-1";
+                detalle.textContent = movimiento.detalle;
+                concepto.appendChild(detalle);
+            }
+
+            agregarCelda(movimiento.categoria);
+            agregarCelda(movimiento.origen);
+            agregarCelda(movimiento.destino);
+            agregarCelda(movimiento.usuario);
+            agregarCelda(movimiento.caja ? `#${movimiento.caja}` : "—");
+            agregarCelda(
+                Number(movimiento.entrada) > 0
+                    ? formatoDinero(movimiento.entrada)
+                    : "—",
+                "text-end text-success"
+            );
+            agregarCelda(
+                Number(movimiento.salida) > 0
+                    ? formatoDinero(movimiento.salida)
+                    : "—",
+                "text-end text-danger"
+            );
+            tabla.appendChild(fila);
+        });
+        renderizarPaginacionFondo(resultado.paginacion);
+    } catch (error) {
+        sinMovimientos.classList.add("d-none");
+        tabla.innerHTML = `
+            <tr>
+                <td colspan="10" class="text-center text-danger py-4"></td>
+            </tr>
+        `;
+        tabla.querySelector("td").textContent = error.message;
+        renderizarPaginacionFondo(null);
+    }
+}
+
+
+function centavosDesdeCampo(valor) {
+
+    if (String(valor).trim() === "") {
+        return null;
+    }
+
+    const numero = Number(valor);
+    return Number.isFinite(numero) ? Math.round(numero * 100) : null;
+}
+
+
+function actualizarDiferenciasConciliacion() {
+
+    const campos = [
+        {
+            real: "efectivoRealFondo",
+            calculado: "efectivoCalculadoFondo",
+            salida: "diferenciaEfectivoFondo",
+            nombre: "Diferencia de efectivo"
+        },
+        {
+            real: "bancoRealFondo",
+            calculado: "bancoCalculadoFondo",
+            salida: "diferenciaBancoFondo",
+            nombre: "Diferencia bancaria"
+        }
+    ];
+
+    campos.forEach(campo => {
+        const real = centavosDesdeCampo(
+            document.getElementById(campo.real).value
+        );
+        const calculado = Number(
+            document.getElementById(campo.calculado).dataset.centavos
+        );
+        const salida = document.getElementById(campo.salida);
+        if (real === null || !Number.isFinite(calculado)) {
+            salida.textContent = "";
+            return;
+        }
+        salida.textContent =
+            `${campo.nombre}: ${formatoDinero((real - calculado) / 100)}`;
+    });
+}
+
+
+async function registrarTransferenciaFondo() {
+
+    const origen = document.getElementById("origenTransferenciaFondo").value;
+    const destino = document.getElementById("destinoTransferenciaFondo").value;
+    const valor = Number(
+        document.getElementById("valorTransferenciaFondo").value
     );
+    const concepto = document.getElementById(
+        "conceptoTransferenciaFondo"
+    ).value.trim();
+    if (
+        origen === destino ||
+        !Number.isFinite(valor) ||
+        valor <= 0 ||
+        !concepto
+    ) {
+        mostrarMensajeFondo(
+            "Elige fondos diferentes e indica un concepto y un valor válido."
+        );
+        return;
+    }
+    if (!confirm(
+        `¿Confirmas transferir ${formatoDinero(valor)} de ${origen} a ${destino}?\n\n${concepto}`
+    )) {
+        return;
+    }
+
+    const boton = document.getElementById("confirmarTransferenciaFondo");
+    boton.disabled = true;
+    boton.textContent = "Registrando...";
+    try {
+        const response = await fetch("/api/fondo/transferencias", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({origen, destino, valor, concepto})
+        });
+        const resultado = await response.json();
+        if (!response.ok || !resultado.ok) {
+            mostrarMensajeFondo(
+                resultado.mensaje || "No se pudo registrar la transferencia."
+            );
+            return;
+        }
+
+        mostrarMensajeFondo(resultado.mensaje, "success");
+        const modal = bootstrap.Modal.getInstance(
+            document.getElementById("transferenciaFondoModal")
+        );
+        if (modal) {
+            modal.hide();
+        }
+        document.getElementById("valorTransferenciaFondo").value = "";
+        document.getElementById("conceptoTransferenciaFondo").value = "";
+        await Promise.all([
+            cargarResumenFondo(),
+            cargarMovimientosFondo(1)
+        ]);
+    } catch (error) {
+        mostrarMensajeFondo("No se pudo conectar para registrar la transferencia.");
+    } finally {
+        boton.disabled = false;
+        boton.textContent = "Confirmar transferencia";
+    }
+}
+
+
+async function registrarConciliacionFondo() {
+
+    const efectivoReal = Number(
+        document.getElementById("efectivoRealFondo").value
+    );
+    const bancoReal = Number(
+        document.getElementById("bancoRealFondo").value
+    );
+    const motivo = document.getElementById(
+        "motivoConciliacionFondo"
+    ).value.trim();
+    if (
+        !Number.isFinite(efectivoReal) ||
+        efectivoReal < 0 ||
+        !Number.isFinite(bancoReal) ||
+        bancoReal < 0 ||
+        !motivo
+    ) {
+        mostrarMensajeFondo(
+            "Ingresa los saldos reales (cero o mayores) y el motivo."
+        );
+        return;
+    }
+    if (!confirm("¿Guardar esta comprobación de saldos en el historial de auditoría?")) {
+        return;
+    }
+
+    const boton = document.getElementById("guardarConciliacionFondo");
+    boton.disabled = true;
+    boton.textContent = "Guardando...";
+    try {
+        const response = await fetch("/api/fondo/conciliaciones", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({efectivo_real: efectivoReal, banco_real: bancoReal, motivo})
+        });
+        const resultado = await response.json();
+        if (!response.ok || !resultado.ok) {
+            mostrarMensajeFondo(
+                resultado.mensaje || "No se pudo guardar la conciliación."
+            );
+            return;
+        }
+
+        mostrarMensajeFondo(resultado.mensaje, "success");
+        const modal = bootstrap.Modal.getInstance(
+            document.getElementById("conciliacionFondoModal")
+        );
+        if (modal) {
+            modal.hide();
+        }
+        document.getElementById("efectivoRealFondo").value = "";
+        document.getElementById("bancoRealFondo").value = "";
+        document.getElementById("motivoConciliacionFondo").value = "";
+        await Promise.all([
+            cargarResumenFondo(),
+            cargarMovimientosFondo(1)
+        ]);
+    } catch (error) {
+        mostrarMensajeFondo("No se pudo conectar para guardar la conciliación.");
+    } finally {
+        boton.disabled = false;
+        boton.textContent = "Guardar comprobación";
+    }
 }
 
 
@@ -981,6 +1207,34 @@ async function iniciarFondo() {
     document.getElementById("filtroCategoriaFondo").addEventListener(
         "change",
         () => cargarMovimientosFondo(1)
+    );
+    document.getElementById("filtroTipoFondo").addEventListener(
+        "change",
+        () => cargarMovimientosFondo(1)
+    );
+    document.getElementById("filtroUbicacionFondo").addEventListener(
+        "change",
+        () => cargarMovimientosFondo(1)
+    );
+    document.getElementById("confirmarTransferenciaFondo").addEventListener(
+        "click",
+        registrarTransferenciaFondo
+    );
+    document.getElementById("guardarConciliacionFondo").addEventListener(
+        "click",
+        registrarConciliacionFondo
+    );
+    document.getElementById("efectivoRealFondo").addEventListener(
+        "input",
+        actualizarDiferenciasConciliacion
+    );
+    document.getElementById("bancoRealFondo").addEventListener(
+        "input",
+        actualizarDiferenciasConciliacion
+    );
+    document.getElementById("conciliacionFondoModal").addEventListener(
+        "show.bs.modal",
+        cargarResumenFondo
     );
 
     await cargarResumenFondo();

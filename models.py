@@ -3,6 +3,10 @@ from datetime import datetime
 
 db = SQLAlchemy()
 
+# Keep monetary columns Float for this additive release. A separate migration
+# to Numeric(14, 2) should cover Venta.precio, Gasto.valor, Caja's opening and
+# closing amounts, Cuenta's payment/change amounts, Compra.precio,
+# MovimientoFondo.valor, TransferenciaFondo.valor, and ConciliacionFondo amounts.
 
 class Producto(db.Model):
 
@@ -240,6 +244,13 @@ class Compra(db.Model):
     precio = db.Column(
         db.Float,
         nullable=False
+    )
+
+    metodo_pago = db.Column(
+        db.String(20),
+        nullable=False,
+        default="Sin clasificar",
+        server_default="Sin clasificar"
     )
 
     usuario_id = db.Column(
@@ -537,6 +548,108 @@ class MovimientoFondo(db.Model):
 
     valor = db.Column(
         db.Float,
+        nullable=False
+    )
+
+    origen_fondo = db.Column(
+        db.String(20),
+        nullable=False,
+        default="Efectivo",
+        server_default="Efectivo"
+    )
+
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=False
+    )
+
+
+class TransferenciaFondo(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    fecha = db.Column(
+        db.DateTime,
+        default=datetime.now,
+        nullable=False
+    )
+
+    origen = db.Column(
+        db.String(20),
+        nullable=False
+    )
+
+    destino = db.Column(
+        db.String(20),
+        nullable=False
+    )
+
+    valor = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    concepto = db.Column(
+        db.String(200),
+        nullable=False
+    )
+
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=False
+    )
+
+
+class ConciliacionFondo(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    fecha = db.Column(
+        db.DateTime,
+        default=datetime.now,
+        nullable=False
+    )
+
+    efectivo_calculado = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    efectivo_real = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    diferencia_efectivo = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    banco_calculado = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    banco_real = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    diferencia_banco = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    motivo = db.Column(
+        db.String(250),
         nullable=False
     )
 

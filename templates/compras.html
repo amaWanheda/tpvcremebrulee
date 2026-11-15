@@ -50,6 +50,15 @@
 
 <br><br>
 
+<label for="metodoPago">Pagar desde:</label>
+<select id="metodoPago" required>
+    <option value="">Selecciona Efectivo o Banco</option>
+    <option value="Efectivo">Efectivo</option>
+    <option value="Banco">Banco</option>
+</select>
+
+<br><br>
+
 <button onclick="registrarCompra()">
     Registrar Compra
 </button>
@@ -73,6 +82,8 @@
 
             <th>Precio</th>
 
+            <th>Método de pago</th>
+
         </tr>
 
     </thead>
@@ -86,7 +97,7 @@
 
 async function registrarCompra(){
 
-    await fetch(
+    const response = await fetch(
         "/api/compras",
         {
             method:"POST",
@@ -108,11 +119,20 @@ async function registrarCompra(){
                     document.getElementById("unidad").value,
 
                 precio:
-                    document.getElementById("precio").value
+                    document.getElementById("precio").value,
+
+                metodo_pago:
+                    document.getElementById("metodoPago").value
 
             })
         }
     );
+
+    const resultado = await response.json();
+    if (!response.ok || !resultado.ok) {
+        alert(resultado.mensaje || "No se pudo registrar la compra");
+        return;
+    }
 
     alert(
         "Compra registrada"
@@ -122,6 +142,7 @@ async function registrarCompra(){
 document.getElementById("cantidad").value = "";
 document.getElementById("unidad").value = "";
 document.getElementById("precio").value = "";
+document.getElementById("metodoPago").value = "";
 
 
 }
@@ -160,6 +181,8 @@ async function cargarCompras(){
                 <td>
     ${Number(compra.precio).toLocaleString("es-CO")} COP
 </td>
+
+                <td>${compra.metodo_pago}</td>
 
             </tr>
 
