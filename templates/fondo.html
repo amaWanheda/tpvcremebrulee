@@ -2,14 +2,19 @@
 
 {% block contenido %}
 
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-    <div>
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/fondo.css') }}"
+>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4 fondo-encabezado">
+    <div class="fondo-titulo">
         <h1 class="mb-1">🏦 Fondo del negocio</h1>
         <p class="text-muted mb-0">
             Tesorería separada entre efectivo y banco, con historial auditable.
         </p>
     </div>
-    <div class="d-flex flex-wrap gap-2">
+    <div class="d-flex flex-wrap gap-2 fondo-acciones">
         <button
             type="button"
             class="btn btn-outline-primary"
@@ -103,7 +108,7 @@
         <div class="card card-kpi h-100 border-start border-4 border-success">
             <div class="card-body">
                 <div class="text-muted mb-2">Efectivo disponible actual</div>
-                <div id="efectivoActualFondo" class="fs-2 fw-bold">$0</div>
+                <div id="efectivoActualFondo" class="fs-2 fw-bold fondo-kpi-valor">$0</div>
                 <small class="text-muted">
                     Al cierre del período:
                     <strong id="efectivoPeriodoFondo">$0</strong>
@@ -115,7 +120,7 @@
         <div class="card card-kpi h-100 border-start border-4 border-primary">
             <div class="card-body">
                 <div class="text-muted mb-2">Banco disponible actual</div>
-                <div id="bancoActualFondo" class="fs-2 fw-bold">$0</div>
+                <div id="bancoActualFondo" class="fs-2 fw-bold fondo-kpi-valor">$0</div>
                 <small class="text-muted">
                     Al cierre del período:
                     <strong id="bancoPeriodoFondo">$0</strong>
@@ -127,7 +132,7 @@
         <div class="card card-kpi h-100 border-start border-4 border-warning">
             <div class="card-body">
                 <div class="text-muted mb-2">Fondo total actual</div>
-                <div id="saldoActualFondo" class="fs-2 fw-bold">$0</div>
+                <div id="saldoActualFondo" class="fs-2 fw-bold fondo-kpi-valor">$0</div>
                 <small class="text-muted">
                     Fondo total al cierre del período:
                     <strong id="saldoFinPeriodoFondo">$0</strong>
@@ -139,7 +144,7 @@
         <div class="card card-kpi h-100 border-start border-4 border-danger">
             <div class="card-body">
                 <div class="text-muted mb-2">Salidas del período</div>
-                <div id="salidasPeriodoFondo" class="fs-2 fw-bold">$0</div>
+                <div id="salidasPeriodoFondo" class="fs-2 fw-bold fondo-kpi-valor">$0</div>
                 <small class="text-muted">
                     <span id="etiquetaSalidasPeriodoFondo">Todo el histórico</span>.
                     Variación neta:
@@ -150,7 +155,7 @@
     </div>
 </div>
 
-<div class="d-flex flex-wrap gap-3 mb-4 small text-muted">
+<div class="d-flex flex-wrap gap-3 mb-4 small text-muted fondo-resumen-detalle">
     <span>
         Ventas del período:
         <strong id="ventasPeriodoFondo">$0</strong>
@@ -364,14 +369,14 @@
 
             </div>
 
-            <div class="d-flex flex-wrap align-items-end gap-2">
-                <div>
+            <div class="fondo-filtros">
+                <div class="fondo-filtro">
                     <label for="filtroTipoFondo" class="form-label mb-1">Tipo</label>
                     <select id="filtroTipoFondo" class="form-select">
                         <option value="">Todos los tipos</option>
                     </select>
                 </div>
-                <div>
+                <div class="fondo-filtro">
                     <label for="filtroUbicacionFondo" class="form-label mb-1">Efectivo o Banco</label>
                     <select id="filtroUbicacionFondo" class="form-select">
                         <option value="">Todas las ubicaciones</option>
@@ -379,7 +384,7 @@
                         <option value="Banco">Banco</option>
                     </select>
                 </div>
-                <div>
+                <div class="fondo-filtro">
                     <label
                         for="filtroCategoriaFondo"
                         class="form-label mb-1"
@@ -395,7 +400,7 @@
                 </div>
                 <span
                     id="contadorMovimientos"
-                    class="badge bg-dark mb-2"
+                    class="badge bg-dark fondo-contador"
                 >
                     0 movimiento(s)
                 </span>
@@ -405,7 +410,7 @@
 
         <div class="table-responsive">
 
-            <table class="table table-hover align-middle">
+            <table class="table table-hover align-middle fondo-tabla">
 
                 <thead>
 

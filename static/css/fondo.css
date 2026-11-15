@@ -1,0 +1,73 @@
+.fondo-encabezado > *,
+.fondo-titulo {
+    min-width: 0;
+}
+
+.fondo-titulo {
+    flex: 1 1 17rem;
+}
+
+.fondo-titulo h1 {
+    overflow-wrap: anywhere;
+}
+
+.fondo-acciones {
+    flex: 1 1 15rem;
+    justify-content: flex-end;
+}
+
+.fondo-acciones .btn {
+    min-height: 44px;
+}
+
+.fondo-kpi-valor {
+    font-size: clamp(1.25rem, 5vw, 2rem);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.fondo-resumen-detalle > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.fondo-filtros {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    align-items: end;
+    gap: .5rem;
+}
+
+.fondo-filtro {
+    min-width: 0;
+}
+
+.fondo-filtro .form-select {
+    width: 100%;
+    min-width: 0;
+}
+
+.fondo-contador {
+    justify-self: start;
+    align-self: end;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.fondo-tabla {
+    min-width: 900px;
+}
+
+@media (max-width: 575.98px) {
+    .fondo-acciones {
+        display: grid !important;
+        width: 100%;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .fondo-acciones .btn {
+        width: 100%;
+    }
+}
