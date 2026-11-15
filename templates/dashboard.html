@@ -2,7 +2,7 @@
 
 {% block contenido %}
 
-<div class="d-flex justify-content-between align-items-center gap-3 mb-4">
+<div class="d-flex justify-content-between align-items-center gap-3 mb-4 dashboard-header">
     <h1 class="mb-0">
         💵 Caja
     </h1>
@@ -11,6 +11,7 @@
         type="button"
         class="btn btn-outline-primary position-relative"
         id="abrirBandejaTransferencias"
+        data-dashboard-inbox
         data-bs-toggle="offcanvas"
         data-bs-target="#bandejaTransferencias"
         aria-controls="bandejaTransferencias"
@@ -1274,11 +1275,11 @@
 
 <!-- CUENTAS ABIERTAS -->
 
-<div class="card card-kpi">
+<section class="dashboard-caja-shell">
 
-    <div class="card-body">
+    <div class="dashboard-caja-body">
 
-        <div class="card card-kpi mb-4">
+        <section class="card card-kpi mb-4 dashboard-caja-status">
 
     <div class="card-body">
 
@@ -1308,7 +1309,7 @@
 
             <!-- ACCIONES -->
 
-            <div class="d-flex flex-wrap gap-2">
+            <div class="d-flex flex-wrap gap-2 dashboard-caja-acciones">
 
                 <button
                     type="button"
@@ -1331,6 +1332,7 @@
                 <button
                     type="button"
                     class="btn btn-dark"
+                    data-dashboard-new-account
                     onclick="mostrarModalNuevaCuenta()"
                 >
                     + Nueva cuenta
@@ -1340,9 +1342,7 @@
 
         </div>
 
-    </div>
-
-</div>
+        </section>
         <!-- LISTA DE CUENTAS -->
 
         <div
@@ -1373,9 +1373,9 @@
 
         </div>
 
-    </div>
-
 </div>
+
+</section>
 
 
 <!-- ELEMENTOS OCULTOS QUE APP.JS TODAVÍA UTILIZA -->
