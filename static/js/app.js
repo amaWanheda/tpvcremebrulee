@@ -960,6 +960,12 @@ function continuarSeleccionMetodosPago() {
     }
 
     efectivoRecibidoCuenta = 0;
+    if (metodosPagoSeleccionados.length === 1) {
+        prepararPagoUnicoCuenta();
+        mostrarResumenCobroCuenta("modalSeleccionMetodosPago");
+        return;
+    }
+
     prepararDistribucionPagoCuenta();
     transicionarModalCobro(
         "modalSeleccionMetodosPago",
@@ -988,6 +994,23 @@ function continuarEfectivoRecibido() {
     }
 
     efectivoRecibidoCuenta = Math.round(recibido * 100) / 100;
+    if (metodosPagoSeleccionados.length === 1) {
+        if (
+            Math.round(efectivoRecibidoCuenta * 100) <
+            Math.round(totalCuentaSeleccionadaCobro * 100)
+        ) {
+            alert(
+                "El efectivo recibido no alcanza para pagar la cuenta. Vuelve atrás y selecciona otro medio de pago."
+            );
+            input.focus();
+            return;
+        }
+
+        prepararPagoUnicoCuenta();
+        mostrarResumenCobroCuenta("modalEfectivoRecibido");
+        return;
+    }
+
     prepararDistribucionPagoCuenta();
     transicionarModalCobro(
         "modalEfectivoRecibido",
@@ -1028,6 +1051,21 @@ function prepararDistribucionPagoCuenta() {
         input.oninput = actualizarResumenPagoCuenta;
     });
 
+    actualizarResumenPagoCuenta();
+}
+
+function prepararPagoUnicoCuenta() {
+
+    prepararDistribucionPagoCuenta();
+    const inputPorMetodo = {
+        Efectivo: "pagoEfectivoCuenta",
+        Transferencia: "pagoTransferenciaCuenta",
+        Tarjeta: "pagoTarjetaCuenta"
+    };
+    const input = document.getElementById(
+        inputPorMetodo[metodosPagoSeleccionados[0]]
+    );
+    input.value = totalCuentaSeleccionadaCobro.toFixed(2);
     actualizarResumenPagoCuenta();
 }
 
@@ -1111,7 +1149,7 @@ function leerDistribucionPagoCuenta() {
     };
 }
 
-function mostrarResumenCobroCuenta() {
+function mostrarResumenCobroCuenta(modalActualId = "modalCobroCuenta") {
 
     actualizarResumenPagoCuenta();
 
@@ -1177,7 +1215,7 @@ function mostrarResumenCobroCuenta() {
     }
 
     transicionarModalCobro(
-        "modalCobroCuenta",
+        modalActualId,
         "modalResumenCobroCuenta"
     );
 }
@@ -1199,6 +1237,17 @@ function volverDesdeDistribucionPago() {
 }
 
 function volverADistribucionPago() {
+
+    if (metodosPagoSeleccionados.length === 1) {
+        const modalSiguiente = metodosPagoSeleccionados.includes("Efectivo")
+            ? "modalEfectivoRecibido"
+            : "modalSeleccionMetodosPago";
+        transicionarModalCobro(
+            "modalResumenCobroCuenta",
+            modalSiguiente
+        );
+        return;
+    }
 
     transicionarModalCobro(
         "modalResumenCobroCuenta",
