@@ -5,7 +5,7 @@
 <div class="mb-4">
 
     <h1 class="mb-1">
-        👥 Gestión de Usuarios
+        👥 Gestión de Miembros del Equipo
     </h1>
 
     <p class="text-muted mb-0">
@@ -14,7 +14,6 @@
 
 </div>
 
-
 <!-- CREAR USUARIO -->
 
 <div class="card card-kpi mb-4">
@@ -22,11 +21,11 @@
     <div class="card-body">
 
         <h4 class="mb-1">
-            Crear usuario
+            Crear miembro
         </h4>
 
         <p class="text-muted mb-4">
-            Define las credenciales y el nivel de acceso.
+            Registra el nombre, las credenciales y el nivel de acceso.
         </p>
 
         <div
@@ -43,7 +42,28 @@
 
             <div class="row g-3">
 
-                <div class="col-12 col-md-4">
+                <div class="col-12 col-md-3">
+
+                    <label
+                        for="nombreNuevo"
+                        class="form-label fw-semibold"
+                    >
+                        Nombre completo
+                    </label>
+
+                    <input
+                        type="text"
+                        id="nombreNuevo"
+                        class="form-control"
+                        placeholder="Nombre de la persona"
+                        maxlength="100"
+                        autocomplete="name"
+                        required
+                    >
+
+                </div>
+
+                <div class="col-12 col-md-3">
 
                     <label
                         for="usuarioNuevo"
@@ -63,7 +83,7 @@
 
                 </div>
 
-                <div class="col-12 col-md-4">
+                <div class="col-12 col-md-3">
 
                     <label
                         for="passwordNuevo"
@@ -95,7 +115,7 @@
 
                 </div>
 
-                <div class="col-12 col-md-4">
+                <div class="col-12 col-md-3">
 
                     <label
                         for="rolNuevo"
@@ -155,7 +175,7 @@
             <div>
 
                 <h4 class="mb-1">
-                    Usuarios existentes
+                    Miembros existentes
                 </h4>
 
                 <small class="text-muted">
@@ -181,7 +201,7 @@
 
                     <tr>
 
-                        <th>Usuario</th>
+                        <th>Nombre / usuario</th>
 
                         <th>Rol</th>
 
@@ -227,6 +247,70 @@
 
     </div>
 
+</div>
+
+<div
+    class="modal fade"
+    id="modalNombreUsuario"
+    tabindex="-1"
+    aria-labelledby="modalNombreUsuarioTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="formularioNombreUsuario">
+                <input type="hidden" id="usuarioNombreId">
+                <div class="modal-header">
+                    <h2
+                        class="modal-title fs-5"
+                        id="modalNombreUsuarioTitulo"
+                    >
+                        Editar nombre
+                    </h2>
+                    <button
+                        type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Cerrar"
+                    ></button>
+                </div>
+                <div class="modal-body">
+                    <label for="nombreUsuarioEditar" class="form-label">
+                        Nombre completo
+                    </label>
+                    <input
+                        type="text"
+                        id="nombreUsuarioEditar"
+                        class="form-control"
+                        maxlength="100"
+                        autocomplete="name"
+                        required
+                    >
+                    <div
+                        id="errorNombreUsuario"
+                        class="alert alert-danger mt-3 mb-0 d-none"
+                        role="alert"
+                    ></div>
+                </div>
+                <div class="modal-footer">
+                    <button
+                        type="button"
+                        class="btn btn-outline-secondary"
+                        data-bs-dismiss="modal"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="submit"
+                        id="guardarNombreUsuario"
+                        class="btn btn-primary"
+                    >
+                        Guardar nombre
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 
 <div
@@ -325,6 +409,11 @@ const campoPasswordUsuario =
         "passwordNuevo"
     );
 
+const campoNombreUsuario =
+    document.getElementById(
+        "nombreNuevo"
+    );
+
 
 formularioUsuario.addEventListener(
     "submit",
@@ -375,6 +464,9 @@ function mostrarMensaje(
 
 async function crearUsuario() {
 
+    const nombre =
+        campoNombreUsuario.value.trim();
+
     const usuario =
         document.getElementById(
             "usuarioNuevo"
@@ -389,12 +481,13 @@ async function crearUsuario() {
         ).value;
 
     if (
+        !nombre ||
         !usuario ||
         !password
     ) {
 
         mostrarMensaje(
-            "Completa el usuario y la contraseña.",
+            "Completa el nombre, el usuario y la contraseña.",
             "warning"
         );
 
@@ -417,6 +510,9 @@ async function crearUsuario() {
 
         "Usuario: " +
         usuario +
+
+        "\nNombre: " +
+        nombre +
 
         "\nRol: " +
         rol
@@ -446,6 +542,7 @@ async function crearUsuario() {
                     },
 
                     body: JSON.stringify({
+                        nombre,
                         usuario,
                         password,
                         rol
@@ -636,9 +733,10 @@ async function cargarUsuarios() {
                             👤
                         </div>
 
-                        <strong>
-                            ${usuario.usuario}
-                        </strong>
+                        <div class="d-flex flex-column">
+                            <strong data-display-name></strong>
+                            <small class="text-muted" data-login-name></small>
+                        </div>
 
                     </div>
 
@@ -675,6 +773,16 @@ async function cargarUsuarios() {
                 <td>
 
                     <div class="d-flex flex-wrap gap-2">
+
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            data-accion-usuario="nombre"
+                            data-usuario-id="${usuario.id}"
+                            ${usuario.puede_administrar ? "" : "hidden"}
+                        >
+                            Editar nombre
+                        </button>
 
                         <button
                             type="button"
@@ -725,6 +833,11 @@ async function cargarUsuarios() {
 
             `;
 
+            fila.querySelector("[data-display-name]").textContent =
+                usuario.nombre || usuario.usuario;
+            fila.querySelector("[data-login-name]").textContent =
+                usuario.usuario;
+
             tabla.appendChild(
                 fila
             );
@@ -746,6 +859,17 @@ async function gestionarUsuario(evento) {
     const boton = evento.currentTarget;
     const usuarioId = boton.dataset.usuarioId;
     const accion = boton.dataset.accionUsuario;
+
+    if (accion === "nombre") {
+        document.getElementById("usuarioNombreId").value = usuarioId;
+        document.getElementById("nombreUsuarioEditar").value =
+            boton.closest("tr").querySelector("[data-display-name]").textContent;
+        document.getElementById("errorNombreUsuario").classList.add("d-none");
+        bootstrap.Modal.getOrCreateInstance(
+            document.getElementById("modalNombreUsuario")
+        ).show();
+        return;
+    }
 
     if (accion === "password") {
         document.getElementById("usuarioPasswordId").value = usuarioId;
@@ -837,6 +961,69 @@ async function gestionarUsuario(evento) {
         boton.disabled = false;
     }
 }
+
+document.getElementById("formularioNombreUsuario").addEventListener(
+    "submit",
+    async evento => {
+        evento.preventDefault();
+
+        const usuarioId =
+            document.getElementById("usuarioNombreId").value;
+        const nombre =
+            document.getElementById("nombreUsuarioEditar").value.trim();
+        const boton =
+            document.getElementById("guardarNombreUsuario");
+        const error =
+            document.getElementById("errorNombreUsuario");
+
+        if (!nombre) {
+            error.textContent = "El nombre es obligatorio.";
+            error.classList.remove("d-none");
+            return;
+        }
+
+        boton.disabled = true;
+        boton.textContent = "Guardando...";
+        error.classList.add("d-none");
+
+        try {
+            const response = await fetch(
+                `/api/usuarios/${usuarioId}/nombre`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ nombre })
+                }
+            );
+            const resultado = await response.json();
+
+            if (!response.ok || !resultado.ok) {
+                error.textContent =
+                    resultado.mensaje || "No se pudo actualizar el nombre.";
+                error.classList.remove("d-none");
+                return;
+            }
+
+            bootstrap.Modal.getInstance(
+                document.getElementById("modalNombreUsuario")
+            ).hide();
+            window.location.reload();
+        } catch (errorSolicitud) {
+            console.error(
+                "Error al actualizar el nombre del usuario:",
+                errorSolicitud
+            );
+            error.textContent =
+                "No se pudo conectar con el servidor. Inténtalo nuevamente.";
+            error.classList.remove("d-none");
+        } finally {
+            boton.disabled = false;
+            boton.textContent = "Guardar nombre";
+        }
+    }
+);
 
 document.getElementById("formularioPasswordUsuario").addEventListener(
     "submit",

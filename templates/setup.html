@@ -43,6 +43,18 @@
         Usuario: <strong>juanrod.02</strong>
     </p>
     <div class="text-start mb-3">
+        <label for="nombre" class="form-label">Nombre completo</label>
+        <input
+            type="text"
+            id="nombre"
+            class="form-control"
+            placeholder="Nombre del SuperAdmin"
+            maxlength="100"
+            autocomplete="name"
+            required
+        >
+    </div>
+    <div class="text-start mb-3">
         <label for="password" class="form-label">Contraseña</label>
         <input
             type="password"
@@ -71,6 +83,11 @@
 
 async function crear(){
 
+    const nombre =
+        document.getElementById(
+            "nombre"
+        ).value.trim();
+
     const password =
         document.getElementById(
             "password"
@@ -80,6 +97,15 @@ async function crear(){
         document.getElementById(
             "confirmacion"
         ).value;
+
+    if(!nombre){
+
+        alert(
+            "Escribe el nombre del SuperAdmin"
+        );
+
+        return;
+    }
 
     if(password !== confirmacion){
 
@@ -102,6 +128,7 @@ async function crear(){
                 },
 
                 body:JSON.stringify({
+                    nombre,
                     password
                 })
             }

@@ -353,6 +353,13 @@ class Usuario(db.Model):
         primary_key=True
     )
 
+    nombre = db.Column(
+        db.String(100),
+        nullable=False,
+        default="",
+        server_default=""
+    )
+
     usuario = db.Column(
         db.String(100),
         unique=True,

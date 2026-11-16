@@ -616,6 +616,12 @@ def datos_usuario():
 
     return {
 
+        "nombre":
+            session.get(
+                "nombre",
+                session.get("usuario", "-")
+            ),
+
         "usuario":
             session.get(
                 "usuario",
@@ -671,6 +677,34 @@ db.init_app(app)
 with app.app_context():
 
     db.create_all()
+
+    columnas_usuario = [
+        columna["name"]
+        for columna in inspect(db.engine).get_columns("usuario")
+    ]
+
+    if "nombre" not in columnas_usuario:
+        db.session.execute(
+            text(
+                """
+                ALTER TABLE usuario
+                ADD COLUMN nombre VARCHAR(100)
+                NOT NULL DEFAULT ''
+                """
+            )
+        )
+        db.session.commit()
+
+    db.session.execute(
+        text(
+            """
+            UPDATE usuario
+            SET nombre = usuario
+            WHERE nombre IS NULL OR nombre = ''
+            """
+        )
+    )
+    db.session.commit()
 
     columnas_venta = [
         columna["name"]
@@ -2847,6 +2881,13 @@ def crear_superadmin():
             "mensaje": "Los datos de registro no son válidos"
         }), 400
 
+    nombre = data.get("nombre")
+    if not isinstance(nombre, str) or not nombre.strip() or len(nombre.strip()) > 100:
+        return jsonify({
+            "ok": False,
+            "mensaje": "El nombre es obligatorio y no puede superar 100 caracteres"
+        }), 400
+
     password = data.get("password")
 
     if not isinstance(password, str) or len(password) < 6:
@@ -2858,6 +2899,7 @@ def crear_superadmin():
     password_hash = generate_password_hash(password)
 
     usuario = Usuario(
+        nombre=nombre.strip(),
         usuario="juanrod.02",
         password_hash=password_hash,
         rol="SuperAdmin"
@@ -2907,6 +2949,7 @@ def login_post():
 
     session["usuario_id"] = usuario.id
     session["usuario"] = usuario.usuario
+    session["nombre"] = usuario.nombre or usuario.usuario
     session["rol"] = usuario.rol
 
     return jsonify({
@@ -2933,6 +2976,7 @@ def validar_usuario_activo():
     )
 
     if usuario and usuario.activo:
+        session["nombre"] = usuario.nombre or usuario.usuario
         return None
 
     session.clear()
@@ -2980,6 +3024,7 @@ def listar_usuarios():
     return jsonify([
         {
             "id": u.id,
+            "nombre": u.nombre or u.usuario,
             "usuario": u.usuario,
             "rol": u.rol,
             "activo": u.activo,
@@ -3020,6 +3065,13 @@ def crear_usuario():
             "mensaje": "Los datos del usuario no son válidos"
         }), 400
 
+    nombre = data.get("nombre")
+    if not isinstance(nombre, str) or not nombre.strip() or len(nombre.strip()) > 100:
+        return jsonify({
+            "ok": False,
+            "mensaje": "El nombre es obligatorio y no puede superar 100 caracteres"
+        }), 400
+
     rol_nuevo = data.get("rol")
     if rol_nuevo not in [
         "SuperAdmin",
@@ -3055,6 +3107,8 @@ def crear_usuario():
 
     nuevo_usuario = Usuario(
 
+        nombre=nombre.strip(),
+
         usuario=data["usuario"],
 
         password_hash=
@@ -3073,6 +3127,56 @@ def crear_usuario():
 
     return jsonify({
         "ok": True
+    })
+
+@app.route(
+    "/api/usuarios/<int:usuario_id>/nombre",
+    methods=["POST"]
+)
+def actualizar_nombre_usuario(usuario_id):
+
+    if "usuario_id" not in session:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Sesión no iniciada"
+        }), 401
+
+    if session.get("rol") not in ["SuperAdmin", "Administrador"]:
+        return jsonify({
+            "ok": False,
+            "mensaje": "No autorizado"
+        }), 403
+
+    usuario = db.session.get(Usuario, usuario_id)
+    if not usuario:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Usuario no encontrado"
+        }), 404
+
+    if not puede_administrar_usuario(usuario):
+        return jsonify({
+            "ok": False,
+            "mensaje": "No tienes permiso para modificar este usuario"
+        }), 403
+
+    data = obtener_json_dict()
+    nombre = data.get("nombre") if data else None
+    if not isinstance(nombre, str) or not nombre.strip() or len(nombre.strip()) > 100:
+        return jsonify({
+            "ok": False,
+            "mensaje": "El nombre es obligatorio y no puede superar 100 caracteres"
+        }), 400
+
+    usuario.nombre = nombre.strip()
+    db.session.commit()
+
+    if usuario.id == session.get("usuario_id"):
+        session["nombre"] = usuario.nombre
+
+    return jsonify({
+        "ok": True,
+        "mensaje": "Nombre actualizado correctamente"
     })
 
 @app.route(

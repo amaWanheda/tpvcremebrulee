@@ -19,7 +19,6 @@
     --brand-radius: 16px;
     --brand-radius-lg: 22px;
     --layout-sidebar-width: 280px;
-    --layout-sidebar-gap: 24px;
     --bs-primary: var(--brand-wine);
     --bs-primary-rgb: 103, 8, 25;
     --bs-warning: var(--brand-gold);
@@ -988,8 +987,7 @@ textarea.form-control {
     }
 
     .contenido {
-        margin-left: calc(var(--layout-sidebar-width) + var(--layout-sidebar-gap));
-        padding-left: 24px;
+        margin-left: var(--layout-sidebar-width);
     }
 }
 
