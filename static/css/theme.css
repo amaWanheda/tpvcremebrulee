@@ -966,6 +966,7 @@ textarea.form-control {
 
 @media (min-width: 992px) {
     .sidebar {
+        --bs-offcanvas-width: var(--layout-sidebar-width);
         position: fixed;
         z-index: 1030;
         top: 0;
