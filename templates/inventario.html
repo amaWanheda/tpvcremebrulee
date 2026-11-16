@@ -123,10 +123,10 @@
                         </td>
                         <td>{{ item.unidad }}</td>
                         <td class="text-end">
-                            {{ formato_cop(item.precio_unitario) }}
+                            <span class="cb-money">{{ formato_cop(item.precio_unitario) }}</span>
                         </td>
                         <td class="text-end fw-semibold">
-                            {{ formato_cop(item.stock * item.precio_unitario) }}
+                            <span class="cb-money">{{ formato_cop(item.stock * item.precio_unitario) }}</span>
                         </td>
                         <td>
                             <button
@@ -176,7 +176,7 @@
                         Calculado con el stock y el valor unitario actuales.
                     </span>
                 </div>
-                <strong class="fs-4 text-success">
+                <strong class="fs-4 text-success cb-money">
                     {{ formato_cop(balance_inventario) }}
                 </strong>
             </div>

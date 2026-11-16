@@ -21,14 +21,11 @@
 }
 
 .fondo-kpi-valor {
-    font-size: clamp(1.25rem, 5vw, 2rem);
-    line-height: 1.2;
-    overflow-wrap: anywhere;
+    font-size: clamp(1.25rem, 2.2vw, 2rem) !important;
 }
 
 .fondo-resumen-detalle > * {
     min-width: 0;
-    overflow-wrap: anywhere;
 }
 
 .fondo-filtros {
@@ -61,6 +58,10 @@
 }
 
 @media (max-width: 575.98px) {
+    .fondo-kpi-valor {
+        font-size: clamp(1rem, 5vw, 1.25rem) !important;
+    }
+
     .fondo-acciones {
         display: grid !important;
         width: 100%;

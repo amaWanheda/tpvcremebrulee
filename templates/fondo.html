@@ -103,15 +103,15 @@
 
 <!-- RESUMEN -->
 
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 cb-kpi-grid">
     <div class="col-12 col-md-6 col-xl-3">
         <div class="card card-kpi h-100 border-start border-4 border-success">
             <div class="card-body">
                 <div class="text-muted mb-2">Efectivo disponible actual</div>
-                <div id="efectivoActualFondo" class="fs-2 fw-bold fondo-kpi-valor">$0</div>
+                <div id="efectivoActualFondo" class="fs-2 fw-bold fondo-kpi-valor cb-money">$0</div>
                 <small class="text-muted">
                     Al cierre del período:
-                    <strong id="efectivoPeriodoFondo">$0</strong>
+                    <strong id="efectivoPeriodoFondo" class="cb-money">$0</strong>
                 </small>
             </div>
         </div>
@@ -120,10 +120,10 @@
         <div class="card card-kpi h-100 border-start border-4 border-primary">
             <div class="card-body">
                 <div class="text-muted mb-2">Banco disponible actual</div>
-                <div id="bancoActualFondo" class="fs-2 fw-bold fondo-kpi-valor">$0</div>
+                <div id="bancoActualFondo" class="fs-2 fw-bold fondo-kpi-valor cb-money">$0</div>
                 <small class="text-muted">
                     Al cierre del período:
-                    <strong id="bancoPeriodoFondo">$0</strong>
+                    <strong id="bancoPeriodoFondo" class="cb-money">$0</strong>
                 </small>
             </div>
         </div>
@@ -132,10 +132,10 @@
         <div class="card card-kpi h-100 border-start border-4 border-warning">
             <div class="card-body">
                 <div class="text-muted mb-2">Fondo total actual</div>
-                <div id="saldoActualFondo" class="fs-2 fw-bold fondo-kpi-valor">$0</div>
+                <div id="saldoActualFondo" class="fs-2 fw-bold fondo-kpi-valor cb-money">$0</div>
                 <small class="text-muted">
                     Fondo total al cierre del período:
-                    <strong id="saldoFinPeriodoFondo">$0</strong>
+                    <strong id="saldoFinPeriodoFondo" class="cb-money">$0</strong>
                 </small>
             </div>
         </div>
@@ -144,11 +144,11 @@
         <div class="card card-kpi h-100 border-start border-4 border-danger">
             <div class="card-body">
                 <div class="text-muted mb-2">Salidas del período</div>
-                <div id="salidasPeriodoFondo" class="fs-2 fw-bold fondo-kpi-valor">$0</div>
+                <div id="salidasPeriodoFondo" class="fs-2 fw-bold fondo-kpi-valor cb-money">$0</div>
                 <small class="text-muted">
                     <span id="etiquetaSalidasPeriodoFondo">Todo el histórico</span>.
                     Variación neta:
-                    <strong id="variacionPeriodoFondo">$0</strong>
+                    <strong id="variacionPeriodoFondo" class="cb-money">$0</strong>
                 </small>
             </div>
         </div>
@@ -158,15 +158,15 @@
 <div class="d-flex flex-wrap gap-3 mb-4 small text-muted fondo-resumen-detalle">
     <span>
         Ventas del período:
-        <strong id="ventasPeriodoFondo">$0</strong>
+        <strong id="ventasPeriodoFondo" class="cb-money">$0</strong>
     </span>
     <span>
         Ventas históricas:
-        <strong id="ventasHistoricasFondo">$0</strong>
+        <strong id="ventasHistoricasFondo" class="cb-money">$0</strong>
     </span>
     <span>
         Salidas históricas:
-        <strong id="salidasHistoricasFondo">$0</strong>
+        <strong id="salidasHistoricasFondo" class="cb-money">$0</strong>
     </span>
     <span id="etiquetaPeriodoFondo">Todo el histórico</span>
 </div>
