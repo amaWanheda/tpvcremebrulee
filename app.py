@@ -1,3 +1,4 @@
+import hmac
 import os
 
 from flask import (
@@ -41,9 +42,27 @@ from werkzeug.security import (
 
 app = Flask(__name__)
 
-app.secret_key = os.environ.get(
-    "SECRET_KEY",
-    "clave-local-solo-desarrollo"
+secret_key = os.environ.get("SECRET_KEY", "").strip()
+if (
+    len(secret_key) < 32
+    or secret_key == "clave-local-solo-desarrollo"
+):
+    raise RuntimeError(
+        "Configura SECRET_KEY con al menos 32 caracteres aleatorios."
+    )
+
+app.config.update(
+    SECRET_KEY=secret_key,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get(
+        "SESSION_COOKIE_SECURE",
+        "true"
+    ).lower() in {
+        "1",
+        "true",
+        "yes"
+    }
 )
 
 CATEGORIAS_FONDO = (
@@ -1740,6 +1759,21 @@ def editar_producto(producto_id):
            methods=["POST"])
 def desactivar_producto(id):
 
+    if "usuario_id" not in session:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Sesión no iniciada"
+        }), 401
+
+    if session.get("rol") not in [
+        "SuperAdmin",
+        "Administrador"
+    ]:
+        return jsonify({
+            "ok": False,
+            "mensaje": "No autorizado"
+        }), 403
+
     producto = Producto.query.get_or_404(id)
 
     producto.activo = False
@@ -1753,6 +1787,21 @@ def desactivar_producto(id):
 @app.route("/api/productos/<int:id>/activar",
            methods=["POST"])
 def activar_producto(id):
+
+    if "usuario_id" not in session:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Sesión no iniciada"
+        }), 401
+
+    if session.get("rol") not in [
+        "SuperAdmin",
+        "Administrador"
+    ]:
+        return jsonify({
+            "ok": False,
+            "mensaje": "No autorizado"
+        }), 403
 
     producto = Producto.query.get_or_404(id)
 
@@ -2867,11 +2916,35 @@ def listar_consumos():
 )
 def crear_superadmin():
 
-    if Usuario.query.count() > 0:
+    if Usuario.query.first():
 
         return jsonify({
-            "ok": False
-        })
+            "ok": False,
+            "mensaje": "La configuración inicial ya fue completada"
+        }), 409
+
+    setup_token = os.environ.get("SETUP_TOKEN", "")
+    if len(setup_token) < 32:
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "La configuración inicial no está habilitada. "
+                "Configura SETUP_TOKEN en el servidor."
+            )
+        }), 503
+
+    token_proporcionado = request.headers.get(
+        "X-Setup-Token",
+        ""
+    )
+    if not hmac.compare_digest(
+        token_proporcionado.encode("utf-8"),
+        setup_token.encode("utf-8")
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "Token de configuración inválido"
+        }), 401
 
     data = obtener_json_dict()
 
@@ -2976,7 +3049,9 @@ def validar_usuario_activo():
     )
 
     if usuario and usuario.activo:
+        session["usuario"] = usuario.usuario
         session["nombre"] = usuario.nombre or usuario.usuario
+        session["rol"] = usuario.rol
         return None
 
     session.clear()
@@ -6698,4 +6773,9 @@ def conciliaciones_fondo():
     })
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(
+        debug=os.environ.get(
+            "FLASK_DEBUG",
+            ""
+        ).lower() == "true"
+    )

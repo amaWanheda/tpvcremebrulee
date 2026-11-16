@@ -43,6 +43,17 @@
         Usuario: <strong>juanrod.02</strong>
     </p>
     <div class="text-start mb-3">
+        <label for="setup_token" class="form-label">Token de configuración inicial</label>
+        <input
+            type="password"
+            id="setup_token"
+            class="form-control"
+            placeholder="Token proporcionado por el administrador"
+            autocomplete="off"
+            required
+        >
+    </div>
+    <div class="text-start mb-3">
         <label for="nombre" class="form-label">Nombre completo</label>
         <input
             type="text"
@@ -93,6 +104,11 @@ async function crear(){
             "password"
         ).value;
 
+    const setupToken =
+        document.getElementById(
+            "setup_token"
+        ).value;
+
     const confirmacion =
         document.getElementById(
             "confirmacion"
@@ -124,7 +140,9 @@ async function crear(){
 
                 headers:{
                     "Content-Type":
-                    "application/json"
+                    "application/json",
+                    "X-Setup-Token":
+                    setupToken
                 },
 
                 body:JSON.stringify({
@@ -136,6 +154,16 @@ async function crear(){
 
     const resultado =
         await response.json();
+
+    if(!response.ok || !resultado.ok){
+
+        alert(
+            resultado.mensaje ||
+            "No se pudo completar la configuración inicial"
+        );
+
+        return;
+    }
 
     if(resultado.ok){
 

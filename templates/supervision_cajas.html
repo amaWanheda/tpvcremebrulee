@@ -574,6 +574,20 @@ function formatoDinero(valor) {
         );
 }
 
+function escaparHtml(valor) {
+
+    const elemento = document.createElement(
+        "span"
+    );
+
+    elemento.textContent =
+        valor == null
+            ? ""
+            : String(valor);
+
+    return elemento.innerHTML;
+}
+
 
 async function cargarUsuarios() {
 
@@ -700,11 +714,11 @@ async function cargarCajas(
                         </strong>
 
                         <div class="small text-muted">
-                            ${caja.usuario}
+                            ${escaparHtml(caja.usuario)}
                         </div>
 
                         <div class="small text-muted">
-                            ${caja.fecha_apertura}
+                            ${escaparHtml(caja.fecha_apertura)}
                         </div>
 
                     </div>
@@ -1124,7 +1138,7 @@ function renderizarCuentas(
                         <tr>
 
                             <td>
-                                ${producto.nombre}
+                                ${escaparHtml(producto.nombre)}
                             </td>
 
                             <td class="text-center">
@@ -1159,17 +1173,17 @@ function renderizarCuentas(
                         <div>
 
                             <h5 class="mb-1">
-                                ${cuenta.nombre}
+                                ${escaparHtml(cuenta.nombre)}
                             </h5>
 
                             <small class="text-muted">
                                 Cobrada:
-                                ${cuenta.fecha_cierre}
+                                ${escaparHtml(cuenta.fecha_cierre)}
                             </small>
 
                             <div>
                                 <span class="badge bg-light text-dark border mt-1">
-                                    ${cuenta.metodo_pago}
+                                    ${escaparHtml(cuenta.metodo_pago)}
                                 </span>
                             </div>
 
