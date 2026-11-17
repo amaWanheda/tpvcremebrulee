@@ -135,6 +135,12 @@
     👥 Equipo
 </a>
 
+{% if is_superadmin %}
+<a href="/superadmin/auditoria" {% if request.path == "/superadmin/auditoria" %}aria-current="page" class="active"{% endif %}>
+    📋 Auditoría
+</a>
+{% endif %}
+
 {% endif %}
 
 <a href="/logout">

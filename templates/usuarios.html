@@ -129,9 +129,10 @@
                         class="form-select"
                     >
 
-                        <option value="Administrador">
-                            Administrador
-                        </option>
+                        {% if is_superadmin %}
+                        <option value="SuperAdmin">SuperAdmin</option>
+                        <option value="Administrador">Administrador</option>
+                        {% endif %}
 
                         <option value="Cajero">
                             Cajero
@@ -386,6 +387,47 @@
     </div>
 </div>
 
+<div
+    class="modal fade"
+    id="modalEditarUsuario"
+    tabindex="-1"
+    aria-labelledby="modalEditarUsuarioTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="formularioEditarUsuario">
+                <input type="hidden" id="editarUsuarioId">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="modalEditarUsuarioTitulo">Editar usuario</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label" for="editarUsuarioNombre">Nombre completo</label>
+                    <input class="form-control mb-3" id="editarUsuarioNombre" maxlength="100" required>
+                    <label class="form-label" for="editarUsuarioLogin">Nombre de usuario</label>
+                    <input class="form-control mb-3" id="editarUsuarioLogin" maxlength="100" required>
+                    <label class="form-label" for="editarUsuarioRol">Rol</label>
+                    <select class="form-select mb-3" id="editarUsuarioRol" required>
+                        <option value="SuperAdmin">SuperAdmin</option>
+                        <option value="Administrador">Administrador</option>
+                        <option value="Cajero">Cajero</option>
+                        <option value="Consulta">Consulta</option>
+                    </select>
+                    <div class="form-check">
+                        <input class="form-check-input" id="editarUsuarioActivo" type="checkbox">
+                        <label class="form-check-label" for="editarUsuarioActivo">Cuenta activa</label>
+                    </div>
+                    <div id="errorEditarUsuario" class="alert alert-danger mt-3 mb-0 d-none" role="alert"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="guardarEditarUsuario">Guardar cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <script>
 
@@ -574,10 +616,8 @@ async function crearUsuario() {
 
         formularioUsuario.reset();
 
-        document.getElementById(
-            "rolNuevo"
-        ).value =
-            "Administrador";
+        document.getElementById("rolNuevo").value =
+            "{{ 'Cajero' if is_admin else 'Administrador' }}";
 
         campoPasswordUsuario.type =
             "password";
@@ -776,10 +816,20 @@ async function cargarUsuarios() {
 
                         <button
                             type="button"
+                            class="btn btn-sm btn-outline-primary"
+                            data-accion-usuario="editar"
+                            data-usuario-id="${usuario.id}"
+                            ${usuario.puede_editar ? "" : "hidden"}
+                        >
+                            Editar usuario
+                        </button>
+
+                        <button
+                            type="button"
                             class="btn btn-sm btn-outline-secondary"
                             data-accion-usuario="nombre"
                             data-usuario-id="${usuario.id}"
-                            ${usuario.puede_administrar ? "" : "hidden"}
+                            ${usuario.puede_editar_nombre ? "" : "hidden"}
                         >
                             Editar nombre
                         </button>
@@ -795,7 +845,7 @@ async function cargarUsuarios() {
                             data-usuario-id="${usuario.id}"
                             data-activo="${!usuario.activo}"
                             data-es-actual="${usuario.es_actual}"
-                            ${usuario.puede_administrar ? "" : "hidden"}
+                            ${usuario.puede_cambiar_estado ? "" : "hidden"}
                         >
                             ${usuario.activo ? "Desactivar" : "Activar"}
                         </button>
@@ -806,26 +856,28 @@ async function cargarUsuarios() {
                             data-accion-usuario="eliminar"
                             data-usuario-id="${usuario.id}"
                             data-es-actual="${usuario.es_actual}"
-                            ${usuario.puede_administrar ? "" : "hidden"}
+                            ${usuario.es_actual ? "disabled" : ""}
+                            ${usuario.puede_eliminar ? "" : "hidden"}
                         >
                             Eliminar
                         </button>
+
+                        ${
+                            usuario.tiene_historial && usuario.puede_eliminar
+                                ? `<button type="button" class="btn btn-sm btn-outline-dark" data-accion-usuario="archivar" data-usuario-id="${usuario.id}">Archivar</button>`
+                                : ""
+                        }
 
                         <button
                             type="button"
                             class="btn btn-sm btn-outline-primary"
                             data-accion-usuario="password"
                             data-usuario-id="${usuario.id}"
-                            ${usuario.puede_administrar ? "" : "hidden"}
+                            data-es-actual="${usuario.es_actual}"
+                            ${usuario.puede_cambiar_password ? "" : "hidden"}
                         >
                             Cambiar contraseña
                         </button>
-
-                        ${
-                            usuario.puede_administrar
-                                ? ""
-                                : '<span class="small text-muted align-self-center">Solo SuperAdmin puede administrar otros administradores</span>'
-                        }
 
                     </div>
 
@@ -837,6 +889,13 @@ async function cargarUsuarios() {
                 usuario.nombre || usuario.usuario;
             fila.querySelector("[data-login-name]").textContent =
                 usuario.usuario;
+            const botonEditar = fila.querySelector(
+                '[data-accion-usuario="editar"]'
+            );
+            botonEditar.dataset.nombre = usuario.nombre || usuario.usuario;
+            botonEditar.dataset.usuario = usuario.usuario;
+            botonEditar.dataset.rol = usuario.rol;
+            botonEditar.dataset.activo = String(usuario.activo);
 
             tabla.appendChild(
                 fila
@@ -859,6 +918,20 @@ async function gestionarUsuario(evento) {
     const boton = evento.currentTarget;
     const usuarioId = boton.dataset.usuarioId;
     const accion = boton.dataset.accionUsuario;
+
+    if (accion === "editar") {
+        document.getElementById("editarUsuarioId").value = usuarioId;
+        document.getElementById("editarUsuarioNombre").value = boton.dataset.nombre;
+        document.getElementById("editarUsuarioLogin").value = boton.dataset.usuario;
+        document.getElementById("editarUsuarioRol").value = boton.dataset.rol;
+        document.getElementById("editarUsuarioActivo").checked =
+            boton.dataset.activo === "true";
+        document.getElementById("errorEditarUsuario").classList.add("d-none");
+        bootstrap.Modal.getOrCreateInstance(
+            document.getElementById("modalEditarUsuario")
+        ).show();
+        return;
+    }
 
     if (accion === "nombre") {
         document.getElementById("usuarioNombreId").value = usuarioId;
@@ -889,6 +962,12 @@ async function gestionarUsuario(evento) {
         )) {
             return;
         }
+    } else if (accion === "archivar") {
+        if (!confirm(
+            "¿Archivar y desactivar este usuario? Sus movimientos se conservarán."
+        )) {
+            return;
+        }
     } else {
         const nuevoEstado = boton.dataset.activo === "true";
         const accionTexto = nuevoEstado ? "activar" : "desactivar";
@@ -902,12 +981,15 @@ async function gestionarUsuario(evento) {
 
     try {
         const eliminar = accion === "eliminar";
+        const archivar = accion === "archivar";
         const response = await fetch(
             eliminar
-                ? `/api/usuarios/${usuarioId}`
+                ? `/api/superadmin/usuarios/${usuarioId}`
+                : archivar
+                    ? `/api/superadmin/usuarios/${usuarioId}`
                 : `/api/usuarios/${usuarioId}/estado`,
             {
-                method: eliminar ? "DELETE" : "POST",
+                method: eliminar ? "DELETE" : archivar ? "PATCH" : "POST",
                 headers: {
                     "Content-Type": "application/json"
                 },
@@ -915,7 +997,9 @@ async function gestionarUsuario(evento) {
                     ? {}
                     : {
                         body: JSON.stringify({
-                            activo: boton.dataset.activo === "true"
+                            ...(archivar
+                                ? {archivado: true}
+                                : {activo: boton.dataset.activo === "true"})
                         })
                     })
             }
@@ -1006,6 +1090,11 @@ document.getElementById("formularioNombreUsuario").addEventListener(
                 return;
             }
 
+            if (resultado.sesion_cerrada) {
+                window.location.href = "/logout";
+                return;
+            }
+
             bootstrap.Modal.getInstance(
                 document.getElementById("modalNombreUsuario")
             ).hide();
@@ -1090,6 +1179,69 @@ document.getElementById("formularioPasswordUsuario").addEventListener(
     }
 );
 
+document.getElementById("formularioEditarUsuario").addEventListener(
+    "submit",
+    async evento => {
+        evento.preventDefault();
+        const usuarioId = document.getElementById("editarUsuarioId").value;
+        const boton = document.getElementById("guardarEditarUsuario");
+        const error = document.getElementById("errorEditarUsuario");
+        const payload = {
+            nombre: document.getElementById("editarUsuarioNombre").value.trim(),
+            usuario: document.getElementById("editarUsuarioLogin").value.trim(),
+            rol: document.getElementById("editarUsuarioRol").value,
+            activo: document.getElementById("editarUsuarioActivo").checked
+        };
+        const fila = [...document.querySelectorAll("#tablaUsuarios tr")]
+            .find(item => item.querySelector(
+                `[data-accion-usuario="editar"][data-usuario-id="${usuarioId}"]`
+            ));
+        const estadoAnterior = fila?.querySelector(
+            '[data-accion-usuario="estado"]'
+        )?.dataset.activo === "false";
+        const eraSuperAdmin =
+            fila?.querySelector("td:nth-child(2)")?.textContent.trim() ===
+            "SuperAdmin";
+        if (
+            (estadoAnterior && !payload.activo) ||
+            (eraSuperAdmin && payload.rol !== "SuperAdmin")
+        ) {
+            if (!confirm("El cambio cerrará las sesiones del usuario. ¿Deseas continuar?")) {
+                return;
+            }
+        }
+        boton.disabled = true;
+        error.classList.add("d-none");
+        try {
+            const response = await fetch(
+                `/api/superadmin/usuarios/${usuarioId}`,
+                {
+                    method: "PATCH",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify(payload)
+                }
+            );
+            const resultado = await response.json();
+            if (!response.ok || !resultado.ok) {
+                error.textContent =
+                    resultado.mensaje || "No se pudo actualizar el usuario.";
+                error.classList.remove("d-none");
+                return;
+            }
+            if (resultado.sesion_cerrada) {
+                window.location.href = "/logout";
+                return;
+            }
+            window.location.reload();
+        } catch (errorSolicitud) {
+            console.error("Error al editar el usuario:", errorSolicitud);
+            error.textContent = "No se pudo conectar con el servidor.";
+            error.classList.remove("d-none");
+        } finally {
+            boton.disabled = false;
+        }
+    }
+);
 
 cargarUsuarios();
 

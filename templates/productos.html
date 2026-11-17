@@ -17,6 +17,7 @@
 
 <!-- CREAR PRODUCTO -->
 
+{% if is_superadmin or is_admin %}
 <div class="card card-kpi mb-4">
 
     <div class="card-body">
@@ -111,6 +112,7 @@
     </div>
 
 </div>
+{% endif %}
 
 
 <!-- LISTA DE PRODUCTOS -->
@@ -262,28 +264,20 @@
 
                         <td>
 
+                            {% if is_superadmin %}
                             <div class="d-flex flex-wrap gap-2">
 
                                 <button
                                     type="button"
-                                    id="boton-editar-{{ producto.id }}"
                                     class="btn btn-sm btn-primary"
-                                    onclick="editarProducto(
-                                        {{ producto.id }}
-                                    )"
+                                    data-producto-editar
+                                    data-id="{{ producto.id }}"
+                                    data-nombre="{{ producto.nombre }}"
+                                    data-categoria="{{ producto.categoria }}"
+                                    data-precio="{{ producto.precio }}"
+                                    data-activo="{{ 'true' if producto.activo else 'false' }}"
                                 >
-                                    Editar precio
-                                </button>
-
-                                <button
-                                    type="button"
-                                    id="boton-cancelar-{{ producto.id }}"
-                                    class="btn btn-sm btn-outline-secondary d-none"
-                                    onclick="cancelarEdicion(
-                                        {{ producto.id }}
-                                    )"
-                                >
-                                    Cancelar
+                                    Editar
                                 </button>
 
                                 {% if producto.activo %}
@@ -312,7 +306,62 @@
 
                                 {% endif %}
 
+                                {% if producto.id in productos_con_historial %}
+                                <span class="small text-muted align-self-center">
+                                    Con historial: solo se puede desactivar.
+                                </span>
+                                {% else %}
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-danger"
+                                    data-producto-eliminar="{{ producto.id }}"
+                                >
+                                    Eliminar
+                                </button>
+                                {% endif %}
+
                             </div>
+                            {% elif is_admin %}
+                            <div class="d-flex flex-wrap gap-2">
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-primary"
+                                    id="boton-editar-{{ producto.id }}"
+                                    onclick="editarProducto({{ producto.id }})"
+                                >
+                                    Editar precio
+                                </button>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-secondary d-none"
+                                    id="boton-cancelar-{{ producto.id }}"
+                                    onclick="cancelarEdicion({{ producto.id }})"
+                                >
+                                    Cancelar
+                                </button>
+                                {% if producto.activo %}
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-danger"
+                                    onclick="desactivarProducto({{ producto.id }})"
+                                >
+                                    Desactivar
+                                </button>
+                                {% else %}
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-success"
+                                    onclick="activarProducto({{ producto.id }})"
+                                >
+                                    Activar
+                                </button>
+                                {% endif %}
+                            </div>
+                            {% else %}
+                            <span class="small text-muted">
+                                Administración exclusiva de SuperAdmin
+                            </span>
+                            {% endif %}
 
                         </td>
 
@@ -426,6 +475,46 @@
 
 </div>
 
+{% if is_superadmin %}
+<div
+    class="modal fade"
+    id="modalEditarProducto"
+    tabindex="-1"
+    aria-labelledby="modalEditarProductoTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="formularioEditarProducto">
+                <input type="hidden" id="editarProductoId">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="modalEditarProductoTitulo">
+                        Editar producto
+                    </h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label" for="editarProductoNombre">Nombre</label>
+                    <input class="form-control mb-3" id="editarProductoNombre" maxlength="100" required>
+                    <label class="form-label" for="editarProductoCategoria">Categoría</label>
+                    <input class="form-control mb-3" id="editarProductoCategoria" maxlength="50" list="categoriasProductos" required>
+                    <label class="form-label" for="editarProductoPrecio">Precio de venta</label>
+                    <input class="form-control mb-3" id="editarProductoPrecio" type="number" min="0.01" step="any" required>
+                    <div class="form-check">
+                        <input class="form-check-input" id="editarProductoActivo" type="checkbox">
+                        <label class="form-check-label" for="editarProductoActivo">Disponible para nuevas cuentas</label>
+                    </div>
+                    <div id="errorEditarProducto" class="alert alert-danger mt-3 mb-0 d-none" role="alert"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="guardarEditarProducto">Guardar cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <script>
 
@@ -502,7 +591,7 @@ async function crearProducto(
 ) {
 
     const response = await fetch(
-        "/api/productos",
+        "/api/superadmin/productos",
         {
             method: "POST",
 
@@ -649,14 +738,6 @@ async function guardarPrecioProducto(
             campoPrecio.value
         );
 
-    const fila =
-        document.getElementById(
-            `fila-producto-${productoId}`
-        );
-
-    const categoria =
-        fila.dataset.categoria;
-
     if (
         !precio ||
         precio <= 0
@@ -699,8 +780,7 @@ async function guardarPrecioProducto(
             },
 
             body: JSON.stringify({
-                precio,
-                categoria
+                precio
             })
         }
     );
@@ -807,6 +887,89 @@ async function activarProducto(
 
     location.reload();
 }
+
+{% if is_superadmin %}
+const formularioEditarProducto = document.getElementById(
+    "formularioEditarProducto"
+);
+const modalEditarProducto = bootstrap.Modal.getOrCreateInstance(
+    document.getElementById("modalEditarProducto")
+);
+
+document.querySelectorAll("[data-producto-editar]").forEach(boton => {
+    boton.addEventListener("click", () => {
+        document.getElementById("editarProductoId").value = boton.dataset.id;
+        document.getElementById("editarProductoNombre").value = boton.dataset.nombre;
+        document.getElementById("editarProductoCategoria").value = boton.dataset.categoria;
+        document.getElementById("editarProductoPrecio").value = boton.dataset.precio;
+        document.getElementById("editarProductoActivo").checked =
+            boton.dataset.activo === "true";
+        document.getElementById("errorEditarProducto").classList.add("d-none");
+        modalEditarProducto.show();
+    });
+});
+
+formularioEditarProducto.addEventListener("submit", async evento => {
+    evento.preventDefault();
+    const id = document.getElementById("editarProductoId").value;
+    const error = document.getElementById("errorEditarProducto");
+    const boton = document.getElementById("guardarEditarProducto");
+    const payload = {
+        nombre: document.getElementById("editarProductoNombre").value.trim(),
+        categoria: document.getElementById("editarProductoCategoria").value.trim(),
+        precio: document.getElementById("editarProductoPrecio").value,
+        activo: document.getElementById("editarProductoActivo").checked
+    };
+    boton.disabled = true;
+    error.classList.add("d-none");
+    try {
+        const response = await fetch(`/api/superadmin/productos/${id}`, {
+            method: "PATCH",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(payload)
+        });
+        const resultado = await response.json();
+        if (!response.ok || !resultado.ok) {
+            error.textContent = resultado.mensaje || "No se pudo guardar el producto.";
+            error.classList.remove("d-none");
+            return;
+        }
+        location.reload();
+    } catch (errorSolicitud) {
+        console.error("Error al editar el producto:", errorSolicitud);
+        error.textContent = "No se pudo conectar con el servidor.";
+        error.classList.remove("d-none");
+    } finally {
+        boton.disabled = false;
+    }
+});
+
+document.querySelectorAll("[data-producto-eliminar]").forEach(boton => {
+    boton.addEventListener("click", async () => {
+        const id = boton.dataset.productoEliminar;
+        if (!confirm("¿Eliminar este producto? Esta acción no se puede deshacer.")) {
+            return;
+        }
+        boton.disabled = true;
+        try {
+            const response = await fetch(`/api/superadmin/productos/${id}`, {
+                method: "DELETE"
+            });
+            const resultado = await response.json();
+            if (!response.ok || !resultado.ok) {
+                alert(resultado.mensaje || "No se pudo eliminar el producto.");
+                return;
+            }
+            location.reload();
+        } catch (errorSolicitud) {
+            console.error("Error al eliminar el producto:", errorSolicitud);
+            alert("No se pudo conectar con el servidor.");
+        } finally {
+            boton.disabled = false;
+        }
+    });
+});
+{% endif %}
 
 </script>
 

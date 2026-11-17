@@ -18,6 +18,7 @@
             type="button"
             class="btn btn-primary"
             id="abrirNuevoProductoBtn"
+            {% if not (is_superadmin or is_admin) %}hidden{% endif %}
         >
             + Agregar producto
         </button>
@@ -104,13 +105,14 @@
                         <th>Unidad</th>
                         <th class="text-end">Valor unitario</th>
                         <th class="text-end">Valor total</th>
+                        <th>Estado</th>
                         <th>Acción</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for categoria, productos in inventario|groupby('categoria') %}
                     <tr class="table-light">
-                        <th colspan="7" scope="rowgroup">
+                        <th colspan="8" scope="rowgroup">
                             {{ categoria }}
                         </th>
                     </tr>
@@ -129,6 +131,46 @@
                             <span class="cb-money">{{ formato_cop(item.stock * item.precio_unitario) }}</span>
                         </td>
                         <td>
+                            {% if item.archivado %}
+                            <span class="badge bg-dark">Archivado</span>
+                            {% elif item.activo %}
+                            <span class="badge bg-success">Activo</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Inactivo</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if is_superadmin %}
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-primary mb-1"
+                                data-editar-inventario
+                                data-id="{{ item.id }}"
+                                data-nombre="{{ item.nombre }}"
+                                data-categoria="{{ item.categoria }}"
+                                data-unidad="{{ item.unidad }}"
+                                data-stock-minimo="{{ item.stock_minimo }}"
+                                data-precio-unitario="{{ item.precio_unitario }}"
+                                data-activo="{{ 'true' if item.activo else 'false' }}"
+                                data-archivado="{{ 'true' if item.archivado else 'false' }}"
+                            >Editar</button>
+                            {% if item.id in inventario_con_historial %}
+                            <span class="d-block small text-muted">Con historial: archiva, no elimines.</span>
+                            {% else %}
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-danger mb-1"
+                                data-eliminar-inventario="{{ item.id }}"
+                            >Eliminar</button>
+                            {% endif %}
+                            {% if not item.archivado %}
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-dark mb-1"
+                                data-archivar-inventario="{{ item.id }}"
+                            >Archivar</button>
+                            {% endif %}
+                            {% endif %}
                             <button
                                 type="button"
                                 class="btn btn-sm btn-outline-primary"
@@ -286,6 +328,19 @@
                     required
                 >
 
+                <label for="nuevoProductoStockMinimo" class="form-label">
+                    Stock mínimo
+                </label>
+                <input
+                    type="number"
+                    id="nuevoProductoStockMinimo"
+                    class="form-control mb-3"
+                    min="0"
+                    step="any"
+                    value="0"
+                    required
+                >
+
                 <label for="nuevoProductoUnidad" class="form-label">
                     Unidad
                 </label>
@@ -331,13 +386,59 @@
                     type="button"
                     class="btn btn-primary"
                     id="guardarNuevoProductoBtn"
-                >
-                    Guardar producto
-                </button>
+                    {% if not (is_superadmin or is_admin) %}hidden{% endif %}
+                >Guardar producto</button>
             </div>
         </div>
     </div>
 </div>
+
+{% if is_superadmin %}
+<div
+    class="modal fade"
+    id="modalEditarInventario"
+    tabindex="-1"
+    aria-labelledby="modalEditarInventarioTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="formularioEditarInventario">
+                <input type="hidden" id="editarInventarioId">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="modalEditarInventarioTitulo">Editar artículo</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label" for="editarInventarioNombre">Nombre</label>
+                    <input class="form-control mb-3" id="editarInventarioNombre" maxlength="100" required>
+                    <label class="form-label" for="editarInventarioCategoria">Categoría</label>
+                    <input class="form-control mb-3" id="editarInventarioCategoria" maxlength="50" list="categoriasInventario" required>
+                    <label class="form-label" for="editarInventarioUnidad">Unidad</label>
+                    <input class="form-control mb-3" id="editarInventarioUnidad" maxlength="20" required>
+                    <label class="form-label" for="editarInventarioStockMinimo">Stock mínimo</label>
+                    <input class="form-control mb-3" id="editarInventarioStockMinimo" type="number" min="0" step="any" required>
+                    <label class="form-label" for="editarInventarioPrecio">Precio unitario</label>
+                    <input class="form-control mb-3" id="editarInventarioPrecio" type="number" min="0" step="any" required>
+                    <div class="form-check">
+                        <input class="form-check-input" id="editarInventarioActivo" type="checkbox">
+                        <label class="form-check-label" for="editarInventarioActivo">Activo</label>
+                    </div>
+                    <div class="form-check mt-2">
+                        <input class="form-check-input" id="editarInventarioArchivado" type="checkbox">
+                        <label class="form-check-label" for="editarInventarioArchivado">Archivado</label>
+                    </div>
+                    <div id="errorEditarInventario" class="alert alert-danger mt-3 mb-0 d-none" role="alert"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="guardarEditarInventario">Guardar cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <div
     id="modalAjuste"
@@ -364,17 +465,19 @@
                 <input type="hidden" id="stockAnterior">
                 <div id="resumenAjuste" class="alert alert-light border"></div>
 
-                <label for="categoriaInventario" class="form-label">
-                    Categoría
-                </label>
-                <input
-                    type="text"
-                    id="categoriaInventario"
-                    class="form-control mb-3"
-                    list="categoriasInventario"
-                    maxlength="50"
-                    required
-                >
+                <div {% if is_admin %}hidden{% endif %}>
+                    <label for="categoriaInventario" class="form-label">
+                        Categoría
+                    </label>
+                    <input
+                        type="text"
+                        id="categoriaInventario"
+                        class="form-control mb-3"
+                        list="categoriasInventario"
+                        maxlength="50"
+                        required
+                    >
+                </div>
 
                 <label for="stockNuevo" class="form-label">
                     Nuevo stock
@@ -389,7 +492,7 @@
                 >
 
                 <label for="precioUnitarioNuevo" class="form-label">
-                    Valor unitario (COP)
+                    Precio unitario (COP)
                 </label>
                 <input
                     type="number"
@@ -411,7 +514,7 @@
                     placeholder="Ejemplo: consumo de producción"
                 ></textarea>
                 <div class="form-text">
-                    El motivo es obligatorio cuando cambia la cantidad.
+                    El motivo es obligatorio cuando cambia el stock o el precio unitario.
                 </div>
             </div>
             <div class="modal-footer">
@@ -494,6 +597,8 @@
                 document.getElementById("nuevoProductoCantidad").value;
             const precioUnitario =
                 document.getElementById("nuevoProductoPrecioUnitario").value;
+            const stockMinimo =
+                document.getElementById("nuevoProductoStockMinimo").value;
             const unidad =
                 document.getElementById("nuevoProductoUnidad").value.trim();
             const categoria =
@@ -537,6 +642,7 @@
                         nombre,
                         cantidad,
                         precio_unitario: precioUnitario,
+                        stock_minimo: stockMinimo,
                         unidad,
                         categoria
                     })
@@ -635,10 +741,11 @@
             }
 
             if (
-                stockNuevo !== stockAnterior &&
+                (stockNuevo !== stockAnterior ||
+                    precioUnitarioNuevo !== precioUnitarioAnterior) &&
                 !motivo
             ) {
-                alert("Indica el motivo del cambio de stock.");
+                alert("Indica el motivo del cambio de stock o precio unitario.");
                 return;
             }
 
@@ -695,6 +802,137 @@
             }
         }
     );
+
+    {% if is_superadmin %}
+    const modalEditarInventario = bootstrap.Modal.getOrCreateInstance(
+        document.getElementById("modalEditarInventario")
+    );
+
+    document.querySelectorAll("[data-editar-inventario]").forEach(boton => {
+        boton.addEventListener("click", () => {
+            document.getElementById("editarInventarioId").value = boton.dataset.id;
+            document.getElementById("editarInventarioNombre").value = boton.dataset.nombre;
+            document.getElementById("editarInventarioCategoria").value = boton.dataset.categoria;
+            document.getElementById("editarInventarioUnidad").value = boton.dataset.unidad;
+            document.getElementById("editarInventarioStockMinimo").value = boton.dataset.stockMinimo;
+            document.getElementById("editarInventarioPrecio").value = boton.dataset.precioUnitario;
+            document.getElementById("editarInventarioActivo").checked =
+                boton.dataset.activo === "true";
+            document.getElementById("editarInventarioArchivado").checked =
+                boton.dataset.archivado === "true";
+            document.getElementById("errorEditarInventario").classList.add("d-none");
+            modalEditarInventario.show();
+        });
+    });
+
+    document.getElementById("formularioEditarInventario").addEventListener(
+        "submit",
+        async evento => {
+            evento.preventDefault();
+            const id = document.getElementById("editarInventarioId").value;
+            const error = document.getElementById("errorEditarInventario");
+            const activo = document.getElementById("editarInventarioActivo").checked;
+            const archivado = document.getElementById("editarInventarioArchivado").checked;
+            const original = document.querySelector(
+                `[data-editar-inventario][data-id="${id}"]`
+            );
+            if (
+                original.dataset.activo === "true" &&
+                (!activo || archivado) &&
+                !confirm("¿Confirmas la desactivación o archivo del artículo?")
+            ) {
+                return;
+            }
+            const botonGuardar = document.getElementById("guardarEditarInventario");
+            botonGuardar.disabled = true;
+            error.classList.add("d-none");
+            try {
+                const response = await fetch(`/api/superadmin/inventario/${id}`, {
+                    method: "PATCH",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({
+                        nombre: document.getElementById("editarInventarioNombre").value.trim(),
+                        categoria: document.getElementById("editarInventarioCategoria").value.trim(),
+                        unidad: document.getElementById("editarInventarioUnidad").value.trim(),
+                        stock_minimo: document.getElementById("editarInventarioStockMinimo").value,
+                        precio_unitario: document.getElementById("editarInventarioPrecio").value,
+                        activo,
+                        archivado
+                    })
+                });
+                const resultado = await response.json();
+                if (!response.ok || !resultado.ok) {
+                    error.textContent = resultado.mensaje || "No se pudo guardar el artículo.";
+                    error.classList.remove("d-none");
+                    return;
+                }
+                location.reload();
+            } catch (errorSolicitud) {
+                console.error("Error al editar el artículo:", errorSolicitud);
+                error.textContent = "No se pudo conectar con el servidor.";
+                error.classList.remove("d-none");
+            } finally {
+                botonGuardar.disabled = false;
+            }
+        }
+    );
+
+    document.querySelectorAll("[data-eliminar-inventario]").forEach(boton => {
+        boton.addEventListener("click", async () => {
+            if (!confirm("¿Eliminar este artículo sin movimientos? Esta acción no se puede deshacer.")) {
+                return;
+            }
+            boton.disabled = true;
+            try {
+                const response = await fetch(
+                    `/api/superadmin/inventario/${boton.dataset.eliminarInventario}`,
+                    {method: "DELETE"}
+                );
+                const resultado = await response.json();
+                if (!response.ok || !resultado.ok) {
+                    alert(resultado.mensaje || "No se pudo eliminar el artículo.");
+                    return;
+                }
+                location.reload();
+            } catch (error) {
+                console.error("Error al eliminar el artículo:", error);
+                alert("No se pudo conectar con el servidor.");
+            } finally {
+                boton.disabled = false;
+            }
+        });
+    });
+
+    document.querySelectorAll("[data-archivar-inventario]").forEach(boton => {
+        boton.addEventListener("click", async () => {
+            if (!confirm("¿Archivar este artículo? Se conservará su historial.")) {
+                return;
+            }
+            boton.disabled = true;
+            try {
+                const response = await fetch(
+                    `/api/superadmin/inventario/${boton.dataset.archivarInventario}`,
+                    {
+                        method: "PATCH",
+                        headers: {"Content-Type": "application/json"},
+                        body: JSON.stringify({archivado: true})
+                    }
+                );
+                const resultado = await response.json();
+                if (!response.ok || !resultado.ok) {
+                    alert(resultado.mensaje || "No se pudo archivar el artículo.");
+                    return;
+                }
+                location.reload();
+            } catch (error) {
+                console.error("Error al archivar el artículo:", error);
+                alert("No se pudo conectar con el servidor.");
+            } finally {
+                boton.disabled = false;
+            }
+        });
+    });
+    {% endif %}
 </script>
 
 {% endblock %}

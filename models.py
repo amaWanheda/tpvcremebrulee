@@ -1,5 +1,6 @@
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
+from sqlalchemy import JSON
 
 db = SQLAlchemy()
 
@@ -213,6 +214,24 @@ class Inventario(db.Model):
         default=0
     )
 
+    stock_minimo = db.Column(
+        db.Float,
+        nullable=False,
+        default=0
+    )
+
+    activo = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=True
+    )
+
+    archivado = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False
+    )
+
 class Compra(db.Model):
 
     id = db.Column(
@@ -291,6 +310,16 @@ class AjusteInventario(db.Model):
     stock_nuevo = db.Column(
         db.Float,
         nullable=False
+    )
+
+    precio_unitario_anterior = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    precio_unitario_nuevo = db.Column(
+        db.Float,
+        nullable=True
     )
 
     variacion = db.Column(
@@ -379,6 +408,75 @@ class Usuario(db.Model):
     activo = db.Column(
         db.Boolean,
         default=True
+    )
+
+    archivado = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False
+    )
+
+
+class Auditoria(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    usuario_id = db.Column(
+        db.Integer,
+        nullable=False
+    )
+
+    fecha = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=datetime.now
+    )
+
+    entidad = db.Column(
+        db.String(80),
+        nullable=False
+    )
+
+    entidad_id = db.Column(
+        db.String(80),
+        nullable=False
+    )
+
+    accion = db.Column(
+        db.String(40),
+        nullable=False
+    )
+
+    valores_anteriores = db.Column(
+        JSON,
+        nullable=True
+    )
+
+    valores_nuevos = db.Column(
+        JSON,
+        nullable=True
+    )
+
+    motivo = db.Column(
+        db.String(250),
+        nullable=True
+    )
+
+
+class VersionSesionUsuario(db.Model):
+
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        primary_key=True
+    )
+
+    token = db.Column(
+        db.String(64),
+        nullable=False
     )
 
 class Cuenta(db.Model):

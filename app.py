@@ -1,5 +1,7 @@
 import hmac
 import os
+import secrets
+from functools import wraps
 
 from flask import (
     Flask,
@@ -26,7 +28,9 @@ from models import (
     AjusteInventario,
     MovimientoFondo,
     TransferenciaFondo,
-    ConciliacionFondo
+    ConciliacionFondo,
+    Auditoria,
+    VersionSesionUsuario
 )
 
 from datetime import date, datetime, timedelta
@@ -98,6 +102,109 @@ def obtener_json_dict():
         return None
 
     return data
+
+
+def roles_required(*roles):
+
+    def decorar(funcion):
+
+        @wraps(funcion)
+        def protegida(*args, **kwargs):
+            usuario_id = session.get("usuario_id")
+            if usuario_id is None:
+                return jsonify({
+                    "ok": False,
+                    "mensaje": "Sesión no iniciada"
+                }), 401
+
+            usuario = db.session.get(Usuario, usuario_id)
+            if not usuario or not usuario.activo:
+                session.clear()
+                return jsonify({
+                    "ok": False,
+                    "mensaje": "La sesión ya no es válida"
+                }), 401
+
+            version = db.session.get(
+                VersionSesionUsuario,
+                usuario.id
+            )
+            token_sesion = session.get("auth_token", "")
+            if (
+                not version
+                or not isinstance(token_sesion, str)
+                or not secrets.compare_digest(
+                    token_sesion,
+                    version.token
+                )
+            ):
+                session.clear()
+                return jsonify({
+                    "ok": False,
+                    "mensaje": "La sesión ya no es válida"
+                }), 401
+
+            if usuario.rol not in roles:
+                return jsonify({
+                    "ok": False,
+                    "mensaje": "No autorizado"
+                }), 403
+
+            session["usuario"] = usuario.usuario
+            session["nombre"] = usuario.nombre or usuario.usuario
+            session["rol"] = usuario.rol
+            return funcion(*args, **kwargs)
+
+        return protegida
+
+    return decorar
+
+
+def snapshot_modelo(modelo, campos):
+
+    valores = {}
+    for campo in campos:
+        valor = getattr(modelo, campo)
+        if isinstance(valor, (datetime, date)):
+            valor = valor.isoformat()
+        valores[campo] = valor
+    return valores
+
+
+def registrar_auditoria(
+    entidad,
+    entidad_id,
+    accion,
+    anteriores=None,
+    nuevos=None,
+    motivo=None
+):
+    db.session.add(Auditoria(
+        usuario_id=session["usuario_id"],
+        entidad=entidad,
+        entidad_id=str(entidad_id),
+        accion=accion,
+        valores_anteriores=anteriores,
+        valores_nuevos=nuevos,
+        motivo=motivo
+    ))
+
+
+def rotar_version_sesion(usuario_id):
+
+    version = db.session.get(
+        VersionSesionUsuario,
+        usuario_id
+    )
+    if version is None:
+        version = VersionSesionUsuario(
+            usuario_id=usuario_id,
+            token=secrets.token_urlsafe(32)
+        )
+        db.session.add(version)
+    else:
+        version.token = secrets.token_urlsafe(32)
+    return version
 
 
 def puede_administrar_usuario(usuario):
@@ -651,7 +758,13 @@ def datos_usuario():
             session.get(
                 "rol",
                 "-"
-            )
+            ),
+
+        "is_superadmin":
+            session.get("rol") == "SuperAdmin",
+
+        "is_admin":
+            session.get("rol") == "Administrador"
     }
 
 
@@ -697,6 +810,23 @@ with app.app_context():
 
     db.create_all()
 
+    columnas_ajuste_inventario = {
+        columna["name"]
+        for columna in inspect(db.engine).get_columns(
+            AjusteInventario.__tablename__
+        )
+    }
+    for columna in (
+        "precio_unitario_anterior",
+        "precio_unitario_nuevo"
+    ):
+        if columna not in columnas_ajuste_inventario:
+            db.session.execute(text(
+                "ALTER TABLE ajuste_inventario ADD COLUMN "
+                f"{columna} FLOAT"
+            ))
+            db.session.commit()
+
     columnas_usuario = [
         columna["name"]
         for columna in inspect(db.engine).get_columns("usuario")
@@ -724,6 +854,31 @@ with app.app_context():
         )
     )
     db.session.commit()
+
+    columnas_inventario = {
+        columna["name"]
+        for columna in inspect(db.engine).get_columns("inventario")
+    }
+    for columna, definicion in (
+        ("stock_minimo", "FLOAT NOT NULL DEFAULT 0"),
+        ("activo", "BOOLEAN NOT NULL DEFAULT TRUE"),
+        ("archivado", "BOOLEAN NOT NULL DEFAULT FALSE")
+    ):
+        if columna not in columnas_inventario:
+            db.session.execute(text(
+                f"ALTER TABLE inventario ADD COLUMN {columna} {definicion}"
+            ))
+            db.session.commit()
+
+    columnas_usuario = {
+        columna["name"]
+        for columna in inspect(db.engine).get_columns("usuario")
+    }
+    if "archivado" not in columnas_usuario:
+        db.session.execute(text(
+            "ALTER TABLE usuario ADD COLUMN archivado BOOLEAN NOT NULL DEFAULT FALSE"
+        ))
+        db.session.commit()
 
     columnas_venta = [
         columna["name"]
@@ -997,19 +1152,6 @@ with app.app_context():
         )
         db.session.commit()
 
-    if "stock_minimo" in columnas_inventario:
-
-        db.session.execute(
-            text(
-                """
-                ALTER TABLE inventario
-                DROP COLUMN stock_minimo
-                """
-            )
-        )
-
-        db.session.commit()
-
     if Producto.query.count() == 0:
 
         productos = [
@@ -1120,14 +1262,8 @@ def usuarios():
             "/login"
         )
 
-    if session["rol"] not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-
-        return redirect(
-            "/dashboard"
-        )
+    if session["rol"] not in ["SuperAdmin", "Administrador"]:
+        return "No autorizado", 403
 
     return render_template(
         "usuarios.html"
@@ -1439,59 +1575,37 @@ def listar_categorias_productos():
     ])
 
 @app.route("/api/productos", methods=["POST"])
+@app.route("/api/superadmin/productos", methods=["POST"])
+@roles_required("SuperAdmin", "Administrador")
 def crear_producto():
 
-    if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
-    data = request.get_json()
-
-    if not isinstance(data, dict):
+    data = obtener_json_dict()
+    if data is None:
 
         return jsonify({
             "ok": False,
             "mensaje": "Los datos del producto no son válidos"
         }), 400
 
-    nombre = str(
-        data.get(
-            "nombre",
-            ""
-        )
-    ).strip()
+    nombre = data.get("nombre")
+    if not isinstance(nombre, str):
+        nombre = ""
+    nombre = nombre.strip()
 
     categoria = normalizar_categoria_producto(
         data.get("categoria")
     )
 
     try:
-
-        precio = float(
-            data.get(
-                "precio",
-                0
-            )
+        precio = parsear_float(
+            data.get("precio"),
+            "El precio",
+            minimo=0.01
         )
-
-    except (TypeError, ValueError):
-
+    except ValueError as exc:
         return jsonify({
             "ok": False,
-            "mensaje": "Precio no válido"
+            "mensaje": str(exc)
         }), 400
 
     if not nombre:
@@ -1506,13 +1620,6 @@ def crear_producto():
         return jsonify({
             "ok": False,
             "mensaje": "El nombre no puede superar 100 caracteres"
-        }), 400
-
-    if precio <= 0:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "El precio debe ser mayor que cero"
         }), 400
 
     if categoria is None:
@@ -1532,10 +1639,409 @@ def crear_producto():
         producto
     )
 
-    db.session.commit()
+    try:
+        db.session.flush()
+        registrar_auditoria(
+            "producto",
+            producto.id,
+            "crear",
+            nuevos=snapshot_modelo(
+                producto,
+                ("nombre", "categoria", "precio", "activo")
+            )
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo crear el producto")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo crear el producto"
+        }), 500
 
     return jsonify({
-        "ok": True
+        "ok": True,
+        "mensaje": "Producto creado correctamente",
+        "id": producto.id
+    })
+
+
+def nombres_anteriores_auditados(entidad, entidad_id, campo, actual):
+
+    nombres = {actual}
+    registros = Auditoria.query.filter_by(
+        entidad=entidad,
+        entidad_id=str(entidad_id)
+    ).all()
+    for registro in registros:
+        for valores in (
+            registro.valores_anteriores,
+            registro.valores_nuevos
+        ):
+            if isinstance(valores, dict):
+                nombre = valores.get(campo)
+                if isinstance(nombre, str) and nombre:
+                    nombres.add(nombre)
+    return {nombre.casefold() for nombre in nombres if nombre}
+
+
+def producto_tiene_historial(producto):
+
+    if DetalleCuenta.query.filter_by(
+        producto_id=producto.id
+    ).first():
+        return True
+
+    nombres = nombres_anteriores_auditados(
+        "producto",
+        producto.id,
+        "nombre",
+        producto.nombre
+    )
+    return db.session.query(Venta.id).filter(
+        func.lower(Venta.producto).in_(nombres)
+    ).first() is not None
+
+
+def inventario_tiene_historial(item):
+
+    if AjusteInventario.query.filter_by(
+        inventario_id=item.id
+    ).first():
+        return True
+
+    nombres = nombres_anteriores_auditados(
+        "inventario",
+        item.id,
+        "nombre",
+        item.nombre
+    )
+    return (
+        db.session.query(Compra.id).filter(
+            func.lower(Compra.producto).in_(nombres)
+        ).first() is not None
+        or db.session.query(Consumo.id).filter(
+            func.lower(Consumo.producto).in_(nombres)
+        ).first() is not None
+    )
+
+
+def usuario_tiene_historial(usuario):
+
+    referencias = (
+        Venta,
+        Gasto,
+        Caja,
+        Compra,
+        AjusteInventario,
+        Cuenta,
+        MovimientoFondo,
+        TransferenciaFondo,
+        ConciliacionFondo
+    )
+    if any(
+        modelo.query.filter_by(
+            usuario_id=usuario.id
+        ).first()
+        for modelo in referencias
+    ):
+        return True
+
+    if TransferenciaCuenta.query.filter(
+        or_(
+            TransferenciaCuenta.remitente_id == usuario.id,
+            TransferenciaCuenta.destinatario_id == usuario.id
+        )
+    ).first():
+        return True
+
+    return (
+        Auditoria.query.filter(
+            or_(
+                Auditoria.usuario_id == usuario.id,
+                (
+                    Auditoria.entidad == "usuario"
+                ) & (
+                    Auditoria.entidad_id == str(usuario.id)
+                )
+            )
+        ).first()
+        is not None
+    )
+
+
+@app.route(
+    "/api/superadmin/productos/<int:producto_id>",
+    methods=["DELETE"]
+)
+@roles_required("SuperAdmin")
+def eliminar_producto_superadmin(producto_id):
+
+    producto = db.session.get(Producto, producto_id)
+    if not producto:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Producto no encontrado"
+        }), 404
+
+    if producto_tiene_historial(producto):
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "El producto tiene ventas o detalles de cuenta asociados. "
+                "Desactívalo para conservar el historial."
+            )
+        }), 409
+
+    anteriores = snapshot_modelo(
+        producto,
+        ("nombre", "categoria", "precio", "activo")
+    )
+    try:
+        registrar_auditoria(
+            "producto",
+            producto.id,
+            "eliminar",
+            anteriores=anteriores
+        )
+        db.session.delete(producto)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo eliminar el producto")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo eliminar el producto"
+        }), 500
+
+    return jsonify({
+        "ok": True,
+        "mensaje": "Producto eliminado"
+    })
+
+
+@app.route(
+    "/api/superadmin/inventario/<int:inventario_id>",
+    methods=["PATCH"]
+)
+@roles_required("SuperAdmin")
+def editar_inventario_superadmin(inventario_id):
+
+    item = db.session.get(Inventario, inventario_id)
+    if not item:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Artículo de inventario no encontrado"
+        }), 404
+
+    data = obtener_json_dict()
+    if data is None or not data:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los datos del artículo no son válidos"
+        }), 400
+
+    anteriores = snapshot_modelo(
+        item,
+        (
+            "nombre",
+            "categoria",
+            "unidad",
+            "stock_minimo",
+            "precio_unitario",
+            "activo",
+            "archivado"
+        )
+    )
+    if "nombre" in data:
+        nombre = data["nombre"]
+        if (
+            not isinstance(nombre, str)
+            or not nombre.strip()
+            or len(nombre.strip()) > 100
+        ):
+            return jsonify({
+                "ok": False,
+                "mensaje": "El nombre es obligatorio y no puede superar 100 caracteres"
+            }), 400
+        duplicado = Inventario.query.filter(
+            func.lower(Inventario.nombre) == nombre.strip().lower(),
+            Inventario.id != item.id
+        ).first()
+        if duplicado:
+            return jsonify({
+                "ok": False,
+                "mensaje": "Ya existe un artículo con ese nombre"
+            }), 409
+        item.nombre = nombre.strip()
+
+    if "categoria" in data:
+        categoria = normalizar_categoria_inventario(data["categoria"])
+        if categoria is None:
+            return jsonify({
+                "ok": False,
+                "mensaje": "La categoría debe tener entre 1 y 50 caracteres"
+            }), 400
+        item.categoria = categoria
+
+    if "unidad" in data:
+        unidad = data["unidad"]
+        if (
+            not isinstance(unidad, str)
+            or not unidad.strip()
+            or len(unidad.strip()) > 20
+        ):
+            return jsonify({
+                "ok": False,
+                "mensaje": "La unidad es obligatoria y no puede superar 20 caracteres"
+            }), 400
+        item.unidad = unidad.strip()
+
+    for clave, etiqueta in (
+        ("stock_minimo", "El stock mínimo"),
+        ("precio_unitario", "El precio unitario")
+    ):
+        if clave in data:
+            try:
+                valor = parsear_float(data[clave], etiqueta, minimo=0)
+            except ValueError as exc:
+                return jsonify({
+                    "ok": False,
+                    "mensaje": str(exc)
+                }), 400
+            setattr(
+                item,
+                clave,
+                valor
+            )
+
+    if "activo" in data:
+        if not isinstance(data["activo"], bool):
+            return jsonify({
+                "ok": False,
+                "mensaje": "El estado del artículo no es válido"
+            }), 400
+        item.activo = data["activo"]
+
+    if "archivado" in data:
+        if not isinstance(data["archivado"], bool):
+            return jsonify({
+                "ok": False,
+                "mensaje": "El estado de archivo no es válido"
+            }), 400
+        item.archivado = data["archivado"]
+        if item.archivado:
+            item.activo = False
+
+    nuevos = snapshot_modelo(
+        item,
+        (
+            "nombre",
+            "categoria",
+            "unidad",
+            "stock_minimo",
+            "precio_unitario",
+            "activo",
+            "archivado"
+        )
+    )
+    if anteriores == nuevos:
+        return jsonify({
+            "ok": False,
+            "mensaje": "No hay cambios para guardar"
+        }), 400
+
+    try:
+        registrar_auditoria(
+            "inventario",
+            item.id,
+            "editar",
+            anteriores=anteriores,
+            nuevos=nuevos
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo actualizar el artículo de inventario")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo actualizar el artículo de inventario"
+        }), 500
+
+    return jsonify({
+        "ok": True,
+        "mensaje": "Artículo de inventario actualizado",
+        "articulo": {
+            "id": item.id,
+            **nuevos
+        }
+    })
+
+
+@app.route(
+    "/api/superadmin/inventario/<int:inventario_id>",
+    methods=["DELETE"]
+)
+@roles_required("SuperAdmin")
+def eliminar_inventario_superadmin(inventario_id):
+
+    item = db.session.get(Inventario, inventario_id)
+    if not item:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Artículo de inventario no encontrado"
+        }), 404
+
+    if inventario_tiene_historial(item):
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "El artículo tiene compras, consumos o ajustes asociados. "
+                "Archívalo para conservar el historial."
+            )
+        }), 409
+    if item.stock != 0:
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "El artículo mantiene stock. Ajusta el inventario a cero "
+                "o archívalo antes de eliminarlo."
+            )
+        }), 409
+
+    anteriores = snapshot_modelo(
+        item,
+        (
+            "nombre",
+            "categoria",
+            "unidad",
+            "stock",
+            "stock_minimo",
+            "precio_unitario",
+            "activo",
+            "archivado"
+        )
+    )
+    try:
+        registrar_auditoria(
+            "inventario",
+            item.id,
+            "eliminar",
+            anteriores=anteriores
+        )
+        db.session.delete(item)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo eliminar el artículo de inventario")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo eliminar el artículo de inventario"
+        }), 500
+
+    return jsonify({
+        "ok": True,
+        "mensaje": "Artículo de inventario eliminado"
     })
 
 @app.route("/api/ventas")
@@ -1672,31 +2178,24 @@ def pantalla_productos():
         categoria_actual=categoria_actual,
         pagina_actual=pagina,
         total_paginas=total_paginas,
-        total_registros=total_registros
+        total_registros=total_registros,
+        productos_con_historial={
+            producto.id
+            for producto in productos
+            if producto_tiene_historial(producto)
+        }
     )
 
 @app.route(
     "/api/productos/<int:producto_id>",
     methods=["PATCH"]
 )
+@app.route(
+    "/api/superadmin/productos/<int:producto_id>",
+    methods=["PATCH"]
+)
+@roles_required("SuperAdmin", "Administrador")
 def editar_producto(producto_id):
-
-    if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
 
     producto = db.session.get(
         Producto,
@@ -1719,98 +2218,177 @@ def editar_producto(producto_id):
             "mensaje": "Los datos del producto no son válidos"
         }), 400
 
-    try:
-        precio = parsear_float(data.get("precio"), "El precio", minimo=0)
-    except ValueError as exc:
+    if session.get("rol") == "Administrador" and set(data) != {"precio"}:
         return jsonify({
             "ok": False,
-            "mensaje": str(exc)
-        }), 400
+            "mensaje": "Los administradores solo pueden editar el precio del producto"
+        }), 403
 
-    categoria = normalizar_categoria_producto(
-        data.get("categoria")
+    anterior = snapshot_modelo(
+        producto,
+        ("nombre", "categoria", "precio", "activo")
     )
+    if "nombre" in data:
+        nombre = data["nombre"]
+        if (
+            not isinstance(nombre, str)
+            or not nombre.strip()
+            or len(nombre.strip()) > 100
+        ):
+            return jsonify({
+                "ok": False,
+                "mensaje": "El nombre es obligatorio y no puede superar 100 caracteres"
+            }), 400
+        producto.nombre = nombre.strip()
 
-    if precio <= 0:
+    if "precio" in data:
+        try:
+            producto.precio = parsear_float(
+                data["precio"],
+                "El precio",
+                minimo=0.01
+            )
+        except ValueError as exc:
+            return jsonify({
+                "ok": False,
+                "mensaje": str(exc)
+            }), 400
 
+    if "categoria" in data:
+        categoria = normalizar_categoria_producto(
+            data["categoria"]
+        )
+        if categoria is None:
+            return jsonify({
+                "ok": False,
+                "mensaje": "La categoría debe tener entre 1 y 50 caracteres"
+            }), 400
+        producto.categoria = categoria
+
+    if "activo" in data:
+        if not isinstance(data["activo"], bool):
+            return jsonify({
+                "ok": False,
+                "mensaje": "El estado del producto no es válido"
+            }), 400
+        producto.activo = data["activo"]
+
+    nuevos = snapshot_modelo(
+        producto,
+        ("nombre", "categoria", "precio", "activo")
+    )
+    if anterior == nuevos:
         return jsonify({
             "ok": False,
-            "mensaje": "El precio debe ser mayor que cero"
+            "mensaje": "No hay cambios para guardar"
         }), 400
 
-    if categoria is None:
-
+    try:
+        registrar_auditoria(
+            "producto",
+            producto.id,
+            "editar",
+            anteriores=anterior,
+            nuevos=nuevos
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo actualizar el producto")
         return jsonify({
             "ok": False,
-            "mensaje": "La categoría debe tener entre 1 y 50 caracteres"
-        }), 400
-
-    producto.precio = precio
-    producto.categoria = categoria
-
-    db.session.commit()
+            "mensaje": "No se pudo actualizar el producto"
+        }), 500
 
     return jsonify({
         "ok": True,
-        "mensaje": "Producto actualizado"
+        "mensaje": "Producto actualizado",
+        "producto": {
+            "id": producto.id,
+            **nuevos
+        }
     })
 
 @app.route("/api/productos/<int:id>/desactivar",
            methods=["POST"])
+@roles_required("SuperAdmin", "Administrador")
 def desactivar_producto(id):
 
-    if "usuario_id" not in session:
+    producto = db.session.get(Producto, id)
+    if not producto:
         return jsonify({
             "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
-    producto = Producto.query.get_or_404(id)
-
+            "mensaje": "Producto no encontrado"
+        }), 404
+    anterior = snapshot_modelo(
+        producto,
+        ("nombre", "categoria", "precio", "activo")
+    )
     producto.activo = False
-
-    db.session.commit()
+    try:
+        registrar_auditoria(
+            "producto",
+            producto.id,
+            "desactivar",
+            anteriores=anterior,
+            nuevos=snapshot_modelo(
+                producto,
+                ("nombre", "categoria", "precio", "activo")
+            )
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo desactivar el producto")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo desactivar el producto"
+        }), 500
 
     return jsonify({
-        "ok": True
+        "ok": True,
+        "mensaje": "Producto desactivado"
     })
 
 @app.route("/api/productos/<int:id>/activar",
            methods=["POST"])
+@roles_required("SuperAdmin", "Administrador")
 def activar_producto(id):
 
-    if "usuario_id" not in session:
+    producto = db.session.get(Producto, id)
+    if not producto:
         return jsonify({
             "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
-    producto = Producto.query.get_or_404(id)
-
+            "mensaje": "Producto no encontrado"
+        }), 404
+    anterior = snapshot_modelo(
+        producto,
+        ("nombre", "categoria", "precio", "activo")
+    )
     producto.activo = True
-
-    db.session.commit()
+    try:
+        registrar_auditoria(
+            "producto",
+            producto.id,
+            "activar",
+            anteriores=anterior,
+            nuevos=snapshot_modelo(
+                producto,
+                ("nombre", "categoria", "precio", "activo")
+            )
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo activar el producto")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo activar el producto"
+        }), 500
 
     return jsonify({
-        "ok": True
+        "ok": True,
+        "mensaje": "Producto activado"
     })
 
 @app.route("/api/caja/apertura", methods=["POST"])
@@ -2412,7 +2990,12 @@ def pantalla_inventario():
         balance_inventario=balance_inventario,
         pagina_actual=pagina,
         total_paginas=total_paginas,
-        total_registros=total_registros
+        total_registros=total_registros,
+        inventario_con_historial={
+            item.id
+            for item in inventario
+            if inventario_tiene_historial(item)
+        }
     )
 
 @app.route("/compras")
@@ -2463,6 +3046,11 @@ def pantalla_consumos():
     "/api/inventario",
     methods=["POST"]
 )
+@app.route(
+    "/api/superadmin/inventario",
+    methods=["POST"]
+)
+@roles_required("SuperAdmin", "Administrador")
 def crear_item_inventario():
 
     if "usuario_id" not in session:
@@ -2491,13 +3079,15 @@ def crear_item_inventario():
             "mensaje": "Los datos del producto no son válidos"
         }), 400
 
-    nombre = str(
-        data.get("nombre", "")
-    ).strip()
-
-    unidad = str(
-        data.get("unidad", "")
-    ).strip()
+    nombre = data.get("nombre")
+    unidad = data.get("unidad")
+    if not isinstance(nombre, str) or not isinstance(unidad, str):
+        return jsonify({
+            "ok": False,
+            "mensaje": "El nombre y la unidad deben ser texto"
+        }), 400
+    nombre = nombre.strip()
+    unidad = unidad.strip()
 
     categoria = normalizar_categoria_inventario(
         data.get("categoria")
@@ -2512,6 +3102,11 @@ def crear_item_inventario():
         precio_unitario = parsear_float(
             data.get("precio_unitario"),
             "El valor unitario",
+            minimo=0
+        )
+        stock_minimo = parsear_float(
+            data.get("stock_minimo", 0),
+            "El stock mínimo",
             minimo=0
         )
     except ValueError as exc:
@@ -2586,28 +3181,52 @@ def crear_item_inventario():
         categoria=categoria,
         unidad=unidad,
         precio_compra=precio_unitario * cantidad,
-        precio_unitario=precio_unitario
+        precio_unitario=precio_unitario,
+        stock_minimo=stock_minimo
     )
 
     db.session.add(item)
-    db.session.flush()
-
-    if cantidad > 0:
-
-        db.session.add(
-            AjusteInventario(
-                inventario_id=item.id,
-                producto=item.nombre,
-                stock_anterior=0,
-                stock_nuevo=cantidad,
-                variacion=cantidad,
-                unidad=item.unidad,
-                motivo="Producto agregado al inventario",
-                usuario_id=session["usuario_id"]
+    try:
+        db.session.flush()
+        if cantidad > 0:
+            db.session.add(
+                AjusteInventario(
+                    inventario_id=item.id,
+                    producto=item.nombre,
+                    stock_anterior=0,
+                    stock_nuevo=cantidad,
+                    variacion=cantidad,
+                    unidad=item.unidad,
+                    motivo="Producto agregado al inventario",
+                    usuario_id=session["usuario_id"]
+                )
+            )
+        registrar_auditoria(
+            "inventario",
+            item.id,
+            "crear",
+            nuevos=snapshot_modelo(
+                item,
+                (
+                    "nombre",
+                    "categoria",
+                    "unidad",
+                    "stock",
+                    "stock_minimo",
+                    "precio_unitario",
+                    "activo",
+                    "archivado"
+                )
             )
         )
-
-    db.session.commit()
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo crear el artículo de inventario")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo crear el artículo de inventario"
+        }), 500
 
     return jsonify({
         "ok": True,
@@ -3020,10 +3639,32 @@ def login_post():
             "mensaje": "Este usuario está desactivado. Contacta con un administrador."
         }), 403
 
+    version = db.session.get(
+        VersionSesionUsuario,
+        usuario.id
+    )
+    if version is None:
+        version = VersionSesionUsuario(
+            usuario_id=usuario.id,
+            token=secrets.token_urlsafe(32)
+        )
+        db.session.add(version)
+        try:
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            app.logger.exception("No se pudo inicializar la sesión del usuario")
+            return jsonify({
+                "ok": False,
+                "mensaje": "No se pudo iniciar sesión. Inténtalo nuevamente."
+            }), 500
+
+    session.clear()
     session["usuario_id"] = usuario.id
     session["usuario"] = usuario.usuario
     session["nombre"] = usuario.nombre or usuario.usuario
     session["rol"] = usuario.rol
+    session["auth_token"] = version.token
 
     return jsonify({
         "ok": True
@@ -3049,6 +3690,26 @@ def validar_usuario_activo():
     )
 
     if usuario and usuario.activo:
+        version = db.session.get(
+            VersionSesionUsuario,
+            usuario.id
+        )
+        if (
+            not version
+            or not isinstance(session.get("auth_token"), str)
+            or not secrets.compare_digest(
+                session.get("auth_token", ""),
+                version.token
+            )
+        ):
+            session.clear()
+            if request.path.startswith("/api/"):
+                return jsonify({
+                    "ok": False,
+                    "mensaje": "La sesión fue cerrada por un cambio de seguridad"
+                }), 401
+            return redirect("/login")
+
         session["usuario"] = usuario.usuario
         session["nombre"] = usuario.nombre or usuario.usuario
         session["rol"] = usuario.rol
@@ -3075,6 +3736,7 @@ def logout():
     )
 
 @app.route("/api/usuarios")
+@roles_required("SuperAdmin", "Administrador")
 def listar_usuarios():
 
     if "usuario" not in session:
@@ -3103,8 +3765,33 @@ def listar_usuarios():
             "usuario": u.usuario,
             "rol": u.rol,
             "activo": u.activo,
+            "archivado": u.archivado,
             "es_actual": u.id == session["usuario_id"],
-            "puede_administrar": puede_administrar_usuario(u)
+            "puede_administrar": (
+                session.get("rol") == "SuperAdmin"
+                or u.rol in ("Cajero", "Consulta")
+                or u.id == session.get("usuario_id")
+            ),
+            "puede_editar": session.get("rol") == "SuperAdmin",
+            "puede_editar_nombre": (
+                session.get("rol") == "SuperAdmin"
+                or u.rol in ("Cajero", "Consulta")
+                or u.id == session.get("usuario_id")
+            ),
+            "puede_cambiar_estado": (
+                session.get("rol") == "SuperAdmin"
+                or (
+                    session.get("rol") == "Administrador"
+                    and u.rol in ("Cajero", "Consulta")
+                )
+            ),
+            "puede_cambiar_password": (
+                session.get("rol") == "SuperAdmin"
+                or u.rol in ("Cajero", "Consulta")
+                or u.id == session.get("usuario_id")
+            ),
+            "puede_eliminar": session.get("rol") == "SuperAdmin",
+            "tiene_historial": usuario_tiene_historial(u)
         }
 
         for u in usuarios
@@ -3114,6 +3801,11 @@ def listar_usuarios():
     "/api/usuarios",
     methods=["POST"]
 )
+@app.route(
+    "/api/superadmin/usuarios",
+    methods=["POST"]
+)
+@roles_required("SuperAdmin", "Administrador")
 def crear_usuario():
 
     if "usuario_id" not in session:
@@ -3161,34 +3853,52 @@ def crear_usuario():
 
     if (
         session.get("rol") == "Administrador"
-        and rol_nuevo == "SuperAdmin"
+        and rol_nuevo not in ("Cajero", "Consulta")
     ):
         return jsonify({
             "ok": False,
-            "mensaje": "Los administradores no pueden crear usuarios SuperAdmin"
+            "mensaje": "Los administradores solo pueden crear usuarios Cajero o Consulta"
         }), 403
 
+    usuario_login = data.get("usuario")
+    if (
+        not isinstance(usuario_login, str)
+        or not usuario_login.strip()
+        or len(usuario_login.strip()) > 100
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "El usuario es obligatorio y no puede superar 100 caracteres"
+        }), 400
+
+    password = data.get("password")
+    if not isinstance(password, str) or len(password) < 6:
+        return jsonify({
+            "ok": False,
+            "mensaje": "La contraseña debe tener al menos 6 caracteres"
+        }), 400
+
+    usuario_login = usuario_login.strip()
     existe = Usuario.query.filter_by(
-        usuario=data["usuario"]
+        usuario=usuario_login
     ).first()
 
     if existe:
 
         return jsonify({
             "ok": False,
-            "mensaje":
-            "Usuario ya existe"
-        })
+            "mensaje": "Usuario ya existe"
+        }), 409
 
     nuevo_usuario = Usuario(
 
         nombre=nombre.strip(),
 
-        usuario=data["usuario"],
+        usuario=usuario_login,
 
         password_hash=
         generate_password_hash(
-            data["password"]
+            password
         ),
 
         rol=rol_nuevo
@@ -3198,7 +3908,28 @@ def crear_usuario():
         nuevo_usuario
     )
 
-    db.session.commit()
+    try:
+        db.session.flush()
+        registrar_auditoria(
+            "usuario",
+            nuevo_usuario.id,
+            "crear",
+            nuevos={
+                "nombre": nuevo_usuario.nombre,
+                "usuario": nuevo_usuario.usuario,
+                "rol": nuevo_usuario.rol,
+                "activo": nuevo_usuario.activo,
+                "archivado": nuevo_usuario.archivado
+            }
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo crear el usuario")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo crear el usuario"
+        }), 500
 
     return jsonify({
         "ok": True
@@ -3208,6 +3939,7 @@ def crear_usuario():
     "/api/usuarios/<int:usuario_id>/nombre",
     methods=["POST"]
 )
+@roles_required("SuperAdmin", "Administrador")
 def actualizar_nombre_usuario(usuario_id):
 
     if "usuario_id" not in session:
@@ -3229,6 +3961,15 @@ def actualizar_nombre_usuario(usuario_id):
             "mensaje": "Usuario no encontrado"
         }), 404
 
+    if (
+        session.get("rol") == "Administrador"
+        and usuario.rol not in ("Cajero", "Consulta")
+        and usuario.id != session.get("usuario_id")
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los administradores solo pueden editar su propio nombre y el de Cajeros o usuarios de Consulta"
+        }), 403
     if not puede_administrar_usuario(usuario):
         return jsonify({
             "ok": False,
@@ -3243,8 +3984,36 @@ def actualizar_nombre_usuario(usuario_id):
             "mensaje": "El nombre es obligatorio y no puede superar 100 caracteres"
         }), 400
 
+    anterior = {
+        "nombre": usuario.nombre,
+        "usuario": usuario.usuario,
+        "rol": usuario.rol,
+        "activo": usuario.activo,
+        "archivado": usuario.archivado
+    }
     usuario.nombre = nombre.strip()
-    db.session.commit()
+    try:
+        registrar_auditoria(
+            "usuario",
+            usuario.id,
+            "editar",
+            anteriores=anterior,
+            nuevos={
+                "nombre": usuario.nombre,
+                "usuario": usuario.usuario,
+                "rol": usuario.rol,
+                "activo": usuario.activo,
+                "archivado": usuario.archivado
+            }
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo actualizar el nombre del usuario")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo actualizar el nombre del usuario"
+        }), 500
 
     if usuario.id == session.get("usuario_id"):
         session["nombre"] = usuario.nombre
@@ -3258,6 +4027,7 @@ def actualizar_nombre_usuario(usuario_id):
     "/api/usuarios/<int:usuario_id>/password",
     methods=["POST"]
 )
+@roles_required("SuperAdmin", "Administrador")
 def cambiar_password_usuario(usuario_id):
 
     if "usuario_id" not in session:
@@ -3300,11 +4070,32 @@ def cambiar_password_usuario(usuario_id):
         }), 400
 
     usuario.password_hash = generate_password_hash(password)
-    db.session.commit()
+    rotar_version_sesion(usuario.id)
+    try:
+        registrar_auditoria(
+            "usuario",
+            usuario.id,
+            "restablecer_password",
+            anteriores={"password": "[redactada]"},
+            nuevos={"password": "[redactada]"}
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo restablecer la contraseña")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo restablecer la contraseña"
+        }), 500
+
+    sesion_cerrada = usuario.id == session.get("usuario_id")
+    if sesion_cerrada:
+        session.clear()
 
     return jsonify({
         "ok": True,
-        "mensaje": f"Contraseña de {usuario.usuario} actualizada correctamente"
+        "mensaje": f"Contraseña de {usuario.usuario} actualizada correctamente",
+        "sesion_cerrada": sesion_cerrada
     })
 
 
@@ -3312,6 +4103,7 @@ def cambiar_password_usuario(usuario_id):
     "/api/usuarios/<int:usuario_id>/estado",
     methods=["POST"]
 )
+@roles_required("SuperAdmin", "Administrador")
 def cambiar_estado_usuario(usuario_id):
 
     if "usuario_id" not in session:
@@ -3353,7 +4145,18 @@ def cambiar_estado_usuario(usuario_id):
             "mensaje": "Usuario no encontrado"
         }), 404
 
-    if not puede_administrar_usuario(usuario):
+    if (
+        session.get("rol") == "Administrador"
+        and usuario.rol not in ("Cajero", "Consulta")
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los administradores solo pueden activar o desactivar Cajeros y usuarios de Consulta"
+        }), 403
+    if (
+        session.get("rol") != "Administrador"
+        and not puede_administrar_usuario(usuario)
+    ):
         return jsonify({
             "ok": False,
             "mensaje": (
@@ -3362,8 +4165,51 @@ def cambiar_estado_usuario(usuario_id):
             )
         }), 403
 
+    if (
+        usuario.rol == "SuperAdmin"
+        and usuario.activo
+        and not activo
+        and Usuario.query.filter_by(
+            rol="SuperAdmin",
+            activo=True
+        ).count() <= 1
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se puede desactivar al último SuperAdmin activo"
+        }), 409
+
+    anterior = {
+        "nombre": usuario.nombre,
+        "usuario": usuario.usuario,
+        "rol": usuario.rol,
+        "activo": usuario.activo,
+        "archivado": usuario.archivado
+    }
     usuario.activo = activo
-    db.session.commit()
+    rotar_version_sesion(usuario.id)
+    try:
+        registrar_auditoria(
+            "usuario",
+            usuario.id,
+            "activar" if activo else "desactivar",
+            anteriores=anterior,
+            nuevos={
+                "nombre": usuario.nombre,
+                "usuario": usuario.usuario,
+                "rol": usuario.rol,
+                "activo": usuario.activo,
+                "archivado": usuario.archivado
+            }
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo cambiar el estado del usuario")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo cambiar el estado del usuario"
+        }), 500
 
     return jsonify({
         "ok": True,
@@ -3379,6 +4225,11 @@ def cambiar_estado_usuario(usuario_id):
     "/api/usuarios/<int:usuario_id>",
     methods=["DELETE"]
 )
+@app.route(
+    "/api/superadmin/usuarios/<int:usuario_id>",
+    methods=["DELETE"]
+)
+@roles_required("SuperAdmin")
 def eliminar_usuario(usuario_id):
 
     if "usuario_id" not in session:
@@ -3456,13 +4307,386 @@ def eliminar_usuario(usuario_id):
             )
         }), 409
 
-    db.session.delete(usuario)
-    db.session.commit()
+    if usuario.id == session.get("usuario_id"):
+        return jsonify({
+            "ok": False,
+            "mensaje": "No puedes eliminar tu propia cuenta mientras estás conectado"
+        }), 409
+
+    if (
+        usuario.rol == "SuperAdmin"
+        and usuario.activo
+        and Usuario.query.filter_by(
+            rol="SuperAdmin",
+            activo=True
+        ).count() <= 1
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se puede eliminar al último SuperAdmin activo"
+        }), 409
+
+    if usuario_tiene_historial(usuario):
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "El usuario tiene movimientos o auditorías asociados. "
+                "Archívalo para conservar el historial."
+            )
+        }), 409
+
+    version = db.session.get(VersionSesionUsuario, usuario.id)
+    try:
+        db.session.add(Auditoria(
+            usuario_id=session["usuario_id"],
+            entidad="usuario",
+            entidad_id=str(usuario.id),
+            accion="eliminar",
+            valores_anteriores={
+                "nombre": usuario.nombre,
+                "usuario": usuario.usuario,
+                "rol": usuario.rol,
+                "activo": usuario.activo,
+                "archivado": usuario.archivado
+            }
+        ))
+        if version:
+            db.session.delete(version)
+        db.session.delete(usuario)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo eliminar el usuario")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo eliminar el usuario"
+        }), 500
 
     return jsonify({
         "ok": True,
         "mensaje": "Usuario eliminado correctamente"
     })
+
+
+@app.route(
+    "/api/superadmin/usuarios/<int:usuario_id>",
+    methods=["PATCH"]
+)
+@roles_required("SuperAdmin")
+def editar_usuario_superadmin(usuario_id):
+
+    usuario = db.session.get(Usuario, usuario_id)
+    if not usuario:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Usuario no encontrado"
+        }), 404
+
+    data = obtener_json_dict()
+    campos_permitidos = {
+        "nombre",
+        "usuario",
+        "rol",
+        "activo",
+        "archivado",
+        "password"
+    }
+    if (
+        not isinstance(data, dict)
+        or not data
+        or set(data) - campos_permitidos
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los datos del usuario no son válidos"
+        }), 400
+
+    anterior = {
+        "nombre": usuario.nombre,
+        "usuario": usuario.usuario,
+        "rol": usuario.rol,
+        "activo": usuario.activo,
+        "archivado": usuario.archivado
+    }
+    if "nombre" in data:
+        nombre = data["nombre"]
+        if (
+            not isinstance(nombre, str)
+            or not nombre.strip()
+            or len(nombre.strip()) > 100
+        ):
+            return jsonify({
+                "ok": False,
+                "mensaje": "El nombre es obligatorio y no puede superar 100 caracteres"
+            }), 400
+        usuario.nombre = nombre.strip()
+
+    if "usuario" in data:
+        username = data["usuario"]
+        if (
+            not isinstance(username, str)
+            or not username.strip()
+            or len(username.strip()) > 100
+        ):
+            return jsonify({
+                "ok": False,
+                "mensaje": "El usuario es obligatorio y no puede superar 100 caracteres"
+            }), 400
+        username = username.strip()
+        duplicado = Usuario.query.filter(
+            func.lower(Usuario.usuario) == username.lower(),
+            Usuario.id != usuario.id
+        ).first()
+        if duplicado:
+            return jsonify({
+                "ok": False,
+                "mensaje": "Ya existe ese nombre de usuario"
+            }), 409
+        usuario.usuario = username
+
+    if "rol" in data:
+        rol = data["rol"]
+        if rol not in ("SuperAdmin", "Administrador", "Cajero", "Consulta"):
+            return jsonify({
+                "ok": False,
+                "mensaje": "Selecciona un rol válido"
+            }), 400
+        usuario.rol = rol
+
+    if "activo" in data:
+        if not isinstance(data["activo"], bool):
+            return jsonify({
+                "ok": False,
+                "mensaje": "El estado del usuario no es válido"
+            }), 400
+        usuario.activo = data["activo"]
+
+    if "archivado" in data:
+        if not isinstance(data["archivado"], bool):
+            return jsonify({
+                "ok": False,
+                "mensaje": "El estado de archivo no es válido"
+            }), 400
+        usuario.archivado = data["archivado"]
+        if usuario.archivado:
+            usuario.activo = False
+
+    cambio_seguridad = (
+        usuario.rol != anterior["rol"]
+        or usuario.activo != anterior["activo"]
+        or "password" in data
+    )
+    if (
+        anterior["rol"] == "SuperAdmin"
+        and anterior["activo"]
+        and (
+            usuario.rol != "SuperAdmin"
+            or not usuario.activo
+        )
+        and Usuario.query.filter_by(
+            rol="SuperAdmin",
+            activo=True
+        ).count() <= 1
+    ):
+        db.session.rollback()
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se puede desactivar ni cambiar el rol del último SuperAdmin activo"
+        }), 409
+
+    password = data.get("password")
+    if "password" in data:
+        if not isinstance(password, str) or len(password) < 6:
+            db.session.rollback()
+            return jsonify({
+                "ok": False,
+                "mensaje": "La contraseña debe tener al menos 6 caracteres"
+            }), 400
+        usuario.password_hash = generate_password_hash(password)
+
+    nuevos = {
+        "nombre": usuario.nombre,
+        "usuario": usuario.usuario,
+        "rol": usuario.rol,
+        "activo": usuario.activo,
+        "archivado": usuario.archivado
+    }
+    if anterior == nuevos and "password" not in data:
+        return jsonify({
+            "ok": False,
+            "mensaje": "No hay cambios para guardar"
+        }), 400
+
+    try:
+        if cambio_seguridad:
+            rotar_version_sesion(usuario.id)
+        registrar_auditoria(
+            "usuario",
+            usuario.id,
+            "restablecer_password" if "password" in data else "editar",
+            anteriores={
+                **anterior,
+                **(
+                    {"password": "[redactada]"}
+                    if "password" in data
+                    else {}
+                )
+            },
+            nuevos={
+                **nuevos,
+                **(
+                    {"password": "[redactada]"}
+                    if "password" in data
+                    else {}
+                )
+            }
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo actualizar el usuario")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo actualizar el usuario"
+        }), 500
+
+    sesion_cerrada = (
+        cambio_seguridad
+        and usuario.id == session.get("usuario_id")
+    )
+    if usuario.id == session.get("usuario_id"):
+        if cambio_seguridad:
+            session.clear()
+        else:
+            session["nombre"] = usuario.nombre
+            session["usuario"] = usuario.usuario
+
+    return jsonify({
+        "ok": True,
+        "mensaje": "Usuario actualizado",
+        "usuario": {
+            "id": usuario.id,
+            **nuevos
+        },
+        "sesion_cerrada": sesion_cerrada
+    })
+
+
+@app.route("/superadmin/auditoria")
+def pantalla_auditoria_superadmin():
+
+    if "usuario_id" not in session:
+        return redirect("/login")
+    if session.get("rol") != "SuperAdmin":
+        return "No autorizado", 403
+    return render_template("auditoria.html")
+
+
+@app.route("/api/superadmin/auditoria")
+@roles_required("SuperAdmin")
+def listar_auditoria_superadmin():
+
+    pagina = request.args.get("pagina", default=1, type=int)
+    if pagina < 1:
+        return jsonify({
+            "ok": False,
+            "mensaje": "La página solicitada no es válida"
+        }), 400
+
+    administrador_parametro = request.args.get(
+        "administrador_id",
+        default="all",
+        type=str
+    ).strip()
+    administradores = Usuario.query.filter_by(
+        rol="Administrador"
+    ).order_by(
+        Usuario.nombre,
+        Usuario.usuario
+    ).all()
+
+    por_pagina = 50
+    consulta = Auditoria.query
+    if administrador_parametro == "todos":
+        ids_administradores = [usuario.id for usuario in administradores]
+        consulta = consulta.filter(
+            Auditoria.usuario_id.in_(ids_administradores)
+        )
+    elif administrador_parametro != "all":
+        if not administrador_parametro.isdigit():
+            return jsonify({
+                "ok": False,
+                "mensaje": "El filtro de administrador no es válido"
+            }), 400
+        administrador = Usuario.query.filter_by(
+            id=int(administrador_parametro),
+            rol="Administrador"
+        ).first()
+        if not administrador:
+            return jsonify({
+                "ok": False,
+                "mensaje": "Administrador no encontrado"
+            }), 404
+        consulta = consulta.filter(
+            Auditoria.usuario_id == administrador.id
+        )
+
+    total = consulta.count()
+    paginas = max(1, (total + por_pagina - 1) // por_pagina)
+    pagina = min(pagina, paginas)
+    registros = consulta.order_by(
+        Auditoria.fecha.desc(),
+        Auditoria.id.desc()
+    ).offset(
+        (pagina - 1) * por_pagina
+    ).limit(por_pagina).all()
+
+    usuario_ids = {
+        registro.usuario_id
+        for registro in registros
+    }
+    usuarios = {
+        usuario.id: usuario.usuario
+        for usuario in Usuario.query.filter(
+            Usuario.id.in_(usuario_ids)
+        ).all()
+    } if usuario_ids else {}
+
+    return jsonify({
+        "ok": True,
+        "administradores": [
+            {
+                "id": usuario.id,
+                "nombre": usuario.nombre or usuario.usuario,
+                "usuario": usuario.usuario,
+                "activo": usuario.activo
+            }
+            for usuario in administradores
+        ],
+        "registros": [
+            {
+                "id": registro.id,
+                "usuario": usuarios.get(
+                    registro.usuario_id,
+                    f"Usuario #{registro.usuario_id}"
+                ),
+                "fecha": registro.fecha.isoformat(),
+                "entidad": registro.entidad,
+                "entidad_id": registro.entidad_id,
+                "accion": registro.accion,
+                "anteriores": registro.valores_anteriores,
+                "nuevos": registro.valores_nuevos,
+                "motivo": registro.motivo
+            }
+            for registro in registros
+        ],
+        "paginacion": {
+            "pagina_actual": pagina,
+            "total_registros": total,
+            "total_paginas": paginas
+        }
+    })
+
 
 @app.route("/supervision-cajas")
 def supervision_cajas():
@@ -5598,6 +6822,10 @@ def ajustar_inventario(
 
     stock_anterior = item.stock
     precio_unitario_anterior = item.precio_unitario
+    anteriores = snapshot_modelo(
+        item,
+        ("nombre", "categoria", "unidad", "stock", "precio_unitario")
+    )
 
     variacion = (
         stock_nuevo -
@@ -5613,6 +6841,15 @@ def ajustar_inventario(
         categoria != (item.categoria or "Otros")
     )
 
+    if (
+        session.get("rol") == "Administrador"
+        and categoria_cambio
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los administradores solo pueden ajustar existencias y el precio unitario"
+        }), 403
+
     if variacion == 0 and not categoria_cambio and not precio_cambio:
 
         return jsonify({
@@ -5621,14 +6858,14 @@ def ajustar_inventario(
                 "No hay cambios para guardar"
         }), 400
 
-    if variacion != 0:
+    if variacion != 0 or precio_cambio:
 
         if not motivo:
 
             return jsonify({
                 "ok": False,
                 "mensaje":
-                    "Debes indicar el motivo del ajuste"
+                    "Debes indicar el motivo del ajuste de stock o precio"
             }), 400
 
         ajuste = AjusteInventario(
@@ -5636,6 +6873,8 @@ def ajustar_inventario(
             producto=item.nombre,
             stock_anterior=stock_anterior,
             stock_nuevo=stock_nuevo,
+            precio_unitario_anterior=precio_unitario_anterior,
+            precio_unitario_nuevo=precio_unitario_nuevo,
             variacion=variacion,
             unidad=item.unidad,
             motivo=motivo,
@@ -5647,8 +6886,27 @@ def ajustar_inventario(
 
     item.categoria = categoria
     item.precio_unitario = precio_unitario_nuevo
+    registrar_auditoria(
+        "inventario",
+        item.id,
+        "ajustar",
+        anteriores=anteriores,
+        nuevos=snapshot_modelo(
+            item,
+            ("nombre", "categoria", "unidad", "stock", "precio_unitario")
+        ),
+        motivo=motivo or None
+    )
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo guardar el ajuste de inventario")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo guardar el ajuste de inventario"
+        }), 500
 
     return jsonify({
         "ok": True,
@@ -5711,7 +6969,8 @@ def historial_inventario():
     if movimiento_actual not in [
         "",
         "aumento",
-        "disminucion"
+        "disminucion",
+        "precio"
     ]:
         movimiento_actual = ""
 
@@ -5740,11 +6999,22 @@ def historial_inventario():
         Compra.usuario_id.label("usuario_id"),
         categoria_inventario.label("categoria"),
         literal(None).label("stock_anterior"),
-        literal(None).label("stock_nuevo")
+        literal(None).label("stock_nuevo"),
+        literal(None).label("precio_unitario_anterior"),
+        literal(None).label("precio_unitario_nuevo")
     ).outerjoin(
         Inventario,
         func.lower(Inventario.nombre) ==
         func.lower(Compra.producto)
+    )
+
+    ajuste_con_cambio_precio = (
+        AjusteInventario.precio_unitario_anterior.isnot(None)
+        & AjusteInventario.precio_unitario_nuevo.isnot(None)
+        & (
+            AjusteInventario.precio_unitario_anterior
+            != AjusteInventario.precio_unitario_nuevo
+        )
     )
 
     ajustes = db.session.query(
@@ -5753,8 +7023,20 @@ def historial_inventario():
         AjusteInventario.producto.label("producto"),
         AjusteInventario.variacion.label("variacion"),
         AjusteInventario.unidad.label("unidad"),
-        literal("Ajuste").label("tipo"),
         case(
+            (
+                ajuste_con_cambio_precio
+                & (AjusteInventario.variacion == 0),
+                "Cambio de precio"
+            ),
+            else_="Ajuste"
+        ).label("tipo"),
+        case(
+            (
+                ajuste_con_cambio_precio
+                & (AjusteInventario.variacion == 0),
+                "precio"
+            ),
             (AjusteInventario.variacion > 0, "aumento"),
             else_="disminucion"
         ).label("movimiento"),
@@ -5766,6 +7048,12 @@ def historial_inventario():
         ),
         AjusteInventario.stock_nuevo.label(
             "stock_nuevo"
+        ),
+        AjusteInventario.precio_unitario_anterior.label(
+            "precio_unitario_anterior"
+        ),
+        AjusteInventario.precio_unitario_nuevo.label(
+            "precio_unitario_nuevo"
         )
     ).outerjoin(
         Inventario,
@@ -5784,7 +7072,9 @@ def historial_inventario():
         literal(None).label("usuario_id"),
         categoria_inventario.label("categoria"),
         literal(None).label("stock_anterior"),
-        literal(None).label("stock_nuevo")
+        literal(None).label("stock_nuevo"),
+        literal(None).label("precio_unitario_anterior"),
+        literal(None).label("precio_unitario_nuevo")
     ).outerjoin(
         Inventario,
         func.lower(Inventario.nombre) ==
@@ -5860,6 +7150,8 @@ def historial_inventario():
             "categoria": registro.categoria,
             "stock_anterior": registro.stock_anterior,
             "stock_nuevo": registro.stock_nuevo,
+            "precio_unitario_anterior": registro.precio_unitario_anterior,
+            "precio_unitario_nuevo": registro.precio_unitario_nuevo,
             "usuario": usuarios.get(
                 registro.usuario_id,
                 "Sin usuario"

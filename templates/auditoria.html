@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="mb-1">📋 Auditoría administrativa</h1>
+        <p class="text-muted mb-0">
+            Cambios administrativos realizados por Administradores y SuperAdmin.
+        </p>
+    </div>
+</div>
+
+<div class="card card-kpi">
+    <div class="card-body">
+        <div id="mensajeAuditoria" class="alert d-none" role="alert"></div>
+        <div class="row g-3 align-items-end mb-4">
+            <div class="col-12 col-md-6 col-lg-4">
+                <label for="filtroAdministrador" class="form-label">
+                    Mostrar cambios de
+                </label>
+                <select id="filtroAdministrador" class="form-select">
+                    <option value="all">Todos los usuarios</option>
+                    <option value="todos">Solo Administradores</option>
+                </select>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Usuario</th>
+                        <th>Entidad</th>
+                        <th>Registro</th>
+                        <th>Acción</th>
+                        <th>Valores anteriores</th>
+                        <th>Valores nuevos</th>
+                        <th>Motivo</th>
+                    </tr>
+                </thead>
+                <tbody id="tablaAuditoria">
+                    <tr><td colspan="8" class="text-center text-muted">Cargando auditoría...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <nav class="d-flex justify-content-between align-items-center gap-2 mt-3" aria-label="Paginación de auditoría">
+            <button type="button" class="btn btn-outline-secondary" id="auditoriaAnterior">Anterior</button>
+            <span class="small text-muted" id="resumenAuditoria"></span>
+            <button type="button" class="btn btn-outline-secondary" id="auditoriaSiguiente">Siguiente</button>
+        </nav>
+    </div>
+</div>
+
+<script>
+let paginaAuditoria = 1;
+let totalPaginasAuditoria = 1;
+let administradorAuditoria = "all";
+
+function cargarOpcionesAdministradores(administradores) {
+    const filtro = document.getElementById("filtroAdministrador");
+    if (filtro.dataset.cargado === "true") {
+        return;
+    }
+
+    for (const administrador of administradores) {
+        const opcion = document.createElement("option");
+        opcion.value = String(administrador.id);
+        opcion.textContent =
+            `${administrador.nombre} (${administrador.usuario})` +
+            (administrador.activo ? "" : " · Inactivo");
+        filtro.appendChild(opcion);
+    }
+    filtro.dataset.cargado = "true";
+    filtro.value = administradorAuditoria;
+}
+
+async function cargarAuditoria(pagina) {
+    const mensaje = document.getElementById("mensajeAuditoria");
+    const tabla = document.getElementById("tablaAuditoria");
+    mensaje.classList.add("d-none");
+    try {
+        const parametros = new URLSearchParams({
+            pagina: String(pagina),
+            administrador_id: administradorAuditoria
+        });
+        const response = await fetch(
+            `/api/superadmin/auditoria?${parametros}`
+        );
+        const resultado = await response.json();
+        if (!response.ok || !resultado.ok) {
+            throw new Error(resultado.mensaje || "No se pudo cargar la auditoría.");
+        }
+        cargarOpcionesAdministradores(resultado.administradores);
+        paginaAuditoria = resultado.paginacion.pagina_actual;
+        totalPaginasAuditoria = resultado.paginacion.total_paginas;
+        tabla.replaceChildren();
+        for (const registro of resultado.registros) {
+            const fila = document.createElement("tr");
+            const valores = [
+                new Date(registro.fecha).toLocaleString(),
+                registro.usuario,
+                registro.entidad,
+                registro.entidad_id,
+                registro.accion,
+                JSON.stringify(registro.anteriores ?? {}, null, 2),
+                JSON.stringify(registro.nuevos ?? {}, null, 2),
+                registro.motivo || ""
+            ];
+            for (const valor of valores) {
+                const celda = document.createElement("td");
+                celda.textContent = valor;
+                fila.appendChild(celda);
+            }
+            tabla.appendChild(fila);
+        }
+        if (!resultado.registros.length) {
+            const fila = document.createElement("tr");
+            const celda = document.createElement("td");
+            celda.colSpan = 8;
+            celda.className = "text-center text-muted";
+            celda.textContent = "Todavía no hay cambios auditados.";
+            fila.appendChild(celda);
+            tabla.appendChild(fila);
+        }
+        document.getElementById("resumenAuditoria").textContent =
+            `Página ${paginaAuditoria} de ${totalPaginasAuditoria} · ` +
+            `${resultado.paginacion.total_registros} cambios`;
+        document.getElementById("auditoriaAnterior").disabled =
+            paginaAuditoria <= 1;
+        document.getElementById("auditoriaSiguiente").disabled =
+            paginaAuditoria >= totalPaginasAuditoria;
+    } catch (error) {
+        console.error("No se pudo cargar la auditoría:", error);
+        mensaje.textContent = error.message;
+        mensaje.classList.remove("d-none");
+        tabla.replaceChildren();
+    }
+}
+
+document.getElementById("filtroAdministrador").addEventListener(
+    "change",
+    evento => {
+        administradorAuditoria = evento.currentTarget.value;
+        cargarAuditoria(1);
+    }
+);
+document.getElementById("auditoriaAnterior").addEventListener(
+    "click",
+    () => cargarAuditoria(paginaAuditoria - 1)
+);
+document.getElementById("auditoriaSiguiente").addEventListener(
+    "click",
+    () => cargarAuditoria(paginaAuditoria + 1)
+);
+cargarAuditoria(1);
+</script>
+{% endblock %}

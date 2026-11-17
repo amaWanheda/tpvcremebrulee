@@ -1,0 +1,31 @@
+ALTER TABLE inventario
+    ADD COLUMN IF NOT EXISTS stock_minimo DOUBLE PRECISION NOT NULL DEFAULT 0;
+
+ALTER TABLE inventario
+    ADD COLUMN IF NOT EXISTS activo BOOLEAN NOT NULL DEFAULT TRUE;
+
+ALTER TABLE inventario
+    ADD COLUMN IF NOT EXISTS archivado BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE usuario
+    ADD COLUMN IF NOT EXISTS archivado BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS auditoria (
+    id SERIAL PRIMARY KEY,
+    usuario_id INTEGER NOT NULL,
+    fecha TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    entidad VARCHAR(80) NOT NULL,
+    entidad_id VARCHAR(80) NOT NULL,
+    accion VARCHAR(40) NOT NULL,
+    valores_anteriores JSON,
+    valores_nuevos JSON,
+    motivo VARCHAR(250)
+);
+
+CREATE INDEX IF NOT EXISTS ix_auditoria_fecha_id
+    ON auditoria (fecha DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS version_sesion_usuario (
+    usuario_id INTEGER PRIMARY KEY REFERENCES usuario(id),
+    token VARCHAR(64) NOT NULL
+);
