@@ -812,11 +812,24 @@ async function cargarUsuarios() {
 
                 <td>
 
-                    <div class="d-flex flex-wrap gap-2">
+                    <div class="dropdown cb-actions-dropdown">
 
                         <button
                             type="button"
-                            class="btn btn-sm btn-outline-primary"
+                            class="btn btn-sm btn-outline-primary cb-actions-toggle"
+                            data-bs-toggle="dropdown"
+                            data-bs-boundary="viewport"
+                            aria-label="Acciones"
+                            aria-haspopup="true"
+                            aria-expanded="false"
+                        >⋮</button>
+
+                        <div class="dropdown-menu dropdown-menu-end cb-actions-menu" role="group" aria-label="Acciones disponibles">
+
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
+                            data-cb-action-icon="✎"
                             data-accion-usuario="editar"
                             data-usuario-id="${usuario.id}"
                             ${usuario.puede_editar ? "" : "hidden"}
@@ -826,7 +839,8 @@ async function cargarUsuarios() {
 
                         <button
                             type="button"
-                            class="btn btn-sm btn-outline-secondary"
+                            class="btn btn-sm btn-outline-secondary dropdown-item cb-action-menu-item"
+                            data-cb-action-icon="👤"
                             data-accion-usuario="nombre"
                             data-usuario-id="${usuario.id}"
                             ${usuario.puede_editar_nombre ? "" : "hidden"}
@@ -836,11 +850,12 @@ async function cargarUsuarios() {
 
                         <button
                             type="button"
-                            class="btn btn-sm ${
+                            class="btn btn-sm dropdown-item cb-action-menu-item ${
                                 usuario.activo
                                     ? "btn-outline-warning"
                                     : "btn-outline-success"
                             }"
+                            data-cb-action-icon="${usuario.activo ? "⏻" : "✓"}"
                             data-accion-usuario="estado"
                             data-usuario-id="${usuario.id}"
                             data-activo="${!usuario.activo}"
@@ -850,27 +865,16 @@ async function cargarUsuarios() {
                             ${usuario.activo ? "Desactivar" : "Activar"}
                         </button>
 
-                        <button
-                            type="button"
-                            class="btn btn-sm btn-outline-danger"
-                            data-accion-usuario="eliminar"
-                            data-usuario-id="${usuario.id}"
-                            data-es-actual="${usuario.es_actual}"
-                            ${usuario.es_actual ? "disabled" : ""}
-                            ${usuario.puede_eliminar ? "" : "hidden"}
-                        >
-                            Eliminar
-                        </button>
-
                         ${
                             usuario.tiene_historial && usuario.puede_eliminar
-                                ? `<button type="button" class="btn btn-sm btn-outline-dark" data-accion-usuario="archivar" data-usuario-id="${usuario.id}">Archivar</button>`
+                                ? `<button type="button" class="btn btn-sm btn-outline-dark dropdown-item cb-action-menu-item" data-cb-action-icon="▣" data-accion-usuario="archivar" data-usuario-id="${usuario.id}">Archivar</button>`
                                 : ""
                         }
 
                         <button
                             type="button"
-                            class="btn btn-sm btn-outline-primary"
+                            class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
+                            data-cb-action-icon="🔑"
                             data-accion-usuario="password"
                             data-usuario-id="${usuario.id}"
                             data-es-actual="${usuario.es_actual}"
@@ -878,6 +882,14 @@ async function cargarUsuarios() {
                         >
                             Cambiar contraseña
                         </button>
+
+                        ${
+                            usuario.puede_eliminar
+                                ? `<div class="dropdown-divider"></div><button type="button" class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item cb-action-destructive" data-cb-action-icon="⌫" data-accion-usuario="eliminar" data-usuario-id="${usuario.id}" data-es-actual="${usuario.es_actual}" ${usuario.es_actual ? "disabled" : ""}>Eliminar</button>`
+                                : ""
+                        }
+
+                        </div>
 
                     </div>
 

@@ -265,11 +265,22 @@
                         <td>
 
                             {% if is_superadmin %}
-                            <div class="d-flex flex-wrap gap-2">
+                            <div class="dropdown cb-actions-dropdown">
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-primary cb-actions-toggle"
+                                    data-bs-toggle="dropdown"
+                                    data-bs-boundary="viewport"
+                                    aria-label="Acciones"
+                                    aria-haspopup="true"
+                                    aria-expanded="false"
+                                >⋮</button>
+                                <div class="dropdown-menu dropdown-menu-end cb-actions-menu" role="group" aria-label="Acciones disponibles">
 
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-primary"
+                                    class="btn btn-sm btn-primary dropdown-item cb-action-menu-item"
+                                    data-cb-action-icon="✎"
                                     data-producto-editar
                                     data-id="{{ producto.id }}"
                                     data-nombre="{{ producto.nombre }}"
@@ -284,7 +295,8 @@
 
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-outline-danger"
+                                    class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item"
+                                    data-cb-action-icon="⏻"
                                     onclick="desactivarProducto(
                                         {{ producto.id }}
                                     )"
@@ -296,7 +308,8 @@
 
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-outline-success"
+                                    class="btn btn-sm btn-outline-success dropdown-item cb-action-menu-item"
+                                    data-cb-action-icon="✓"
                                     onclick="activarProducto(
                                         {{ producto.id }}
                                     )"
@@ -306,26 +319,36 @@
 
                                 {% endif %}
 
-                                {% if producto.id in productos_con_historial %}
-                                <span class="small text-muted align-self-center">
-                                    Con historial: solo se puede desactivar.
-                                </span>
-                                {% else %}
+                                {% if producto.id not in productos_con_historial %}
+                                <div class="dropdown-divider"></div>
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-outline-danger"
+                                    class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item cb-action-destructive"
+                                    data-cb-action-icon="⌫"
                                     data-producto-eliminar="{{ producto.id }}"
                                 >
                                     Eliminar
                                 </button>
                                 {% endif %}
 
+                                </div>
                             </div>
                             {% elif is_admin %}
-                            <div class="d-flex flex-wrap gap-2">
+                            <div class="dropdown cb-actions-dropdown">
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-outline-primary"
+                                    class="btn btn-sm btn-outline-primary cb-actions-toggle"
+                                    data-bs-toggle="dropdown"
+                                    data-bs-boundary="viewport"
+                                    aria-label="Acciones"
+                                    aria-haspopup="true"
+                                    aria-expanded="false"
+                                >⋮</button>
+                                <div class="dropdown-menu dropdown-menu-end cb-actions-menu" role="group" aria-label="Acciones disponibles">
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
+                                    data-cb-action-icon="✎"
                                     id="boton-editar-{{ producto.id }}"
                                     onclick="editarProducto({{ producto.id }})"
                                 >
@@ -333,7 +356,8 @@
                                 </button>
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-outline-secondary d-none"
+                                    class="btn btn-sm btn-outline-secondary dropdown-item cb-action-menu-item d-none"
+                                    data-cb-action-icon="↶"
                                     id="boton-cancelar-{{ producto.id }}"
                                     onclick="cancelarEdicion({{ producto.id }})"
                                 >
@@ -342,7 +366,8 @@
                                 {% if producto.activo %}
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-outline-danger"
+                                    class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item"
+                                    data-cb-action-icon="⏻"
                                     onclick="desactivarProducto({{ producto.id }})"
                                 >
                                     Desactivar
@@ -350,12 +375,14 @@
                                 {% else %}
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-outline-success"
+                                    class="btn btn-sm btn-outline-success dropdown-item cb-action-menu-item"
+                                    data-cb-action-icon="✓"
                                     onclick="activarProducto({{ producto.id }})"
                                 >
                                     Activar
                                 </button>
                                 {% endif %}
+                                </div>
                             </div>
                             {% else %}
                             <span class="small text-muted">

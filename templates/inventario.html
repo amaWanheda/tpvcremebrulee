@@ -140,10 +140,22 @@
                             {% endif %}
                         </td>
                         <td>
+                            <div class="dropdown cb-actions-dropdown">
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-primary cb-actions-toggle"
+                                    data-bs-toggle="dropdown"
+                                    data-bs-boundary="viewport"
+                                    aria-label="Acciones"
+                                    aria-haspopup="true"
+                                    aria-expanded="false"
+                                >⋮</button>
+                                <div class="dropdown-menu dropdown-menu-end cb-actions-menu" role="group" aria-label="Acciones disponibles">
                             {% if is_superadmin %}
                             <button
                                 type="button"
-                                class="btn btn-sm btn-outline-primary mb-1"
+                                class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
+                                data-cb-action-icon="✎"
                                 data-editar-inventario
                                 data-id="{{ item.id }}"
                                 data-nombre="{{ item.nombre }}"
@@ -153,26 +165,19 @@
                                 data-activo="{{ 'true' if item.activo else 'false' }}"
                                 data-archivado="{{ 'true' if item.archivado else 'false' }}"
                             >Editar</button>
-                            {% if item.id in inventario_con_historial %}
-                            <span class="d-block small text-muted">Con historial: archiva, no elimines.</span>
-                            {% else %}
-                            <button
-                                type="button"
-                                class="btn btn-sm btn-outline-danger mb-1"
-                                data-eliminar-inventario="{{ item.id }}"
-                            >Eliminar</button>
-                            {% endif %}
                             {% if not item.archivado %}
                             <button
                                 type="button"
-                                class="btn btn-sm btn-outline-dark mb-1"
+                                class="btn btn-sm btn-outline-dark dropdown-item cb-action-menu-item"
+                                data-cb-action-icon="▣"
                                 data-archivar-inventario="{{ item.id }}"
                             >Archivar</button>
                             {% endif %}
                             {% endif %}
                             <button
                                 type="button"
-                                class="btn btn-sm btn-outline-primary"
+                                class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
+                                data-cb-action-icon="↕"
                                 data-ajuste
                                 data-id="{{ item.id }}"
                                 data-nombre="{{ item.nombre }}"
@@ -183,6 +188,17 @@
                             >
                                 Ajustar stock
                             </button>
+                            {% if is_superadmin and item.id not in inventario_con_historial %}
+                            <div class="dropdown-divider"></div>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item cb-action-destructive"
+                                data-cb-action-icon="⌫"
+                                data-eliminar-inventario="{{ item.id }}"
+                            >Eliminar</button>
+                            {% endif %}
+                                </div>
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}

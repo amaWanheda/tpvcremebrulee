@@ -243,19 +243,39 @@ function renderizarCuenta(cuenta) {
 
     const agregar = document.createElement("button");
     agregar.type = "button";
-    agregar.className = "btn btn-sm btn-outline-primary w-100";
+    agregar.className =
+        "btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item";
+    agregar.dataset.cbActionIcon = "＋";
     agregar.textContent = "Añadir";
     agregar.addEventListener("click", () =>
         abrirSelectorProductosCuenta(cuenta.id, cuenta.nombre)
     );
-    tarjeta.appendChild(agregar);
 
     const acciones = document.createElement("div");
-    acciones.className = "cuenta-acciones";
+    acciones.className = "cuenta-acciones dropdown cb-actions-dropdown";
+
+    const botonAcciones = document.createElement("button");
+    botonAcciones.type = "button";
+    botonAcciones.className =
+        "btn btn-sm btn-outline-primary cb-actions-toggle";
+    botonAcciones.setAttribute("data-bs-toggle", "dropdown");
+    botonAcciones.setAttribute("data-bs-boundary", "viewport");
+    botonAcciones.setAttribute("aria-label", "Acciones");
+    botonAcciones.setAttribute("aria-haspopup", "true");
+    botonAcciones.setAttribute("aria-expanded", "false");
+    botonAcciones.textContent = "⋮";
+
+    const menuAcciones = document.createElement("div");
+    menuAcciones.className =
+        "dropdown-menu dropdown-menu-end cb-actions-menu";
+    menuAcciones.setAttribute("role", "group");
+    menuAcciones.setAttribute("aria-label", "Acciones disponibles");
 
     const cancelar = document.createElement("button");
     cancelar.type = "button";
-    cancelar.className = "btn btn-sm btn-outline-danger";
+    cancelar.className =
+        "btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item cb-action-destructive";
+    cancelar.dataset.cbActionIcon = "×";
     cancelar.textContent = "Cancelar";
     cancelar.addEventListener("click", () =>
         cancelarCuenta(cuenta.id)
@@ -263,7 +283,9 @@ function renderizarCuenta(cuenta) {
 
     const cobrar = document.createElement("button");
     cobrar.type = "button";
-    cobrar.className = "btn btn-sm btn-success";
+    cobrar.className =
+        "btn btn-sm btn-success dropdown-item cb-action-menu-item";
+    cobrar.dataset.cbActionIcon = "✓";
     cobrar.textContent = "Cobrar";
     cobrar.disabled = cuenta.items.length === 0;
     cobrar.addEventListener("click", () =>
@@ -272,8 +294,10 @@ function renderizarCuenta(cuenta) {
 
     const transferir = document.createElement("button");
     transferir.type = "button";
-    transferir.className = "btn btn-sm btn-outline-primary";
-    transferir.textContent = "↗";
+    transferir.className =
+        "btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item";
+    transferir.dataset.cbActionIcon = "↗";
+    transferir.textContent = "Transferir";
     transferir.setAttribute(
         "aria-label",
         `Enviar cuenta ${cuenta.nombre}`
@@ -283,7 +307,11 @@ function renderizarCuenta(cuenta) {
         mostrarModalTransferirCuenta(cuenta)
     );
 
-    acciones.append(cancelar, cobrar, transferir);
+    const separador = document.createElement("div");
+    separador.className = "dropdown-divider";
+
+    menuAcciones.append(agregar, cobrar, transferir, separador, cancelar);
+    acciones.append(botonAcciones, menuAcciones);
     tarjeta.appendChild(acciones);
 
     return tarjeta;

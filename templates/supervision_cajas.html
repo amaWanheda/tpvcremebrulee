@@ -1212,16 +1212,26 @@ function renderizarCuentas(
                                 )}
                             </strong>
 
-                            <div>
-
+                            <div class="dropdown cb-actions-dropdown mt-2">
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-outline-dark mt-2"
-                                    data-accion="productos"
-                                >
-                                    Ver productos
-                                </button>
-
+                                    class="btn btn-sm btn-outline-primary cb-actions-toggle"
+                                    data-bs-toggle="dropdown"
+                                    data-bs-boundary="viewport"
+                                    aria-label="Acciones"
+                                    aria-haspopup="true"
+                                    aria-expanded="false"
+                                >⋮</button>
+                                <div class="dropdown-menu dropdown-menu-end cb-actions-menu" role="group" aria-label="Acciones disponibles">
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-dark dropdown-item cb-action-menu-item"
+                                        data-cb-action-icon="▤"
+                                        data-accion="productos"
+                                    >
+                                        Ver productos
+                                    </button>
+                                </div>
                             </div>
 
                         </div>
