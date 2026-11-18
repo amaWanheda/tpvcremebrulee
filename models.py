@@ -214,12 +214,6 @@ class Inventario(db.Model):
         default=0
     )
 
-    stock_minimo = db.Column(
-        db.Float,
-        nullable=False,
-        default=0
-    )
-
     activo = db.Column(
         db.Boolean,
         nullable=False,

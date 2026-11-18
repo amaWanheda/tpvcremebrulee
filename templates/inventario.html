@@ -149,7 +149,6 @@
                                 data-nombre="{{ item.nombre }}"
                                 data-categoria="{{ item.categoria }}"
                                 data-unidad="{{ item.unidad }}"
-                                data-stock-minimo="{{ item.stock_minimo }}"
                                 data-precio-unitario="{{ item.precio_unitario }}"
                                 data-activo="{{ 'true' if item.activo else 'false' }}"
                                 data-archivado="{{ 'true' if item.archivado else 'false' }}"
@@ -328,19 +327,6 @@
                     required
                 >
 
-                <label for="nuevoProductoStockMinimo" class="form-label">
-                    Stock mínimo
-                </label>
-                <input
-                    type="number"
-                    id="nuevoProductoStockMinimo"
-                    class="form-control mb-3"
-                    min="0"
-                    step="any"
-                    value="0"
-                    required
-                >
-
                 <label for="nuevoProductoUnidad" class="form-label">
                     Unidad
                 </label>
@@ -402,40 +388,36 @@
     aria-hidden="true"
 >
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <form id="formularioEditarInventario">
-                <input type="hidden" id="editarInventarioId">
-                <div class="modal-header">
-                    <h2 class="modal-title fs-5" id="modalEditarInventarioTitulo">Editar artículo</h2>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        <form class="modal-content" id="formularioEditarInventario">
+            <input type="hidden" id="editarInventarioId">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modalEditarInventarioTitulo">Editar artículo</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="editarInventarioNombre">Nombre</label>
+                <input class="form-control mb-3" id="editarInventarioNombre" maxlength="100" required>
+                <label class="form-label" for="editarInventarioCategoria">Categoría</label>
+                <input class="form-control mb-3" id="editarInventarioCategoria" maxlength="50" list="categoriasInventario" required>
+                <label class="form-label" for="editarInventarioUnidad">Unidad</label>
+                <input class="form-control mb-3" id="editarInventarioUnidad" maxlength="20" required>
+                <label class="form-label" for="editarInventarioPrecio">Precio unitario</label>
+                <input class="form-control mb-3" id="editarInventarioPrecio" type="number" min="0" step="any" required>
+                <div class="form-check">
+                    <input class="form-check-input" id="editarInventarioActivo" type="checkbox">
+                    <label class="form-check-label" for="editarInventarioActivo">Activo</label>
                 </div>
-                <div class="modal-body">
-                    <label class="form-label" for="editarInventarioNombre">Nombre</label>
-                    <input class="form-control mb-3" id="editarInventarioNombre" maxlength="100" required>
-                    <label class="form-label" for="editarInventarioCategoria">Categoría</label>
-                    <input class="form-control mb-3" id="editarInventarioCategoria" maxlength="50" list="categoriasInventario" required>
-                    <label class="form-label" for="editarInventarioUnidad">Unidad</label>
-                    <input class="form-control mb-3" id="editarInventarioUnidad" maxlength="20" required>
-                    <label class="form-label" for="editarInventarioStockMinimo">Stock mínimo</label>
-                    <input class="form-control mb-3" id="editarInventarioStockMinimo" type="number" min="0" step="any" required>
-                    <label class="form-label" for="editarInventarioPrecio">Precio unitario</label>
-                    <input class="form-control mb-3" id="editarInventarioPrecio" type="number" min="0" step="any" required>
-                    <div class="form-check">
-                        <input class="form-check-input" id="editarInventarioActivo" type="checkbox">
-                        <label class="form-check-label" for="editarInventarioActivo">Activo</label>
-                    </div>
-                    <div class="form-check mt-2">
-                        <input class="form-check-input" id="editarInventarioArchivado" type="checkbox">
-                        <label class="form-check-label" for="editarInventarioArchivado">Archivado</label>
-                    </div>
-                    <div id="errorEditarInventario" class="alert alert-danger mt-3 mb-0 d-none" role="alert"></div>
+                <div class="form-check mt-2">
+                    <input class="form-check-input" id="editarInventarioArchivado" type="checkbox">
+                    <label class="form-check-label" for="editarInventarioArchivado">Archivado</label>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary" id="guardarEditarInventario">Guardar cambios</button>
-                </div>
-            </form>
-        </div>
+                <div id="errorEditarInventario" class="alert alert-danger mt-3 mb-0 d-none" role="alert"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary" id="guardarEditarInventario">Guardar cambios</button>
+            </div>
+        </form>
     </div>
 </div>
 {% endif %}
@@ -597,8 +579,6 @@
                 document.getElementById("nuevoProductoCantidad").value;
             const precioUnitario =
                 document.getElementById("nuevoProductoPrecioUnitario").value;
-            const stockMinimo =
-                document.getElementById("nuevoProductoStockMinimo").value;
             const unidad =
                 document.getElementById("nuevoProductoUnidad").value.trim();
             const categoria =
@@ -642,7 +622,6 @@
                         nombre,
                         cantidad,
                         precio_unitario: precioUnitario,
-                        stock_minimo: stockMinimo,
                         unidad,
                         categoria
                     })
@@ -814,7 +793,6 @@
             document.getElementById("editarInventarioNombre").value = boton.dataset.nombre;
             document.getElementById("editarInventarioCategoria").value = boton.dataset.categoria;
             document.getElementById("editarInventarioUnidad").value = boton.dataset.unidad;
-            document.getElementById("editarInventarioStockMinimo").value = boton.dataset.stockMinimo;
             document.getElementById("editarInventarioPrecio").value = boton.dataset.precioUnitario;
             document.getElementById("editarInventarioActivo").checked =
                 boton.dataset.activo === "true";
@@ -854,7 +832,6 @@
                         nombre: document.getElementById("editarInventarioNombre").value.trim(),
                         categoria: document.getElementById("editarInventarioCategoria").value.trim(),
                         unidad: document.getElementById("editarInventarioUnidad").value.trim(),
-                        stock_minimo: document.getElementById("editarInventarioStockMinimo").value,
                         precio_unitario: document.getElementById("editarInventarioPrecio").value,
                         activo,
                         archivado

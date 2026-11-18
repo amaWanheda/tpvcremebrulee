@@ -860,7 +860,6 @@ with app.app_context():
         for columna in inspect(db.engine).get_columns("inventario")
     }
     for columna, definicion in (
-        ("stock_minimo", "FLOAT NOT NULL DEFAULT 0"),
         ("activo", "BOOLEAN NOT NULL DEFAULT TRUE"),
         ("archivado", "BOOLEAN NOT NULL DEFAULT FALSE")
     ):
@@ -1847,7 +1846,6 @@ def editar_inventario_superadmin(inventario_id):
             "nombre",
             "categoria",
             "unidad",
-            "stock_minimo",
             "precio_unitario",
             "activo",
             "archivado"
@@ -1897,23 +1895,18 @@ def editar_inventario_superadmin(inventario_id):
             }), 400
         item.unidad = unidad.strip()
 
-    for clave, etiqueta in (
-        ("stock_minimo", "El stock mínimo"),
-        ("precio_unitario", "El precio unitario")
-    ):
-        if clave in data:
-            try:
-                valor = parsear_float(data[clave], etiqueta, minimo=0)
-            except ValueError as exc:
-                return jsonify({
-                    "ok": False,
-                    "mensaje": str(exc)
-                }), 400
-            setattr(
-                item,
-                clave,
-                valor
+    if "precio_unitario" in data:
+        try:
+            item.precio_unitario = parsear_float(
+                data["precio_unitario"],
+                "El precio unitario",
+                minimo=0
             )
+        except ValueError as exc:
+            return jsonify({
+                "ok": False,
+                "mensaje": str(exc)
+            }), 400
 
     if "activo" in data:
         if not isinstance(data["activo"], bool):
@@ -1939,7 +1932,6 @@ def editar_inventario_superadmin(inventario_id):
             "nombre",
             "categoria",
             "unidad",
-            "stock_minimo",
             "precio_unitario",
             "activo",
             "archivado"
@@ -2016,7 +2008,6 @@ def eliminar_inventario_superadmin(inventario_id):
             "categoria",
             "unidad",
             "stock",
-            "stock_minimo",
             "precio_unitario",
             "activo",
             "archivado"
@@ -3104,11 +3095,6 @@ def crear_item_inventario():
             "El valor unitario",
             minimo=0
         )
-        stock_minimo = parsear_float(
-            data.get("stock_minimo", 0),
-            "El stock mínimo",
-            minimo=0
-        )
     except ValueError as exc:
 
         return jsonify({
@@ -3181,8 +3167,7 @@ def crear_item_inventario():
         categoria=categoria,
         unidad=unidad,
         precio_compra=precio_unitario * cantidad,
-        precio_unitario=precio_unitario,
-        stock_minimo=stock_minimo
+        precio_unitario=precio_unitario
     )
 
     db.session.add(item)
@@ -3212,7 +3197,6 @@ def crear_item_inventario():
                     "categoria",
                     "unidad",
                     "stock",
-                    "stock_minimo",
                     "precio_unitario",
                     "activo",
                     "archivado"

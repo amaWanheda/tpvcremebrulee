@@ -68,7 +68,6 @@ def test_roles_no_superadmin_reciben_403_en_api_protegida(rol, recurso):
             unidad="kg",
             precio_compra=0,
             precio_unitario=0,
-            stock_minimo=0,
         )
         payload = {"nombre": "Harina modificada"}
     else:
@@ -115,7 +114,6 @@ def test_vistas_administrativas_renderizan_para_superadmin():
             unidad="kg",
             precio_compra=0,
             precio_unitario=0,
-            stock_minimo=0,
         ),
     ])
     db.session.commit()
@@ -130,6 +128,10 @@ def test_vistas_administrativas_renderizan_para_superadmin():
     ):
         respuesta = cliente.get(ruta)
         assert respuesta.status_code == 200, ruta
+        if ruta == "/inventario":
+            html = respuesta.get_data(as_text=True)
+            assert "Stock mínimo" not in html
+            assert "stock_minimo" not in html
 
 
 def test_admin_accede_a_equipo_y_ve_solo_acciones_permitidas():
@@ -296,7 +298,6 @@ def test_admin_puede_agregar_inventario_y_ajustar_stock_y_precio():
         unidad="kg",
         precio_compra=20,
         precio_unitario=10,
-        stock_minimo=0,
     )
     db.session.add(articulo)
     db.session.commit()
@@ -311,7 +312,6 @@ def test_admin_puede_agregar_inventario_y_ajustar_stock_y_precio():
             "categoria": "Insumos",
             "cantidad": 1,
             "precio_unitario": 5,
-            "stock_minimo": 0,
         },
     )
     ajustar_stock = cliente.post(
@@ -360,7 +360,6 @@ def test_cambio_solo_de_precio_se_registra_y_aparece_en_historial():
         unidad="kg",
         precio_compra=20,
         precio_unitario=10,
-        stock_minimo=0,
     )
     db.session.add(articulo)
     db.session.commit()
@@ -609,7 +608,6 @@ def test_no_permite_eliminar_inventario_con_ajustes():
         unidad="kg",
         precio_compra=0,
         precio_unitario=0,
-        stock_minimo=0,
     )
     db.session.add(articulo)
     db.session.flush()
