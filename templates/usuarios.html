@@ -546,7 +546,7 @@ async function crearUsuario() {
         return;
     }
 
-    const confirmacion = confirm(
+    const confirmacion = await confirmarAccion(
 
         "¿Quieres crear este usuario?\n\n" +
 
@@ -969,14 +969,16 @@ async function gestionarUsuario(evento) {
     }
 
     if (accion === "eliminar") {
-        if (!confirm(
-            "¿Eliminar este usuario por completo? Esta acción no se puede deshacer."
+        if (!await confirmarAccion(
+            "¿Eliminar este usuario por completo? Esta acción no se puede deshacer.",
+            {destructiva: true}
         )) {
             return;
         }
     } else if (accion === "archivar") {
-        if (!confirm(
-            "¿Archivar y desactivar este usuario? Sus movimientos se conservarán."
+        if (!await confirmarAccion(
+            "¿Archivar y desactivar este usuario? Sus movimientos se conservarán.",
+            {destructiva: true}
         )) {
             return;
         }
@@ -984,7 +986,10 @@ async function gestionarUsuario(evento) {
         const nuevoEstado = boton.dataset.activo === "true";
         const accionTexto = nuevoEstado ? "activar" : "desactivar";
 
-        if (!confirm(`¿Quieres ${accionTexto} este usuario?`)) {
+        if (!await confirmarAccion(
+            `¿Quieres ${accionTexto} este usuario?`,
+            {destructiva: !nuevoEstado}
+        )) {
             return;
         }
     }
@@ -1218,7 +1223,9 @@ document.getElementById("formularioEditarUsuario").addEventListener(
             (estadoAnterior && !payload.activo) ||
             (eraSuperAdmin && payload.rol !== "SuperAdmin")
         ) {
-            if (!confirm("El cambio cerrará las sesiones del usuario. ¿Deseas continuar?")) {
+            if (!await confirmarAccion(
+                "El cambio cerrará las sesiones del usuario. ¿Deseas continuar?"
+            )) {
                 return;
             }
         }

@@ -7,6 +7,7 @@
         💵 Caja
     </h1>
     {% if rol in ["SuperAdmin", "Administrador", "Cajero"] %}
+    <div class="dashboard-header-actions d-flex flex-wrap align-items-center gap-2">
     <button
         type="button"
         class="btn btn-outline-primary position-relative"
@@ -15,15 +16,24 @@
         data-bs-toggle="offcanvas"
         data-bs-target="#bandejaTransferencias"
         aria-controls="bandejaTransferencias"
-        aria-label="Abrir bandeja de cuentas transferidas"
+        aria-label="Cuentas recibidas"
     >
         <span aria-hidden="true">📥</span>
-        <span class="d-none d-sm-inline"></span>
         <span
             id="contadorTransferencias"
             class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
         >0</span>
     </button>
+    {% if rol == "Cajero" %}
+    <a
+        class="btn btn-outline-secondary"
+        href="/logout"
+        data-confirm-navigation="¿Quieres cerrar la sesión?"
+    >
+        Salir
+    </a>
+    {% endif %}
+    </div>
     {% endif %}
 </div>
 

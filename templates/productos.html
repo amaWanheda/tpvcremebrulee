@@ -579,7 +579,7 @@ async function confirmarCreacionProducto() {
         return;
     }
 
-    const confirmacion = confirm(
+    const confirmacion = await confirmarAccion(
 
         "¿Quieres crear este producto?\n\n" +
 
@@ -777,7 +777,7 @@ async function guardarPrecioProducto(
         return;
     }
 
-    const confirmacion = confirm(
+    const confirmacion = await confirmarAccion(
 
         "¿Quieres actualizar el precio?\n\n" +
 
@@ -840,8 +840,9 @@ async function desactivarProducto(
     productoId
 ) {
 
-    const confirmacion = confirm(
-        "¿Quieres desactivar este producto?"
+    const confirmacion = await confirmarAccion(
+        "¿Quieres desactivar este producto?",
+        {destructiva: true}
     );
 
     if (!confirmacion) {
@@ -880,7 +881,7 @@ async function activarProducto(
     productoId
 ) {
 
-    const confirmacion = confirm(
+    const confirmacion = await confirmarAccion(
         "¿Quieres activar este producto?"
     );
 
@@ -974,7 +975,10 @@ formularioEditarProducto.addEventListener("submit", async evento => {
 document.querySelectorAll("[data-producto-eliminar]").forEach(boton => {
     boton.addEventListener("click", async () => {
         const id = boton.dataset.productoEliminar;
-        if (!confirm("¿Eliminar este producto? Esta acción no se puede deshacer.")) {
+        if (!await confirmarAccion(
+            "¿Eliminar este producto? Esta acción no se puede deshacer.",
+            {destructiva: true}
+        )) {
             return;
         }
         boton.disabled = true;

@@ -866,9 +866,10 @@ async function cambiarCantidadCuenta(
 }
 
 async function cancelarCuenta(cuentaId) {
-    const confirmado = confirm(
+    const confirmado = await confirmarAccion(
         "¿Quieres cancelar esta cuenta? " +
-        "Los productos pendientes se perderán."
+        "Los productos pendientes se perderán.",
+        {destructiva: true}
     );
 
     if (!confirmado) {

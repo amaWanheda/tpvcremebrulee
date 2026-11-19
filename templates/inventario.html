@@ -833,7 +833,10 @@
             if (
                 original.dataset.activo === "true" &&
                 (!activo || archivado) &&
-                !confirm("¿Confirmas la desactivación o archivo del artículo?")
+                !await confirmarAccion(
+                    "¿Confirmas la desactivación o archivo del artículo?",
+                    {destructiva: true}
+                )
             ) {
                 return;
             }
@@ -872,7 +875,10 @@
 
     document.querySelectorAll("[data-eliminar-inventario]").forEach(boton => {
         boton.addEventListener("click", async () => {
-            if (!confirm("¿Eliminar este artículo sin movimientos? Esta acción no se puede deshacer.")) {
+            if (!await confirmarAccion(
+                "¿Eliminar este artículo sin movimientos? Esta acción no se puede deshacer.",
+                {destructiva: true}
+            )) {
                 return;
             }
             boton.disabled = true;
@@ -898,7 +904,10 @@
 
     document.querySelectorAll("[data-archivar-inventario]").forEach(boton => {
         boton.addEventListener("click", async () => {
-            if (!confirm("¿Archivar este artículo? Se conservará su historial.")) {
+            if (!await confirmarAccion(
+                "¿Archivar este artículo? Se conservará su historial.",
+                {destructiva: true}
+            )) {
                 return;
             }
             boton.disabled = true;

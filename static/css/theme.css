@@ -589,6 +589,96 @@ textarea.form-control {
     overflow-wrap: anywhere;
 }
 
+.cb-confirmation-layer {
+    position: fixed;
+    z-index: 2000;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 12px;
+    background: rgba(23, 11, 13, .58);
+}
+
+.cb-confirmation-layer[hidden] {
+    display: none;
+}
+
+.cb-confirmation-dialog {
+    display: flex;
+    width: min(100%, 480px);
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid rgba(103, 8, 25, .12);
+    border-radius: var(--brand-radius);
+    background: var(--brand-surface);
+    box-shadow: var(--brand-shadow-lg);
+}
+
+.cb-confirmation-header {
+    display: flex;
+    min-height: 68px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .8rem 1.25rem;
+    border-bottom: 1px solid rgba(233, 181, 83, .35);
+    background: linear-gradient(110deg, var(--brand-wine), var(--brand-wine-dark));
+    color: #fffdfb;
+}
+
+.cb-confirmation-header .modal-title {
+    margin: 0;
+    color: var(--brand-gold);
+}
+
+.cb-confirmation-close {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    padding: 0;
+    border-radius: 10px;
+    filter: invert(1) grayscale(100%) brightness(1.7);
+}
+
+.cb-confirmation-body {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1.25rem;
+}
+
+.cb-confirmation-message {
+    min-height: 1.5em;
+    white-space: pre-line;
+}
+
+.cb-confirmation-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: .5rem;
+    padding: .85rem 1.25rem;
+    border-top: 1px solid var(--brand-line);
+    background: #fcf8f5;
+}
+
+.cb-confirmation-dialog :focus-visible {
+    outline: 3px solid var(--brand-gold);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+
+@media (max-width: 575.98px) {
+    .cb-confirmation-dialog {
+        width: 100%;
+    }
+
+    .cb-confirmation-footer > .btn {
+        flex: 1 1 0;
+    }
+}
+
 .modal-body .alert,
 .modal-body small.d-block,
 #resumenAjuste,
@@ -824,10 +914,17 @@ textarea.form-control {
 }
 
 .dashboard-header [data-dashboard-inbox] {
-    width: 48px;
-    height: 48px;
-    padding: 0;
+    min-height: 48px;
+    padding: 0 .9rem;
     font-size: 1.15rem;
+}
+
+.dashboard-header-actions {
+    justify-content: flex-end;
+}
+
+.dashboard-header-actions [data-dashboard-inbox] {
+    width: auto;
 }
 
 .dashboard-caja-shell,
@@ -1506,5 +1603,23 @@ textarea.form-control {
         transition-duration: .01ms !important;
         animation-duration: .01ms !important;
         animation-iteration-count: 1 !important;
+    }
+}
+
+.contenido-cajero {
+    width: 100%;
+    margin: 0 !important;
+    padding: 32px;
+}
+
+@media (max-width: 1365.98px) {
+    .contenido-cajero {
+        padding: 24px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .contenido-cajero {
+        padding: 18px 12px;
     }
 }

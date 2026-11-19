@@ -712,7 +712,7 @@ async function confirmarSalidaFondo() {
     }
 
     const confirmacion =
-        confirm(
+        await confirmarAccion(
             `¿Registrar la salida de ${formatoDinero(valor)} desde ${origenFondo}?\n\n` +
             `Concepto: ${concepto}\nCategoría: ${categoria}`
         );
@@ -964,7 +964,7 @@ async function registrarTransferenciaFondo() {
         );
         return;
     }
-    if (!confirm(
+    if (!await confirmarAccion(
         `¿Confirmas transferir ${formatoDinero(valor)} de ${origen} a ${destino}?\n\n${concepto}`
     )) {
         return;
@@ -1032,7 +1032,7 @@ async function registrarConciliacionFondo() {
         );
         return;
     }
-    if (!confirm("¿Guardar esta comprobación de saldos en el historial de auditoría?")) {
+    if (!await confirmarAccion("¿Guardar esta comprobación de saldos en el historial de auditoría?")) {
         return;
     }
 
