@@ -1,47 +1,35 @@
 import hmac
 import os
 import secrets
-from functools import wraps
-
-from flask import (
-    Flask,
-    render_template,
-    request,
-    jsonify,
-    redirect,
-    session,
-    url_for
-)
-from models import (
-    db,
-    Producto,
-    Venta,
-    Gasto,
-    Caja,
-    Inventario,
-    Compra,
-    Consumo,
-    Usuario,
-    Cuenta,
-    TransferenciaCuenta,
-    DetalleCuenta,
-    AjusteInventario,
-    MovimientoFondo,
-    TransferenciaFondo,
-    ConciliacionFondo,
-    Auditoria,
-    VersionSesionUsuario
-)
-
 from datetime import date, datetime, timedelta
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from functools import wraps
 from math import isfinite
+
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy import case, func, inspect, literal, or_, text, union_all
 from sqlalchemy.exc import SQLAlchemyError
+from werkzeug.security import check_password_hash, generate_password_hash
 
-from werkzeug.security import (
-    generate_password_hash,
-    check_password_hash
+from models import (
+    AjusteInventario,
+    Auditoria,
+    Caja,
+    Compra,
+    ConciliacionFondo,
+    Consumo,
+    Cuenta,
+    DetalleCuenta,
+    Gasto,
+    Inventario,
+    MovimientoFondo,
+    Producto,
+    TransferenciaCuenta,
+    TransferenciaFondo,
+    Usuario,
+    Venta,
+    VersionSesionUsuario,
+    db,
 )
 
 app = Flask(__name__)
@@ -265,7 +253,7 @@ def decimal_fondo(valor):
 def parsear_decimal_fondo(valor, nombre_campo, *, minimo=None):
 
     if isinstance(valor, bool):
-        raise ValueError(f"{nombre_campo} no es válido")
+        raise ValueError(f"{nombre_campo} no es válido")  # noqa: TRY004
 
     try:
         numero = Decimal(str(valor)).quantize(
@@ -2127,8 +2115,7 @@ def pantalla_productos():
     por_pagina = 8
 
     if pagina < 1:
-
-        pagina = 1
+        pagina = max(pagina, 1)
 
     consulta = Producto.query
 
@@ -2152,9 +2139,7 @@ def pantalla_productos():
         ) // por_pagina
     )
 
-    if pagina > total_paginas:
-
-        pagina = total_paginas
+    pagina = min(pagina, total_paginas)
 
     productos = consulta.offset(
         (pagina - 1) * por_pagina
