@@ -134,6 +134,44 @@ def test_vistas_administrativas_renderizan_para_superadmin():
             assert "stock_minimo" not in html
 
 
+def test_filtro_de_producto_actualiza_la_lista_y_el_selector():
+    superadmin = crear_usuario("SuperAdmin")
+    producto_filtrado = Producto(
+        nombre="Producto elegido",
+        precio=100,
+        categoria="Otros",
+    )
+    producto_no_filtrado = Producto(
+        nombre="Producto oculto",
+        precio=200,
+        categoria="Otros",
+    )
+    db.session.add_all([producto_filtrado, producto_no_filtrado])
+    db.session.commit()
+    cliente = app.test_client()
+    iniciar_sesion(cliente, superadmin)
+
+    respuesta = cliente.get(
+        "/productos?producto={}".format(producto_filtrado.id)
+    )
+    html = respuesta.get_data(as_text=True)
+    filas = html.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+
+    assert respuesta.status_code == 200
+    assert "Producto elegido" in filas
+    assert "Producto oculto" not in filas
+    assert (
+        "document.getElementById('filtroCategoriaProducto').value=''; "
+        "this.form.submit()"
+    ) in html
+    assert (
+        "document.getElementById('filtroProducto').value=''; "
+        "this.form.submit()"
+    ) in html
+    assert 'value="{}"'.format(producto_filtrado.id) in html
+    assert "selected" in html
+
+
 def test_admin_accede_a_equipo_y_ve_solo_acciones_permitidas():
     admin = crear_usuario("Administrador")
     cajero = crear_usuario("Cajero")

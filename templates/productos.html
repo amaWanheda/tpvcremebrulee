@@ -133,14 +133,15 @@
             >
                 <div>
                     <label for="filtroCategoriaProducto" class="form-label mb-1">
-                        Filtrar por categoría
+                        Categoría
                     </label>
                     <select
                         id="filtroCategoriaProducto"
                         name="categoria"
                         class="form-select"
+                        onchange="document.getElementById('filtroProducto').value=''; this.form.submit()"
                     >
-                        <option value="">Todas las categorías</option>
+                        <option value="">Todas</option>
                         {% for categoria_existente in categorias %}
                         <option
                             value="{{ categoria_existente }}"
@@ -151,10 +152,28 @@
                         {% endfor %}
                     </select>
                 </div>
-                <button type="submit" class="btn btn-dark">
-                    Filtrar
-                </button>
-                {% if categoria_actual %}
+                <div>
+                    <label for="filtroProducto" class="form-label mb-1">
+                        Producto
+                    </label>
+                    <select
+                        id="filtroProducto"
+                        name="producto"
+                        class="form-select"
+                        onchange="document.getElementById('filtroCategoriaProducto').value=''; this.form.submit()"
+                    >
+                        <option value="">Todos</option>
+                        {% for producto_filtro in productos_filtro %}
+                        <option
+                            value="{{ producto_filtro.id }}"
+                            {% if producto_filtro.id|string == producto_actual_id %}selected{% endif %}
+                        >
+                            {{ producto_filtro.nombre }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% if categoria_actual or producto_actual_id %}
                 <a
                     href="{{ url_for('pantalla_productos') }}"
                     class="btn btn-outline-secondary"
@@ -425,7 +444,8 @@
                 href="{{ url_for(
                     'pantalla_productos',
                     pagina=pagina_actual - 1,
-                    categoria=categoria_actual
+                    categoria=categoria_actual,
+                    producto=producto_actual_id
                 ) }}"
             >
                 «
@@ -450,7 +470,8 @@
                 href="{{ url_for(
                     'pantalla_productos',
                     pagina=numero,
-                    categoria=categoria_actual
+                    categoria=categoria_actual,
+                    producto=producto_actual_id
                 ) }}"
             >
                 {{ numero }}
@@ -472,7 +493,8 @@
                 href="{{ url_for(
                     'pantalla_productos',
                     pagina=pagina_actual + 1,
-                    categoria=categoria_actual
+                    categoria=categoria_actual,
+                    producto=producto_actual_id
                 ) }}"
             >
                 »

@@ -2112,6 +2112,25 @@ def pantalla_productos():
     if categoria_actual not in categorias:
         categoria_actual = ""
 
+    producto_actual_id = request.args.get(
+        "producto",
+        default="",
+        type=str
+    ).strip()
+    producto_actual = None
+
+    if producto_actual_id:
+        try:
+            producto_actual = db.session.get(
+                Producto,
+                int(producto_actual_id)
+            )
+        except ValueError:
+            producto_actual = None
+
+    if producto_actual is None:
+        producto_actual_id = ""
+
     por_pagina = 8
 
     if pagina < 1:
@@ -2119,7 +2138,11 @@ def pantalla_productos():
 
     consulta = Producto.query
 
-    if categoria_actual:
+    if producto_actual:
+        consulta = consulta.filter_by(
+            id=producto_actual.id
+        )
+    elif categoria_actual:
         consulta = consulta.filter_by(
             categoria=categoria_actual
         )
@@ -2152,6 +2175,10 @@ def pantalla_productos():
         productos=productos,
         categorias=categorias,
         categoria_actual=categoria_actual,
+        productos_filtro=Producto.query.order_by(
+            Producto.nombre
+        ).all(),
+        producto_actual_id=producto_actual_id,
         pagina_actual=pagina,
         total_paginas=total_paginas,
         total_registros=total_registros,

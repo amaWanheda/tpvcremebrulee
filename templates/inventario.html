@@ -59,7 +59,7 @@
                         class="form-select"
                         onchange="document.getElementById('filtroCategoria').value=''; this.form.submit()"
                     >
-                        <option value="">Todo el inventario</option>
+                        <option value="">Todos</option>
                         {% for producto in productos_filtro %}
                         <option
                             value="{{ producto.id }}"
