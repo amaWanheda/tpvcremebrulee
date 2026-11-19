@@ -94,6 +94,29 @@
             </form>
         </div>
 
+        <div class="border rounded p-3 mb-4 bg-light">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h3 class="h6 mb-0">Valor total de todo el inventario</h3>
+                <strong class="fs-4 text-success cb-money">
+                    {{ formato_cop(balance_total_inventario) }}
+                </strong>
+            </div>
+            {% if producto_balance or categoria_actual %}
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-1">
+                <span class="small fw-semibold text-secondary">
+                    {% if producto_balance %}
+                    Valor total de {{ producto_balance.nombre }}
+                    {% else %}
+                    Valor total de {{ categoria_actual }}
+                    {% endif %}
+                </span>
+                <strong class="fs-6 text-secondary cb-money">
+                    {{ formato_cop(balance_inventario) }}
+                </strong>
+            </div>
+            {% endif %}
+        </div>
+
         {% if inventario %}
         <div class="table-responsive">
             <table class="table table-hover align-middle">
@@ -216,28 +239,6 @@
             {% endif %}
         </div>
         {% endif %}
-
-        <div class="border rounded p-3 mt-4 bg-light">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div>
-                    <h3 class="h6 mb-1">
-                        {% if producto_balance %}
-                        Valor total de {{ producto_balance.nombre }}
-                        {% elif categoria_actual %}
-                        Valor total de la categoría {{ categoria_actual }}
-                        {% else %}
-                        Valor total de todo el inventario
-                        {% endif %}
-                    </h3>
-                    <span class="small text-muted">
-                        Calculado con el stock y el valor unitario actuales.
-                    </span>
-                </div>
-                <strong class="fs-4 text-success cb-money">
-                    {{ formato_cop(balance_inventario) }}
-                </strong>
-            </div>
-        </div>
 
         {% if total_paginas > 1 %}
         <nav class="mt-4" aria-label="Páginas del inventario">

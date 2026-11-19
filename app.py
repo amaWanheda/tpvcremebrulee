@@ -2953,6 +2953,13 @@ def pantalla_inventario():
 
     balance_inventario = balance_consulta.scalar() or 0
 
+    balance_total_inventario = db.session.query(
+        func.coalesce(
+            func.sum(Inventario.stock * Inventario.precio_unitario),
+            0
+        )
+    ).scalar() or 0
+
     return render_template(
         "inventario.html",
         inventario=inventario,
@@ -2964,6 +2971,7 @@ def pantalla_inventario():
         producto_actual_id=producto_actual_id,
         producto_balance=producto_balance,
         balance_inventario=balance_inventario,
+        balance_total_inventario=balance_total_inventario,
         pagina_actual=pagina,
         total_paginas=total_paginas,
         total_registros=total_registros,

@@ -351,6 +351,51 @@ def test_admin_puede_agregar_inventario_y_ajustar_stock_y_precio():
     assert db.session.get(Inventario, articulo.id).categoria == "Insumos"
 
 
+def test_inventario_muestra_total_general_y_total_de_categoria():
+    superadmin = crear_usuario("SuperAdmin")
+    db.session.add_all([
+        Inventario(
+            nombre="Harina",
+            stock=2,
+            categoria="Insumos",
+            unidad="kg",
+            precio_compra=1000,
+            precio_unitario=1000,
+        ),
+        Inventario(
+            nombre="Azúcar",
+            stock=3,
+            categoria="Insumos",
+            unidad="kg",
+            precio_compra=500,
+            precio_unitario=500,
+        ),
+        Inventario(
+            nombre="Caja",
+            stock=1,
+            categoria="Empaques",
+            unidad="unidad",
+            precio_compra=4000,
+            precio_unitario=4000,
+        ),
+    ])
+    db.session.commit()
+
+    cliente = app.test_client()
+    iniciar_sesion(cliente, superadmin)
+    respuesta = cliente.get("/inventario?categoria=Insumos")
+    html = respuesta.get_data(as_text=True)
+
+    assert respuesta.status_code == 200
+    assert "Valor total de todo el inventario" in html
+    assert "Valor total de Insumos" in html
+    assert "7.500 COP" in html
+    assert "3.500 COP" in html
+    assert html.index("Valor total de todo el inventario") < html.index(
+        "<thead>"
+    )
+
+
 def test_cambio_solo_de_precio_se_registra_y_aparece_en_historial():
     admin = crear_usuario("Administrador")
     articulo = Inventario(
