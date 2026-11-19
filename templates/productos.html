@@ -572,9 +572,12 @@ async function confirmarCreacionProducto() {
         precio <= 0
     ) {
 
-        alert(
-            "Completa el nombre, una categoría válida y un precio mayor que cero"
-        );
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Completa el nombre, una categoría válida y un precio mayor que cero",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
@@ -643,17 +646,23 @@ async function crearProducto(
         !resultado.ok
     ) {
 
-        alert(
-            resultado.mensaje ||
-            "No se pudo crear el producto"
-        );
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+            "No se pudo crear el producto",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
 
-    alert(
-        "Producto creado correctamente"
-    );
+    await mostrarAviso({
+            tipo: "exito",
+            titulo: "Operación completada",
+            mensaje: "Producto creado correctamente",
+            textoBoton: "Aceptar"
+        });
 
     location.reload();
 }
@@ -770,9 +779,12 @@ async function guardarPrecioProducto(
         precio <= 0
     ) {
 
-        alert(
-            "El precio debe ser mayor que cero"
-        );
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "El precio debe ser mayor que cero",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
@@ -820,17 +832,23 @@ async function guardarPrecioProducto(
         !resultado.ok
     ) {
 
-        alert(
-            resultado.mensaje ||
-            "No se pudo actualizar el precio"
-        );
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+            "No se pudo actualizar el precio",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
 
-    alert(
-        "Precio actualizado correctamente"
-    );
+    await mostrarAviso({
+            tipo: "exito",
+            titulo: "Operación completada",
+            mensaje: "Precio actualizado correctamente",
+            textoBoton: "Aceptar"
+        });
 
     location.reload();
 }
@@ -865,10 +883,13 @@ async function desactivarProducto(
         !resultado.ok
     ) {
 
-        alert(
-            resultado.mensaje ||
-            "No se pudo desactivar el producto"
-        );
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+            "No se pudo desactivar el producto",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
@@ -905,10 +926,13 @@ async function activarProducto(
         !resultado.ok
     ) {
 
-        alert(
-            resultado.mensaje ||
-            "No se pudo activar el producto"
-        );
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+            "No se pudo activar el producto",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
@@ -988,13 +1012,23 @@ document.querySelectorAll("[data-producto-eliminar]").forEach(boton => {
             });
             const resultado = await response.json();
             if (!response.ok || !resultado.ok) {
-                alert(resultado.mensaje || "No se pudo eliminar el producto.");
+                await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje || "No se pudo eliminar el producto.",
+            textoBoton: "Entendido"
+        });
                 return;
             }
             location.reload();
         } catch (errorSolicitud) {
             console.error("Error al eliminar el producto:", errorSolicitud);
-            alert("No se pudo conectar con el servidor.");
+            await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: "No se pudo conectar con el servidor.",
+            textoBoton: "Entendido"
+        });
         } finally {
             boton.disabled = false;
         }

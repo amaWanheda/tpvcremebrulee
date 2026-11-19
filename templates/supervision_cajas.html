@@ -935,10 +935,13 @@ async function cargarDetalleCaja(
         !resultado.ok
     ) {
 
-        alert(
-            resultado.mensaje ||
-            "No se pudo cargar la caja"
-        );
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+            "No se pudo cargar la caja",
+            textoBoton: "Entendido"
+        });
 
         return;
     }

@@ -113,6 +113,9 @@
     </button>
 </main>
 
+{% include "_dialogos.html" %}
+<script src="{{ url_for('static', filename='js/dialogos.js') }}"></script>
+
 <script>
 
 async function crear(){
@@ -139,18 +142,24 @@ async function crear(){
 
     if(!nombre){
 
-        alert(
-            "Escribe el nombre del SuperAdmin"
-        );
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Escribe el nombre del SuperAdmin",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
 
     if(password !== confirmacion){
 
-        alert(
-            "Las contraseñas no coinciden"
-        );
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Las contraseñas no coinciden",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
@@ -180,19 +189,25 @@ async function crear(){
 
     if(!response.ok || !resultado.ok){
 
-        alert(
-            resultado.mensaje ||
-            "No se pudo completar la configuración inicial"
-        );
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+            "No se pudo completar la configuración inicial",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
 
     if(resultado.ok){
 
-        alert(
-            "SuperAdmin creado"
-        );
+        await mostrarAviso({
+            tipo: "exito",
+            titulo: "Operación completada",
+            mensaje: "SuperAdmin creado",
+            textoBoton: "Aceptar"
+        });
 
         location.href =
             "/login";

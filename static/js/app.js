@@ -43,10 +43,15 @@ function actualizarTotales() {
         formato(ventas - gastos);
 }
 
-function mostrarModalNuevaCuenta() {
+async function mostrarModalNuevaCuenta() {
 
     if (!cajaAbierta) {
-        alert("Debes abrir tu caja antes de crear una cuenta");
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Debes abrir tu caja antes de crear una cuenta",
+            textoBoton: "Entendido"
+        });
         return;
     }
 
@@ -68,7 +73,12 @@ function mostrarModalNuevaCuenta() {
 async function crearCuenta() {
 
     if (!cajaAbierta) {
-        alert("Debes abrir tu caja antes de crear una cuenta");
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Debes abrir tu caja antes de crear una cuenta",
+            textoBoton: "Entendido"
+        });
         return;
     }
 
@@ -78,9 +88,12 @@ async function crearCuenta() {
 
     if (!nombre || nombre.length > 100) {
 
-        alert(
-            "Escribe un nombre de cuenta de hasta 100 caracteres"
-        );
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Escribe un nombre de cuenta de hasta 100 caracteres",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
@@ -109,10 +122,13 @@ async function crearCuenta() {
         !resultado.ok
     ) {
 
-        alert(
-            resultado.mensaje ||
-            "No se pudo crear la cuenta"
-        );
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+            "No se pudo crear la cuenta",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
@@ -416,7 +432,12 @@ async function confirmarTransferenciaCuenta() {
         !cuentaSeleccionadaParaTransferir ||
         !document.getElementById("destinatarioCuenta").value
     ) {
-        alert("Selecciona un usuario para transferir la cuenta.");
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Selecciona un usuario para transferir la cuenta.",
+            textoBoton: "Entendido"
+        });
         return;
     }
 
@@ -442,9 +463,12 @@ async function confirmarTransferenciaCuenta() {
         const resultado = await response.json();
 
         if (!response.ok || !resultado.ok) {
-            alert(
-                resultado.mensaje || "No se pudo enviar la cuenta."
-            );
+            await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje || "No se pudo enviar la cuenta.",
+            textoBoton: "Entendido"
+        });
             return;
         }
 
@@ -453,10 +477,20 @@ async function confirmarTransferenciaCuenta() {
         ).hide();
         cuentaSeleccionadaParaTransferir = null;
         await cargarCuentas();
-        alert(resultado.mensaje);
+        await mostrarAviso({
+            tipo: "exito",
+            titulo: "Cuenta transferida",
+            mensaje: resultado.mensaje,
+            textoBoton: "Entendido"
+        });
     } catch (errorEnvio) {
         console.error("Error al transferir la cuenta:", errorEnvio);
-        alert("No se pudo enviar la cuenta. Revisa tu conexión e inténtalo nuevamente.");
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: "No se pudo enviar la cuenta. Revisa tu conexión e inténtalo nuevamente.",
+            textoBoton: "Entendido"
+        });
     } finally {
         boton.disabled = false;
         boton.textContent = "Confirmar envío";
@@ -565,9 +599,12 @@ async function aceptarTransferenciaCuenta(transferenciaId, boton) {
         const resultado = await response.json();
 
         if (!response.ok || !resultado.ok) {
-            alert(
-                resultado.mensaje || "No se pudo aceptar la cuenta."
-            );
+            await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje || "No se pudo aceptar la cuenta.",
+            textoBoton: "Entendido"
+        });
             return;
         }
 
@@ -575,10 +612,20 @@ async function aceptarTransferenciaCuenta(transferenciaId, boton) {
             cargarCuentas(),
             cargarTransferenciasRecibidas()
         ]);
-        alert(resultado.mensaje);
+        await mostrarAviso({
+            tipo: "exito",
+            titulo: "Cuenta aceptada",
+            mensaje: resultado.mensaje,
+            textoBoton: "Entendido"
+        });
     } catch (errorAceptacion) {
         console.error("Error al aceptar la cuenta transferida:", errorAceptacion);
-        alert("No se pudo aceptar la cuenta. Revisa tu conexión e inténtalo nuevamente.");
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: "No se pudo aceptar la cuenta. Revisa tu conexión e inténtalo nuevamente.",
+            textoBoton: "Entendido"
+        });
     } finally {
         boton.disabled = false;
     }
@@ -632,10 +679,13 @@ async function agregarProductoACuenta(
             resultado
         );
 
-        alert(
-            resultado.mensaje ||
-            "No se pudo añadir el producto"
-        );
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+            "No se pudo añadir el producto",
+            textoBoton: "Entendido"
+        });
 
         return false;
     }
@@ -854,10 +904,13 @@ async function cambiarCantidadCuenta(
         !resultado.ok
     ) {
 
-        alert(
-            resultado.mensaje ||
-            "No se pudo cambiar la cantidad"
-        );
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+            "No se pudo cambiar la cantidad",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
@@ -892,10 +945,13 @@ async function cancelarCuenta(cuentaId) {
         !resultado.ok
     ) {
 
-        alert(
-            resultado.mensaje ||
-            "No se pudo cancelar la cuenta"
-        );
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+            "No se pudo cancelar la cuenta",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
@@ -958,7 +1014,7 @@ function transicionarModalCobro(modalActualId, modalSiguienteId) {
     bootstrap.Modal.getInstance(modalActual).hide();
 }
 
-function continuarSeleccionMetodosPago() {
+async function continuarSeleccionMetodosPago() {
 
     const opciones = [
         ["metodoEfectivo", "Efectivo"],
@@ -971,7 +1027,12 @@ function continuarSeleccionMetodosPago() {
         .map(([, metodo]) => metodo);
 
     if (metodosPagoSeleccionados.length === 0) {
-        alert("Selecciona al menos un método de pago");
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Selecciona al menos un método de pago",
+            textoBoton: "Entendido"
+        });
         return;
     }
 
@@ -1013,14 +1074,19 @@ function volverASeleccionMetodosPago() {
     );
 }
 
-function continuarEfectivoRecibido() {
+async function continuarEfectivoRecibido() {
 
     const input = document.getElementById("efectivoRecibidoCuenta");
     const valor = input.value.trim();
     const recibido = valor ? Number(valor) : NaN;
 
     if (!Number.isFinite(recibido) || recibido <= 0) {
-        alert("Ingresa cuánto efectivo te entregó el cliente");
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Ingresa cuánto efectivo te entregó el cliente",
+            textoBoton: "Entendido"
+        });
         input.focus();
         return;
     }
@@ -1031,9 +1097,12 @@ function continuarEfectivoRecibido() {
             Math.round(efectivoRecibidoCuenta * 100) <
             Math.round(totalCuentaSeleccionadaCobro * 100)
         ) {
-            alert(
-                "El efectivo recibido no alcanza para pagar la cuenta. Vuelve atrás y selecciona otro medio de pago."
-            );
+            await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "El efectivo recibido no alcanza para pagar la cuenta. Vuelve atrás y selecciona otro medio de pago.",
+            textoBoton: "Entendido"
+        });
             input.focus();
             return;
         }
@@ -1325,10 +1394,13 @@ async function confirmarCuentaSeleccionada() {
         const resultado = await response.json();
 
         if (!response.ok || !resultado.ok) {
-            alert(
-                resultado.mensaje ||
-                "No se pudo confirmar la venta"
-            );
+            await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+                "No se pudo confirmar la venta",
+            textoBoton: "Entendido"
+        });
             confirmandoCobroCuenta = false;
             habilitarControlesResumenCobro(true);
             return;
@@ -1345,7 +1417,12 @@ async function confirmarCuentaSeleccionada() {
         await completarCobroCuenta(resultado);
     } catch (error) {
         console.error("Error al confirmar el cobro:", error);
-        alert("No se pudo completar el cobro. Inténtalo nuevamente.");
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "No se pudo completar el cobro. Inténtalo nuevamente.",
+            textoBoton: "Entendido"
+        });
         confirmandoCobroCuenta = false;
         habilitarControlesResumenCobro(true);
     }
@@ -1362,10 +1439,13 @@ async function completarCobroCuenta(resultado) {
         .filter(([, importe]) => importe > 0)
         .map(([metodo]) => nombresMetodo[metodo]);
 
-    alert(
-        `Venta de ${formato(resultado.total)} confirmada ` +
-        `(${formasPago.join(" + ")}).`
-    );
+    await mostrarAviso({
+            tipo: "exito",
+            titulo: "Operación completada",
+            mensaje: `Venta de ${formato(resultado.total)} confirmada ` +
+        `(${formasPago.join(" + ")}).`,
+            textoBoton: "Aceptar"
+        });
 
     await cargarCuentas();
 
@@ -1633,24 +1713,42 @@ async function mostrarModalCierreCaja() {
         const data = await response.json();
 
         if (!response.ok || data.ok === false) {
-            alert(data.mensaje || "No se pudo consultar la caja");
+            await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: data.mensaje || "No se pudo consultar la caja",
+            textoBoton: "Entendido"
+        });
             return;
         }
 
         if (!data.abierta) {
-            alert("No tienes una caja abierta");
+            await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "No tienes una caja abierta",
+            textoBoton: "Entendido"
+        });
             return;
         }
 
         if (data.cuentas_abiertas > 0) {
-            alert(
-                `No puedes cerrar la caja. Tienes ${data.cuentas_abiertas} cuenta(s) abierta(s). Confírmalas o cancélalas primero.`
-            );
+            await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: `No puedes cerrar la caja. Tienes ${data.cuentas_abiertas} cuenta(s) abierta(s). Confírmalas o cancélalas primero.`,
+            textoBoton: "Entendido"
+        });
             return;
         }
     } catch (error) {
         console.error("Error al validar el cierre de caja:", error);
-        alert("No se pudo consultar la caja. Inténtalo nuevamente.");
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: "No se pudo consultar la caja. Inténtalo nuevamente.",
+            textoBoton: "Entendido"
+        });
         return;
     }
 
@@ -1711,10 +1809,15 @@ function actualizarFormularioCierreElectronico() {
 }
 
 
-function mostrarModalGastoCaja() {
+async function mostrarModalGastoCaja() {
 
     if (!cajaAbierta) {
-        alert("Debes abrir tu caja antes de registrar un gasto");
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Debes abrir tu caja antes de registrar un gasto",
+            textoBoton: "Entendido"
+        });
         return;
     }
 
@@ -1766,9 +1869,12 @@ async function abrirCaja() {
         apertura < 0
     ) {
 
-        alert(
-            "Introduce un importe de apertura válido"
-        );
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Introduce un importe de apertura válido",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
@@ -1792,10 +1898,13 @@ async function abrirCaja() {
     const resultado = await response.json();
 
     if (!response.ok || !resultado.ok) {
-        alert(
-            resultado.mensaje ||
-            "No se pudo abrir la caja"
-        );
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+            "No se pudo abrir la caja",
+            textoBoton: "Entendido"
+        });
         return;
     }
 
@@ -1822,7 +1931,7 @@ function transicionarModalGasto(modalActualId, modalSiguienteId) {
     bootstrap.Modal.getInstance(modalActual).hide();
 }
 
-function revisarGastoCaja() {
+async function revisarGastoCaja() {
 
     const concepto = document.getElementById(
         "conceptoGastoCaja"
@@ -1843,9 +1952,12 @@ function revisarGastoCaja() {
         !Number.isFinite(valor) ||
         valor <= 0
     ) {
-        alert(
-            "Introduce un concepto, selecciona una categoría y un valor válido mayor que cero"
-        );
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Introduce un concepto, selecciona una categoría y un valor válido mayor que cero",
+            textoBoton: "Entendido"
+        });
         return;
     }
 
@@ -1898,17 +2010,23 @@ async function confirmarRegistroGastoCaja() {
         const resultado = await response.json();
 
         if (!response.ok || !resultado.ok) {
-            alert(
-                resultado.mensaje ||
-                "No se pudo registrar el gasto"
-            );
+            await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+                "No se pudo registrar el gasto",
+            textoBoton: "Entendido"
+        });
             return;
         }
     } catch (error) {
         console.error("Error al registrar el gasto:", error);
-        alert(
-            "No se pudo registrar el gasto. Inténtalo nuevamente."
-        );
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: "No se pudo registrar el gasto. Inténtalo nuevamente.",
+            textoBoton: "Entendido"
+        });
         return;
     } finally {
         boton.disabled = false;
@@ -1947,7 +2065,7 @@ function transicionarModalCierreCaja(modalActualId, modalSiguienteId) {
     bootstrap.Modal.getInstance(modalActual).hide();
 }
 
-function cerrarCaja() {
+async function cerrarCaja() {
 
     const cierreEfectivoInput = document.getElementById(
         "cierreCaja"
@@ -1979,9 +2097,12 @@ function cerrarCaja() {
         cierreTarjeta < 0
     ) {
 
-        alert(
-            "Introduce correctamente el efectivo y los pagos electrónicos"
-        );
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Introduce correctamente el efectivo y los pagos electrónicos",
+            textoBoton: "Entendido"
+        });
 
         return;
     }
@@ -2052,10 +2173,13 @@ async function confirmarCierreCaja() {
         const resultado = await response.json();
 
         if (!response.ok || !resultado.ok) {
-            alert(
-                resultado.mensaje ||
-                "Debes cerrar todas tus cuentas antes de cerrar la caja"
-            );
+            await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+                "Debes cerrar todas tus cuentas antes de cerrar la caja",
+            textoBoton: "Entendido"
+        });
             return;
         }
 
@@ -2088,7 +2212,12 @@ async function confirmarCierreCaja() {
         await cargarDashboard();
     } catch (error) {
         console.error("Error al cerrar la caja:", error);
-        alert("No se pudo cerrar la caja. Inténtalo nuevamente.");
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: "No se pudo cerrar la caja. Inténtalo nuevamente.",
+            textoBoton: "Entendido"
+        });
     } finally {
         boton.disabled = false;
     }

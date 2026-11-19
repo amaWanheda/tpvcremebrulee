@@ -1,0 +1,46 @@
+<div
+    class="cb-confirmation-layer"
+    id="cbConfirmacionDialog"
+    role="presentation"
+    aria-hidden="true"
+    hidden
+>
+    <section
+        class="cb-confirmation-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cbConfirmacionTitulo"
+        aria-describedby="cbConfirmacionMensaje"
+        tabindex="-1"
+    >
+        <div class="cb-confirmation-header">
+            <span
+                class="cb-confirmation-icon"
+                id="cbConfirmacionIcono"
+                aria-hidden="true"
+            ></span>
+            <h2 class="modal-title fs-5" id="cbConfirmacionTitulo">Confirmar acción</h2>
+            <button
+                type="button"
+                class="btn-close cb-confirmation-close"
+                id="cbConfirmacionCerrar"
+                aria-label="Cerrar"
+            ></button>
+        </div>
+        <div class="cb-confirmation-body">
+            <p class="mb-0 cb-confirmation-message" id="cbConfirmacionMensaje"></p>
+        </div>
+        <div class="cb-confirmation-footer">
+            <button
+                type="button"
+                class="btn btn-outline-secondary"
+                id="cbConfirmacionCancelar"
+            >Cancelar</button>
+            <button
+                type="button"
+                class="btn btn-primary"
+                id="cbConfirmacionAceptar"
+            >Confirmar</button>
+        </div>
+    </section>
+</div>

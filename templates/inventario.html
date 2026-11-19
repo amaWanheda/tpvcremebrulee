@@ -609,9 +609,12 @@
                 !unidad ||
                 !categoria.trim()
             ) {
-                alert(
-                    "Completa el nombre, la cantidad, el valor unitario, la unidad y la categoría."
-                );
+                await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Completa el nombre, la cantidad, el valor unitario, la unidad y la categoría.",
+            textoBoton: "Entendido"
+        });
                 return;
             }
 
@@ -621,7 +624,12 @@
                 !Number.isFinite(Number(precioUnitario)) ||
                 Number(precioUnitario) <= 0
             ) {
-                alert("Ingresa una cantidad válida y un valor unitario mayor que cero.");
+                await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Ingresa una cantidad válida y un valor unitario mayor que cero.",
+            textoBoton: "Entendido"
+        });
                 return;
             }
 
@@ -646,10 +654,13 @@
                 const resultado = await response.json();
 
                 if (!response.ok || !resultado.ok) {
-                    alert(
-                        resultado.mensaje ||
-                        "No se pudo agregar el producto."
-                    );
+                    await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+                        "No se pudo agregar el producto.",
+            textoBoton: "Entendido"
+        });
                     return;
                 }
 
@@ -657,9 +668,12 @@
                 location.reload();
             } catch (error) {
                 console.error("Error al guardar el producto de inventario:", error);
-                alert(
-                    "No se pudo guardar el producto. Revisa tu conexión e inténtalo de nuevo."
-                );
+                await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: "No se pudo guardar el producto. Revisa tu conexión e inténtalo de nuevo.",
+            textoBoton: "Entendido"
+        });
             } finally {
                 botonGuardar.disabled = false;
                 botonGuardar.textContent = "Guardar producto";
@@ -718,7 +732,12 @@
                 document.getElementById("guardarAjusteBtn");
 
             if (!Number.isFinite(stockNuevo) || stockNuevo < 0) {
-                alert("Introduce un nuevo stock válido.");
+                await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Introduce un nuevo stock válido.",
+            textoBoton: "Entendido"
+        });
                 return;
             }
 
@@ -726,12 +745,22 @@
                 !Number.isFinite(precioUnitarioNuevo) ||
                 precioUnitarioNuevo < 0
             ) {
-                alert("Introduce un valor unitario válido.");
+                await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Introduce un valor unitario válido.",
+            textoBoton: "Entendido"
+        });
                 return;
             }
 
             if (!categoria.trim()) {
-                alert("Escribe una categoría para el producto.");
+                await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Escribe una categoría para el producto.",
+            textoBoton: "Entendido"
+        });
                 return;
             }
 
@@ -740,7 +769,12 @@
                     precioUnitarioNuevo !== precioUnitarioAnterior) &&
                 !motivo
             ) {
-                alert("Indica el motivo del cambio de stock o precio unitario.");
+                await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Indica el motivo del cambio de stock o precio unitario.",
+            textoBoton: "Entendido"
+        });
                 return;
             }
 
@@ -751,7 +785,12 @@
                     `[data-ajuste][data-id="${inventarioId}"]`
                 ).dataset.categoria
             ) {
-                alert("No hay cambios para guardar.");
+                await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "No hay cambios para guardar.",
+            textoBoton: "Entendido"
+        });
                 return;
             }
 
@@ -778,19 +817,25 @@
                 const resultado = await response.json();
 
                 if (!response.ok || !resultado.ok) {
-                    alert(
-                        resultado.mensaje ||
-                        "No se pudieron guardar los cambios."
-                    );
+                    await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+                        "No se pudieron guardar los cambios.",
+            textoBoton: "Entendido"
+        });
                     return;
                 }
 
                 location.reload();
             } catch (error) {
                 console.error("Error al ajustar el inventario:", error);
-                alert(
-                    "No se pudieron guardar los cambios. Revisa tu conexión e inténtalo de nuevo."
-                );
+                await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: "No se pudieron guardar los cambios. Revisa tu conexión e inténtalo de nuevo.",
+            textoBoton: "Entendido"
+        });
             } finally {
                 botonGuardar.disabled = false;
                 botonGuardar.textContent = "Guardar cambios";
@@ -889,13 +934,23 @@
                 );
                 const resultado = await response.json();
                 if (!response.ok || !resultado.ok) {
-                    alert(resultado.mensaje || "No se pudo eliminar el artículo.");
+                    await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje || "No se pudo eliminar el artículo.",
+            textoBoton: "Entendido"
+        });
                     return;
                 }
                 location.reload();
             } catch (error) {
                 console.error("Error al eliminar el artículo:", error);
-                alert("No se pudo conectar con el servidor.");
+                await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: "No se pudo conectar con el servidor.",
+            textoBoton: "Entendido"
+        });
             } finally {
                 boton.disabled = false;
             }
@@ -922,13 +977,23 @@
                 );
                 const resultado = await response.json();
                 if (!response.ok || !resultado.ok) {
-                    alert(resultado.mensaje || "No se pudo archivar el artículo.");
+                    await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje || "No se pudo archivar el artículo.",
+            textoBoton: "Entendido"
+        });
                     return;
                 }
                 location.reload();
             } catch (error) {
                 console.error("Error al archivar el artículo:", error);
-                alert("No se pudo conectar con el servidor.");
+                await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: "No se pudo conectar con el servidor.",
+            textoBoton: "Entendido"
+        });
             } finally {
                 boton.disabled = false;
             }

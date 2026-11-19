@@ -112,6 +112,8 @@
 </div>
 
 </main>
+{% include "_dialogos.html" %}
+<script src="{{ url_for('static', filename='js/dialogos.js') }}"></script>
 <script>
 
 async function registrarCompra(){
@@ -149,13 +151,21 @@ async function registrarCompra(){
 
     const resultado = await response.json();
     if (!response.ok || !resultado.ok) {
-        alert(resultado.mensaje || "No se pudo registrar la compra");
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje || "No se pudo registrar la compra",
+            textoBoton: "Entendido"
+        });
         return;
     }
 
-    alert(
-        "Compra registrada"
-    );
+    await mostrarAviso({
+            tipo: "exito",
+            titulo: "Operación completada",
+            mensaje: "Compra registrada",
+            textoBoton: "Aceptar"
+        });
 
     document.getElementById("nombre").value = "";
 document.getElementById("cantidad").value = "";

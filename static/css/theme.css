@@ -620,7 +620,7 @@ textarea.form-control {
     display: flex;
     min-height: 68px;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 1rem;
     padding: .8rem 1.25rem;
     border-bottom: 1px solid rgba(233, 181, 83, .35);
@@ -628,9 +628,44 @@ textarea.form-control {
     color: #fffdfb;
 }
 
+.cb-confirmation-icon {
+    display: inline-grid;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    place-items: center;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .12);
+    color: var(--brand-gold);
+    font-size: 1.35rem;
+    font-weight: 800;
+}
+
+.cb-confirmation-header .modal-title {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
 .cb-confirmation-header .modal-title {
     margin: 0;
     color: var(--brand-gold);
+}
+
+.cb-confirmation-layer[data-tipo="exito"] .cb-confirmation-icon {
+    color: #93e2b2;
+}
+
+.cb-confirmation-layer[data-tipo="error"] .cb-confirmation-icon {
+    color: #ff9a9a;
+}
+
+.cb-confirmation-layer[data-tipo="advertencia"] .cb-confirmation-icon {
+    color: var(--brand-gold);
+}
+
+.cb-confirmation-layer[data-tipo="informacion"] .cb-confirmation-icon {
+    color: #b7d9ff;
 }
 
 .cb-confirmation-close {
