@@ -15,9 +15,8 @@
     </title>
 
     <link
-    rel="icon"
-    type="image/png"
-    href="{{ url_for('static', filename='img/logo.png') }}"
+    rel="manifest"
+    href="{{ url_for('static', filename='manifest.json') }}"
 >
 
 <link
@@ -27,8 +26,15 @@
 >
 
 <link
-    rel="manifest"
-    href="{{ url_for('static', filename='manifest.json') }}"
+    rel="icon"
+    type="image/png"
+    sizes="192x192"
+    href="{{ url_for('static', filename='img/icon-192.png') }}"
+>
+
+<meta
+    name="theme-color"
+    content="#670819"
 >
 
     <link
