@@ -791,6 +791,26 @@ function renderizarCategoriasProductosCuenta(categorias) {
     });
 }
 
+function urlImagenProductoCaja(imagenUrl) {
+    const imagenPredeterminada = new URL(
+        "/static/img/productos/default.webp",
+        window.location.origin
+    ).href;
+    try {
+        const url = new URL(imagenUrl || imagenPredeterminada, window.location.href);
+        if (
+            !["http:", "https:"].includes(url.protocol) ||
+            url.username ||
+            url.password
+        ) {
+            return imagenPredeterminada;
+        }
+        return url.href;
+    } catch (error) {
+        return imagenPredeterminada;
+    }
+}
+
 function mostrarProductosCategoriaCuenta(categoria) {
 
     const contenedor = document.getElementById(
@@ -824,15 +844,20 @@ function mostrarProductosCategoriaCuenta(categoria) {
         const boton = document.createElement("button");
         boton.type = "button";
         boton.className = "selector-producto-btn";
+        const imagenUrl = urlImagenProductoCaja(producto.imagen_url);
+        boton.style.backgroundImage =
+            "linear-gradient(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.72)), " +
+            `url("${imagenUrl}")`;
 
         const nombre = document.createElement("strong");
         nombre.textContent = producto.nombre;
 
         const precio = document.createElement("span");
+        precio.className = "selector-producto-precio";
         precio.textContent = formato(producto.precio);
 
         const accion = document.createElement("span");
-        accion.className = "small";
+        accion.className = "selector-producto-accion small";
         accion.textContent = "+ Añadir a la cuenta";
 
         boton.setAttribute(

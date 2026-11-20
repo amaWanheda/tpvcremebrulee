@@ -6,11 +6,21 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import wraps
 from math import isfinite
 
-from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from flask import (
+    Flask,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 from sqlalchemy import case, func, inspect, literal, or_, text, union_all
 from sqlalchemy.exc import SQLAlchemyError
+from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from migrations.product_image_url import upgrade as migrar_imagen_producto
 from models import (
     AjusteInventario,
     Auditoria,
@@ -31,6 +41,12 @@ from models import (
     VersionSesionUsuario,
     db,
 )
+from product_storage import (
+    StorageError,
+    eliminar_imagen_producto,
+    preparar_imagen_producto,
+    subir_imagen_producto,
+)
 
 app = Flask(__name__)
 
@@ -45,6 +61,7 @@ if (
 
 app.config.update(
     SECRET_KEY=secret_key,
+    MAX_CONTENT_LENGTH=None,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get(
@@ -56,6 +73,17 @@ app.config.update(
         "yes"
     }
 )
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def request_demasiado_grande(error):
+    if request.path.startswith("/api/"):
+        return jsonify({
+            "ok": False,
+            "mensaje": "La solicitud es demasiado grande para procesarla"
+        }), 413
+    return "La solicitud es demasiado grande", 413
+
 
 CATEGORIAS_FONDO = (
     "Nomina",
@@ -167,7 +195,7 @@ def registrar_auditoria(
     nuevos=None,
     motivo=None
 ):
-    db.session.add(Auditoria(
+    registro = Auditoria(
         usuario_id=session["usuario_id"],
         entidad=entidad,
         entidad_id=str(entidad_id),
@@ -175,7 +203,9 @@ def registrar_auditoria(
         valores_anteriores=anteriores,
         valores_nuevos=nuevos,
         motivo=motivo
-    ))
+    )
+    db.session.add(registro)
+    return registro
 
 
 def rotar_version_sesion(usuario_id):
@@ -797,6 +827,7 @@ db.init_app(app)
 with app.app_context():
 
     db.create_all()
+    migrar_imagen_producto(db.engine)
 
     columnas_ajuste_inventario = {
         columna["name"]
@@ -1531,7 +1562,11 @@ def listar_productos():
             "id": producto.id,
             "nombre": producto.nombre,
             "precio": producto.precio,
-            "categoria": producto.categoria
+            "categoria": producto.categoria,
+            "imagen_url": producto.imagen_url or url_for(
+                "static",
+                filename="img/productos/default.webp"
+            )
         }
 
         for producto in lista
@@ -1566,26 +1601,43 @@ def listar_categorias_productos():
 @roles_required("SuperAdmin", "Administrador")
 def crear_producto():
 
-    data = obtener_json_dict()
-    if data is None:
+    if request.mimetype != "multipart/form-data":
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "La imagen es obligatoria y debes enviar el formulario "
+                "como multipart/form-data"
+            )
+        }), 400
 
+    if "imagen_url" in request.form:
+        return jsonify({
+            "ok": False,
+            "mensaje": "La URL de imagen la genera el servidor"
+        }), 400
+    if set(request.form) - {"nombre", "categoria", "precio"}:
         return jsonify({
             "ok": False,
             "mensaje": "Los datos del producto no son válidos"
         }), 400
+    if set(request.files) - {"imagen"}:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los archivos enviados no son válidos"
+        }), 400
 
-    nombre = data.get("nombre")
+    nombre = request.form.get("nombre")
     if not isinstance(nombre, str):
         nombre = ""
     nombre = nombre.strip()
 
     categoria = normalizar_categoria_producto(
-        data.get("categoria")
+        request.form.get("categoria")
     )
 
     try:
         precio = parsear_float(
-            data.get("precio"),
+            request.form.get("precio"),
             "El precio",
             minimo=0.01
         )
@@ -1616,10 +1668,35 @@ def crear_producto():
             "mensaje": "Escribe una categoría de hasta 50 caracteres"
         }), 400
 
+    archivo = request.files.get("imagen")
+    if not archivo or not archivo.filename:
+        return jsonify({
+            "ok": False,
+            "mensaje": "La imagen es obligatoria"
+        }), 400
+
+    try:
+        contenido_imagen = preparar_imagen_producto(archivo)
+    except ValueError as exc:
+        return jsonify({
+            "ok": False,
+            "mensaje": str(exc)
+        }), 400
+
+    try:
+        imagen_url = subir_imagen_producto(contenido_imagen)
+    except StorageError:
+        app.logger.exception("No se pudo subir la imagen del producto")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo subir la imagen a Supabase Storage"
+        }), 502
+
     producto = Producto(
         nombre=nombre,
         precio=precio,
-        categoria=categoria
+        categoria=categoria,
+        imagen_url=imagen_url
     )
 
     db.session.add(
@@ -1634,13 +1711,19 @@ def crear_producto():
             "crear",
             nuevos=snapshot_modelo(
                 producto,
-                ("nombre", "categoria", "precio", "activo")
+                ("nombre", "categoria", "precio", "activo", "imagen_url")
             )
         )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
         app.logger.exception("No se pudo crear el producto")
+        try:
+            eliminar_imagen_producto(imagen_url)
+        except StorageError:
+            app.logger.exception(
+                "No se pudo limpiar la imagen subida para el producto fallido"
+            )
         return jsonify({
             "ok": False,
             "mensaje": "No se pudo crear el producto"
@@ -1649,7 +1732,8 @@ def crear_producto():
     return jsonify({
         "ok": True,
         "mensaje": "Producto creado correctamente",
-        "id": producto.id
+        "id": producto.id,
+        "imagen_url": imagen_url
     })
 
 
@@ -1782,7 +1866,7 @@ def eliminar_producto_superadmin(producto_id):
 
     anteriores = snapshot_modelo(
         producto,
-        ("nombre", "categoria", "precio", "activo")
+        ("nombre", "categoria", "precio", "activo", "imagen_url")
     )
     try:
         registrar_auditoria(
@@ -2200,6 +2284,16 @@ def pantalla_productos():
 @roles_required("SuperAdmin", "Administrador")
 def editar_producto(producto_id):
 
+    es_admin = session.get("rol") == "Administrador"
+    if (
+        es_admin
+        and request.path.startswith("/api/superadmin/productos/")
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "Solo SuperAdmin puede editar todos los datos del producto"
+        }), 403
+
     producto = db.session.get(
         Producto,
         producto_id
@@ -2212,25 +2306,55 @@ def editar_producto(producto_id):
             "mensaje": "Producto no encontrado"
         }), 404
 
-    data = obtener_json_dict()
-
+    if request.mimetype == "multipart/form-data":
+        data = request.form.to_dict()
+    else:
+        data = obtener_json_dict()
     if data is None:
-
         return jsonify({
             "ok": False,
             "mensaje": "Los datos del producto no son válidos"
         }), 400
 
-    if session.get("rol") == "Administrador" and set(data) != {"precio"}:
+    archivo = request.files.get("imagen")
+    if archivo and not archivo.filename:
+        archivo = None
+
+    if set(request.files) - {"imagen"}:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los archivos enviados no son válidos"
+        }), 400
+
+    if es_admin and (
+        set(data) != {"precio"}
+        or archivo is not None
+        or request.mimetype == "multipart/form-data"
+    ):
         return jsonify({
             "ok": False,
             "mensaje": "Los administradores solo pueden editar el precio del producto"
         }), 403
 
+    if "imagen_url" in data:
+        return jsonify({
+            "ok": False,
+            "mensaje": "La URL de imagen la genera el servidor"
+        }), 400
+
+    campos_permitidos = {"nombre", "categoria", "precio", "activo"}
+    if set(data) - campos_permitidos:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los datos del producto no son válidos"
+        }), 400
+
     anterior = snapshot_modelo(
         producto,
-        ("nombre", "categoria", "precio", "activo")
+        ("nombre", "categoria", "precio", "activo", "imagen_url")
     )
+    valores_nuevos = dict(anterior)
+
     if "nombre" in data:
         nombre = data["nombre"]
         if (
@@ -2242,11 +2366,11 @@ def editar_producto(producto_id):
                 "ok": False,
                 "mensaje": "El nombre es obligatorio y no puede superar 100 caracteres"
             }), 400
-        producto.nombre = nombre.strip()
+        valores_nuevos["nombre"] = nombre.strip()
 
     if "precio" in data:
         try:
-            producto.precio = parsear_float(
+            valores_nuevos["precio"] = parsear_float(
                 data["precio"],
                 "El precio",
                 minimo=0.01
@@ -2266,49 +2390,137 @@ def editar_producto(producto_id):
                 "ok": False,
                 "mensaje": "La categoría debe tener entre 1 y 50 caracteres"
             }), 400
-        producto.categoria = categoria
+        valores_nuevos["categoria"] = categoria
 
     if "activo" in data:
-        if not isinstance(data["activo"], bool):
+        activo = data["activo"]
+        if isinstance(activo, str) and activo.lower() in {"true", "false"}:
+            activo = activo.lower() == "true"
+        if not isinstance(activo, bool):
             return jsonify({
                 "ok": False,
                 "mensaje": "El estado del producto no es válido"
             }), 400
-        producto.activo = data["activo"]
+        valores_nuevos["activo"] = activo
 
-    nuevos = snapshot_modelo(
-        producto,
-        ("nombre", "categoria", "precio", "activo")
-    )
-    if anterior == nuevos:
+    contenido_imagen = None
+    if archivo:
+        try:
+            contenido_imagen = preparar_imagen_producto(archivo)
+        except ValueError as exc:
+            return jsonify({
+                "ok": False,
+                "mensaje": str(exc)
+            }), 400
+
+    if anterior == valores_nuevos and contenido_imagen is None:
         return jsonify({
             "ok": False,
             "mensaje": "No hay cambios para guardar"
         }), 400
 
+    imagen_nueva_url = None
+    if contenido_imagen is not None:
+        try:
+            imagen_nueva_url = subir_imagen_producto(contenido_imagen)
+        except StorageError:
+            app.logger.exception("No se pudo subir la nueva imagen del producto")
+            return jsonify({
+                "ok": False,
+                "mensaje": "No se pudo subir la imagen a Supabase Storage"
+            }), 502
+
+    for campo, valor in valores_nuevos.items():
+        if campo != "imagen_url":
+            setattr(producto, campo, valor)
+    if imagen_nueva_url:
+        producto.imagen_url = imagen_nueva_url
+
+    nuevos = snapshot_modelo(
+        producto,
+        ("nombre", "categoria", "precio", "activo", "imagen_url")
+    )
+
     try:
-        registrar_auditoria(
+        registro_auditoria = registrar_auditoria(
             "producto",
             producto.id,
-            "editar",
+            "cambiar_imagen" if imagen_nueva_url else "editar",
             anteriores=anterior,
             nuevos=nuevos
         )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
+        if imagen_nueva_url:
+            try:
+                eliminar_imagen_producto(imagen_nueva_url)
+            except StorageError:
+                app.logger.exception(
+                    "No se pudo limpiar la nueva imagen del producto"
+                )
         app.logger.exception("No se pudo actualizar el producto")
         return jsonify({
             "ok": False,
             "mensaje": "No se pudo actualizar el producto"
         }), 500
 
+    if (
+        imagen_nueva_url
+        and anterior["imagen_url"]
+        and anterior["imagen_url"] != imagen_nueva_url
+        and not Producto.query.filter(
+            Producto.imagen_url == anterior["imagen_url"],
+            Producto.id != producto.id
+        ).first()
+    ):
+        try:
+            eliminar_imagen_producto(anterior["imagen_url"])
+        except StorageError:
+            app.logger.exception(
+                "No se pudo eliminar la imagen anterior del producto; "
+                "se restaurará el estado previo"
+            )
+            db.session.rollback()
+            producto = db.session.get(Producto, producto_id)
+            for campo, valor in anterior.items():
+                setattr(producto, campo, valor)
+            registro = db.session.get(Auditoria, registro_auditoria.id)
+            if registro:
+                db.session.delete(registro)
+            try:
+                db.session.commit()
+            except SQLAlchemyError:
+                db.session.rollback()
+                app.logger.exception(
+                    "No se pudo restaurar el producto tras fallar "
+                    "la limpieza de la imagen anterior"
+                )
+                return jsonify({
+                    "ok": False,
+                    "mensaje": "No se pudo completar el cambio de imagen"
+                }), 500
+            try:
+                eliminar_imagen_producto(imagen_nueva_url)
+            except StorageError:
+                app.logger.exception(
+                    "No se pudo limpiar la nueva imagen tras revertir el cambio"
+                )
+            return jsonify({
+                "ok": False,
+                "mensaje": "No se pudo reemplazar la imagen; se conservó la anterior"
+            }), 502
+
     return jsonify({
         "ok": True,
         "mensaje": "Producto actualizado",
         "producto": {
             "id": producto.id,
-            **nuevos
+            **nuevos,
+            "imagen_url": producto.imagen_url or url_for(
+                "static",
+                filename="img/productos/default.webp"
+            )
         }
     })
 
