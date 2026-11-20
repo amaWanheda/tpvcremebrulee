@@ -26,12 +26,6 @@
             Nuevo producto
         </h4>
 
-        <form
-            id="formularioCrearProducto"
-            method="post"
-            enctype="multipart/form-data"
-            onsubmit="event.preventDefault(); confirmarCreacionProducto();"
-        >
         <div class="row g-3">
 
             <div class="col-12 col-md-4">
@@ -46,7 +40,6 @@
                 <input
                     type="text"
                     id="nombre"
-                    name="nombre"
                     class="form-control"
                     placeholder="Nombre del producto"
                 >
@@ -65,7 +58,6 @@
                 <input
                     type="text"
                     id="categoria"
-                    name="categoria"
                     class="form-control"
                     list="categoriasProductos"
                     maxlength="50"
@@ -98,7 +90,6 @@
                     <input
                         type="number"
                         id="precio"
-                        name="precio"
                         class="form-control"
                         min="1"
                         placeholder="Precio en COP"
@@ -108,47 +99,15 @@
 
             </div>
 
-            <div class="col-12 col-md-6">
-                <label for="imagen" class="form-label">
-                    Imagen <span class="text-danger">*</span>
-                </label>
-                <input
-                    type="file"
-                    id="imagen"
-                    name="imagen"
-                    class="form-control"
-                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                    required
-                    aria-describedby="ayudaImagenProducto"
-                >
-                <div id="ayudaImagenProducto" class="form-text">
-                    JPG, PNG o WEBP.
-                </div>
-                <div
-                    id="errorCrearProducto"
-                    class="alert alert-danger mt-2 mb-0 d-none"
-                    role="alert"
-                ></div>
-            </div>
-            <div class="col-12 col-md-6 d-flex align-items-center">
-                <img
-                    id="previsualizacionNuevaImagen"
-                    class="producto-miniatura producto-miniatura-grande"
-                    src="{{ url_for('static', filename='img/productos/default.webp') }}"
-                    alt="Vista previa de la imagen del producto"
-                >
-            </div>
-
         </div>
 
         <button
-            type="submit"
+            type="button"
             class="btn btn-dark mt-4"
-            id="botonCrearProducto"
+            onclick="confirmarCreacionProducto()"
         >
             + Crear producto
         </button>
-        </form>
 
     </div>
 
@@ -237,8 +196,6 @@
 
                     <tr>
 
-                        <th>Imagen</th>
-
                         <th>Nombre</th>
 
                         <th>Categoría</th>
@@ -265,14 +222,7 @@
                         id="fila-producto-{{ producto.id }}"
                         data-categoria="{{ producto.categoria }}"
                     >
-                        <td>
-                            <img
-                                class="producto-miniatura"
-                                src="{{ producto.imagen_url or url_for('static', filename='img/productos/default.webp') }}"
-                                alt="Imagen de {{ producto.nombre }}"
-                                loading="lazy"
-                            >
-                        </td>
+                    
                         <td>
 
                             <strong>
@@ -356,7 +306,6 @@
                                     data-categoria="{{ producto.categoria }}"
                                     data-precio="{{ producto.precio }}"
                                     data-activo="{{ 'true' if producto.activo else 'false' }}"
-                                    data-imagen-url="{{ producto.imagen_url or url_for('static', filename='img/productos/default.webp') }}"
                                 >
                                     Editar
                                 </button>
@@ -585,11 +534,7 @@
 >
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
-            <form
-                id="formularioEditarProducto"
-                method="post"
-                enctype="multipart/form-data"
-            >
+            <form id="formularioEditarProducto">
                 <input type="hidden" id="editarProductoId">
                 <div class="modal-header">
                     <h2 class="modal-title fs-5" id="modalEditarProductoTitulo">
@@ -604,25 +549,6 @@
                     <input class="form-control mb-3" id="editarProductoCategoria" maxlength="50" list="categoriasProductos" required>
                     <label class="form-label" for="editarProductoPrecio">Precio de venta</label>
                     <input class="form-control mb-3" id="editarProductoPrecio" type="number" min="0.01" step="any" required>
-                    <label class="form-label" for="editarProductoImagen">
-                        Imagen del producto
-                    </label>
-                    <img
-                        id="previsualizacionEditarImagen"
-                        class="producto-miniatura producto-miniatura-grande d-block mb-3"
-                        alt="Vista previa de la imagen actual del producto"
-                    >
-                    <input
-                        class="form-control mb-2"
-                        id="editarProductoImagen"
-                        name="imagen"
-                        type="file"
-                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                        aria-describedby="ayudaEditarImagenProducto"
-                    >
-                    <div id="ayudaEditarImagenProducto" class="form-text mb-3">
-                        Opcional. JPG, PNG o WEBP.
-                    </div>
                     <div class="form-check">
                         <input class="form-check-input" id="editarProductoActivo" type="checkbox">
                         <label class="form-check-label" for="editarProductoActivo">Disponible para nuevas cuentas</label>
@@ -640,42 +566,6 @@
 {% endif %}
 
 <script>
-
-const imagenProductoPredeterminada =
-    "{{ url_for('static', filename='img/productos/default.webp') }}";
-
-function mostrarErrorCrearProducto(mensaje) {
-    const error = document.getElementById("errorCrearProducto");
-    error.textContent = mensaje;
-    error.classList.remove("d-none");
-}
-
-function limpiarErrorCrearProducto() {
-    const error = document.getElementById("errorCrearProducto");
-    error.textContent = "";
-    error.classList.add("d-none");
-}
-
-const campoImagenNueva = document.getElementById("imagen");
-if (campoImagenNueva) {
-    let urlPrevisualizacionNueva = null;
-    campoImagenNueva.addEventListener("change", () => {
-        limpiarErrorCrearProducto();
-        const archivo = campoImagenNueva.files[0];
-        if (urlPrevisualizacionNueva) {
-            URL.revokeObjectURL(urlPrevisualizacionNueva);
-            urlPrevisualizacionNueva = null;
-        }
-        if (!archivo) {
-            document.getElementById("previsualizacionNuevaImagen").src =
-                imagenProductoPredeterminada;
-            return;
-        }
-        urlPrevisualizacionNueva = URL.createObjectURL(archivo);
-        document.getElementById("previsualizacionNuevaImagen").src =
-            urlPrevisualizacionNueva;
-    });
-}
 
 async function confirmarCreacionProducto() {
 
@@ -695,7 +585,6 @@ async function confirmarCreacionProducto() {
                 "precio"
             ).value
         );
-    const archivo = document.getElementById("imagen").files[0];
 
     if (
         !nombre ||
@@ -715,18 +604,6 @@ async function confirmarCreacionProducto() {
         return;
     }
 
-    if (!archivo) {
-        mostrarErrorCrearProducto("Selecciona una imagen para el producto.");
-        document.getElementById("imagen").focus();
-        return;
-    }
-
-    const extension = archivo.name.split(".").pop().toLowerCase();
-    if (!["jpg", "jpeg", "png", "webp"].includes(extension)) {
-        mostrarErrorCrearProducto("El formato debe ser JPG, JPEG, PNG o WEBP.");
-        document.getElementById("imagen").focus();
-        return;
-    }
     const confirmacion = await confirmarAccion(
 
         "¿Quieres crear este producto?\n\n" +
@@ -751,58 +628,65 @@ async function confirmarCreacionProducto() {
         return;
     }
 
-    await crearProducto();
+    await crearProducto(
+        nombre,
+        categoria,
+        precio
+    );
 }
 
 
-async function crearProducto() {
-    const formulario = document.getElementById("formularioCrearProducto");
-    const boton = document.getElementById("botonCrearProducto");
-    const datos = new FormData(formulario);
-    boton.disabled = true;
-    boton.setAttribute("aria-busy", "true");
-    limpiarErrorCrearProducto();
+async function crearProducto(
+    nombre,
+    categoria,
+    precio
+) {
 
-    try {
-        const response = await fetch("/api/superadmin/productos", {
+    const response = await fetch(
+        "/api/superadmin/productos",
+        {
             method: "POST",
-            body: datos
-        });
-        const resultado = await response.json();
-        if (!response.ok || !resultado.ok) {
-            mostrarErrorCrearProducto(
-                resultado.mensaje || "No se pudo crear el producto."
-            );
-            await mostrarAviso({
-                tipo: "error",
-                titulo: "No se pudo crear el producto",
-                mensaje: resultado.mensaje || "No se pudo crear el producto.",
-                textoBoton: "Entendido"
-            });
-            return;
-        }
 
-        await mostrarAviso({
-            tipo: "exito",
-            titulo: "Producto creado",
-            mensaje: resultado.mensaje,
-            textoBoton: "Aceptar"
-        });
-        location.reload();
-    } catch (errorSolicitud) {
-        console.error("Error al crear el producto:", errorSolicitud);
-        const mensaje = "No se pudo conectar con el servidor.";
-        mostrarErrorCrearProducto(mensaje);
+            headers: {
+                "Content-Type":
+                    "application/json"
+            },
+
+            body: JSON.stringify({
+                nombre,
+                categoria,
+                precio
+            })
+        }
+    );
+
+    const resultado =
+        await response.json();
+
+    if (
+        !response.ok ||
+        !resultado.ok
+    ) {
+
         await mostrarAviso({
             tipo: "error",
-            titulo: "No se pudo crear el producto",
-            mensaje,
+            titulo: "Se produjo un error",
+            mensaje: resultado.mensaje ||
+            "No se pudo crear el producto",
             textoBoton: "Entendido"
         });
-    } finally {
-        boton.disabled = false;
-        boton.removeAttribute("aria-busy");
+
+        return;
     }
+
+    await mostrarAviso({
+            tipo: "exito",
+            titulo: "Operación completada",
+            mensaje: "Producto creado correctamente",
+            textoBoton: "Aceptar"
+        });
+
+    location.reload();
 }
 
 
@@ -1085,40 +969,6 @@ const formularioEditarProducto = document.getElementById(
 const modalEditarProducto = bootstrap.Modal.getOrCreateInstance(
     document.getElementById("modalEditarProducto")
 );
-let urlPrevisualizacionEdicion = null;
-const campoImagenEdicion = document.getElementById("editarProductoImagen");
-
-campoImagenEdicion.addEventListener("change", () => {
-    if (urlPrevisualizacionEdicion) {
-        URL.revokeObjectURL(urlPrevisualizacionEdicion);
-        urlPrevisualizacionEdicion = null;
-    }
-
-    const archivo = campoImagenEdicion.files[0];
-    if (!archivo) {
-        const previsualizacion = document.getElementById(
-            "previsualizacionEditarImagen"
-        );
-        previsualizacion.src = previsualizacion.dataset.imagenActual;
-        return;
-    }
-
-    const extension = archivo.name.split(".").pop().toLowerCase();
-    const ayuda = document.getElementById("ayudaEditarImagenProducto");
-    const previsualizacion = document.getElementById(
-        "previsualizacionEditarImagen"
-    );
-    if (!["jpg", "jpeg", "png", "webp"].includes(extension)) {
-        campoImagenEdicion.value = "";
-        ayuda.textContent = "El formato debe ser JPG, JPEG, PNG o WEBP.";
-        previsualizacion.src = previsualizacion.dataset.imagenActual;
-        return;
-    }
-    ayuda.textContent = "Opcional. JPG, PNG o WEBP.";
-    urlPrevisualizacionEdicion = URL.createObjectURL(archivo);
-    document.getElementById("previsualizacionEditarImagen").src =
-        urlPrevisualizacionEdicion;
-});
 
 document.querySelectorAll("[data-producto-editar]").forEach(boton => {
     boton.addEventListener("click", () => {
@@ -1128,19 +978,6 @@ document.querySelectorAll("[data-producto-editar]").forEach(boton => {
         document.getElementById("editarProductoPrecio").value = boton.dataset.precio;
         document.getElementById("editarProductoActivo").checked =
             boton.dataset.activo === "true";
-        if (urlPrevisualizacionEdicion) {
-            URL.revokeObjectURL(urlPrevisualizacionEdicion);
-            urlPrevisualizacionEdicion = null;
-        }
-        campoImagenEdicion.value = "";
-        const previsualizacion = document.getElementById(
-            "previsualizacionEditarImagen"
-        );
-        previsualizacion.dataset.imagenActual =
-            boton.dataset.imagenUrl || imagenProductoPredeterminada;
-        previsualizacion.src = previsualizacion.dataset.imagenActual;
-        document.getElementById("ayudaEditarImagenProducto").textContent =
-            "Opcional. JPG, PNG o WEBP.";
         document.getElementById("errorEditarProducto").classList.add("d-none");
         modalEditarProducto.show();
     });
@@ -1151,66 +988,33 @@ formularioEditarProducto.addEventListener("submit", async evento => {
     const id = document.getElementById("editarProductoId").value;
     const error = document.getElementById("errorEditarProducto");
     const boton = document.getElementById("guardarEditarProducto");
-    const datos = new FormData();
-    datos.append(
-        "nombre",
-        document.getElementById("editarProductoNombre").value.trim()
-    );
-    datos.append(
-        "categoria",
-        document.getElementById("editarProductoCategoria").value.trim()
-    );
-    datos.append(
-        "precio",
-        document.getElementById("editarProductoPrecio").value
-    );
-    datos.append(
-        "activo",
-        String(document.getElementById("editarProductoActivo").checked)
-    );
-    if (campoImagenEdicion.files[0]) {
-        datos.append("imagen", campoImagenEdicion.files[0]);
-    }
+    const payload = {
+        nombre: document.getElementById("editarProductoNombre").value.trim(),
+        categoria: document.getElementById("editarProductoCategoria").value.trim(),
+        precio: document.getElementById("editarProductoPrecio").value,
+        activo: document.getElementById("editarProductoActivo").checked
+    };
     boton.disabled = true;
-    boton.setAttribute("aria-busy", "true");
     error.classList.add("d-none");
     try {
         const response = await fetch(`/api/superadmin/productos/${id}`, {
             method: "PATCH",
-            body: datos
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(payload)
         });
         const resultado = await response.json();
         if (!response.ok || !resultado.ok) {
             error.textContent = resultado.mensaje || "No se pudo guardar el producto.";
             error.classList.remove("d-none");
-            await mostrarAviso({
-                tipo: "error",
-                titulo: "No se pudo guardar el producto",
-                mensaje: resultado.mensaje || "No se pudo guardar el producto.",
-                textoBoton: "Entendido"
-            });
             return;
         }
-        await mostrarAviso({
-            tipo: "exito",
-            titulo: "Producto actualizado",
-            mensaje: resultado.mensaje,
-            textoBoton: "Aceptar"
-        });
         location.reload();
     } catch (errorSolicitud) {
         console.error("Error al editar el producto:", errorSolicitud);
         error.textContent = "No se pudo conectar con el servidor.";
         error.classList.remove("d-none");
-        await mostrarAviso({
-            tipo: "error",
-            titulo: "No se pudo guardar el producto",
-            mensaje: error.textContent,
-            textoBoton: "Entendido"
-        });
     } finally {
         boton.disabled = false;
-        boton.removeAttribute("aria-busy");
     }
 });
 

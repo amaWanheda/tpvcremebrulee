@@ -1,12 +1,7 @@
-from io import BytesIO
-import json
 import secrets
-from urllib.error import HTTPError
 
 import pytest
-from PIL import Image
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import Session
 from werkzeug.security import generate_password_hash
 
@@ -23,16 +18,6 @@ from models import (
     VersionSesionUsuario,
 )
 from werkzeug.security import check_password_hash
-from migrations.product_image_url import upgrade as migrar_imagen_producto
-from product_storage import StorageError, preparar_imagen_producto
-import product_storage
-
-
-def crear_imagen_prueba(formato="JPEG", tamano=(40, 30)):
-    imagen = Image.new("RGB", tamano, color=(150, 40, 60))
-    archivo = BytesIO()
-    imagen.save(archivo, format=formato)
-    return archivo.getvalue()
 
 
 def crear_usuario(rol, nombre="Usuario de prueba"):
@@ -94,13 +79,8 @@ def test_roles_no_superadmin_reciben_403_en_api_protegida(rol, recurso):
     cliente = app.test_client()
     iniciar_sesion(cliente, usuario)
 
-    ruta = (
-        "/api/productos/{}".format(registro.id)
-        if rol == "Administrador" and recurso == "productos"
-        else "/api/superadmin/{}/{}".format(recurso, registro.id)
-    )
     respuesta = cliente.patch(
-        ruta,
+        "/api/superadmin/{}/{}".format(recurso, registro.id),
         json=payload,
     )
 
@@ -121,239 +101,6 @@ def test_api_superadmin_requiere_sesion():
 
     assert respuesta.status_code == 401
     assert respuesta.json["ok"] is False
-
-
-def test_migracion_imagen_producto_es_repetible_en_sqlite():
-    motor = create_engine("sqlite://")
-    try:
-        with motor.begin() as conexion:
-            conexion.exec_driver_sql(
-                "CREATE TABLE producto (id INTEGER PRIMARY KEY)"
-            )
-
-        migrar_imagen_producto(motor)
-        migrar_imagen_producto(motor)
-
-        columnas = {
-            columna["name"]
-            for columna in inspect(motor).get_columns("producto")
-        }
-        assert "imagen_url" in columnas
-    finally:
-        motor.dispose()
-
-
-def test_creacion_producto_exige_imagen_y_rechaza_archivos_invalidos(
-    monkeypatch
-):
-    superadmin = crear_usuario("SuperAdmin")
-    monkeypatch.setattr(
-        "app.subir_imagen_producto",
-        lambda contenido: "https://example.supabase.co/image.webp"
-    )
-    cliente = app.test_client()
-    iniciar_sesion(cliente, superadmin)
-    campos = {
-        "nombre": "Producto",
-        "categoria": "Panes",
-        "precio": "100",
-    }
-
-    sin_imagen = cliente.post(
-        "/api/productos",
-        data=campos,
-    )
-    imagen_mayor_a_dos_mb = crear_imagen_prueba() + bytes(
-        2 * 1024 * 1024 + 1
-    )
-    imagen_grande_aceptada = cliente.post(
-        "/api/productos",
-        data={
-            **campos,
-            "imagen": (
-                BytesIO(imagen_mayor_a_dos_mb),
-                "grande.jpg",
-            ),
-        },
-    )
-    no_es_imagen = cliente.post(
-        "/api/productos",
-        data={
-            **campos,
-            "imagen": (BytesIO(b"contenido falso"), "falso.jpg"),
-        },
-    )
-    url_arbitraria = cliente.post(
-        "/api/productos",
-        data={
-            **campos,
-            "imagen_url": "https://attacker.invalid/image.jpg",
-            "imagen": (
-                BytesIO(crear_imagen_prueba()),
-                "producto.jpg",
-            ),
-        },
-    )
-
-    assert sin_imagen.status_code == 400
-    assert "obligatoria" in sin_imagen.json["mensaje"]
-    assert imagen_grande_aceptada.status_code == 200
-    assert imagen_grande_aceptada.json["ok"] is True
-    assert no_es_imagen.status_code == 400
-    assert url_arbitraria.status_code == 400
-    assert Producto.query.count() == 1
-
-
-def test_superadmin_crea_producto_con_imagen_y_audita(monkeypatch):
-    superadmin = crear_usuario("SuperAdmin")
-    imagen_url = (
-        "https://example.supabase.co/storage/v1/object/public/productos/"
-        "12345678-1234-1234-1234-123456789012.webp"
-    )
-    monkeypatch.setattr(
-        "app.subir_imagen_producto",
-        lambda contenido: imagen_url
-    )
-    cliente = app.test_client()
-    iniciar_sesion(cliente, superadmin)
-
-    respuesta = cliente.post(
-        "/api/productos",
-        data={
-            "nombre": "Producto con imagen",
-            "categoria": "Panes",
-            "precio": "3500",
-            "imagen": (BytesIO(crear_imagen_prueba()), "pan.jpg"),
-        },
-    )
-
-    producto = db.session.get(Producto, respuesta.json["id"])
-    auditoria = Auditoria.query.filter_by(
-        entidad="producto",
-        entidad_id=str(producto.id),
-        accion="crear",
-    ).one()
-    assert respuesta.status_code == 200 and respuesta.json["ok"]
-    assert producto.imagen_url == imagen_url
-    assert auditoria.usuario_id == superadmin.id
-    assert auditoria.fecha is not None
-    assert auditoria.valores_nuevos["imagen_url"] == imagen_url
-
-
-def test_pillow_optimiza_y_comprueba_contenido_real_de_imagen():
-    from werkzeug.datastructures import FileStorage
-
-    imagen_webp = preparar_imagen_producto(FileStorage(
-        stream=BytesIO(crear_imagen_prueba(tamano=(1200, 900))),
-        filename="nombre-original.jpg",
-        content_type="image/jpeg",
-    ))
-    with Image.open(BytesIO(imagen_webp)) as imagen:
-        assert imagen.format == "WEBP"
-        assert imagen.size == (800, 600)
-
-    with pytest.raises(ValueError, match="no coincide"):
-        preparar_imagen_producto(FileStorage(
-            stream=BytesIO(crear_imagen_prueba("PNG")),
-            filename="falso.jpg",
-            content_type="image/jpeg",
-        ))
-
-
-def test_storage_crea_bucket_publico_y_subida_usa_uuid(
-    monkeypatch
-):
-    class RespuestaStorage:
-        status = 200
-
-        def __init__(self, contenido=b""):
-            self.contenido = contenido
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-        def read(self):
-            return self.contenido
-
-    llamadas = []
-
-    def fake_urlopen(solicitud, timeout):
-        llamadas.append(solicitud)
-        if solicitud.method == "GET":
-            raise HTTPError(
-                solicitud.full_url,
-                404,
-                "Bucket no existe",
-                {},
-                BytesIO(b"")
-            )
-        if solicitud.full_url.endswith("/storage/v1/bucket"):
-            payload = json.loads(solicitud.data)
-            assert payload["public"] is True
-            assert "file_size_limit" not in payload
-            return RespuestaStorage(b'{"public": true, "file_size_limit": null}')
-        return RespuestaStorage()
-
-    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "solo-en-servidor")
-    monkeypatch.setattr(product_storage, "urlopen", fake_urlopen)
-
-    url = product_storage.subir_imagen_producto(b"webp-optimizado")
-
-    assert len(llamadas) == 3
-    assert llamadas[0].full_url.endswith("/storage/v1/bucket/productos")
-    assert llamadas[1].method == "POST"
-    assert llamadas[2].method == "POST"
-    assert "/storage/v1/object/productos/" in llamadas[2].full_url
-    assert llamadas[2].data == b"webp-optimizado"
-    nombre = url.rsplit("/", 1)[-1]
-    assert nombre.endswith(".webp")
-    assert len(nombre) == 41
-    assert "solo-en-servidor" not in url
-
-
-def test_storage_hace_publico_un_bucket_existente(
-    monkeypatch
-):
-    class RespuestaStorage:
-        status = 200
-
-        def __init__(self, contenido=b"{}"):
-            self.contenido = contenido
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-        def read(self):
-            return self.contenido
-
-    metodos = []
-
-    def fake_urlopen(solicitud, timeout):
-        metodos.append(solicitud.method)
-        if solicitud.method == "GET":
-            return RespuestaStorage(
-                b'{"public": false, "file_size_limit": 2097152}'
-            )
-        if solicitud.method == "PUT":
-            payload = json.loads(solicitud.data)
-            assert payload["public"] is True
-            assert payload["file_size_limit"] is None
-        return RespuestaStorage()
-
-    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "solo-en-servidor")
-    monkeypatch.setattr(product_storage, "urlopen", fake_urlopen)
-
-    product_storage._asegurar_bucket_publico()
-
-    assert metodos == ["GET", "PUT"]
 
 
 def test_vistas_administrativas_renderizan_para_superadmin():
@@ -385,41 +132,6 @@ def test_vistas_administrativas_renderizan_para_superadmin():
             html = respuesta.get_data(as_text=True)
             assert "Stock mínimo" not in html
             assert "stock_minimo" not in html
-        if ruta == "/productos":
-            html = respuesta.get_data(as_text=True)
-            assert 'alt="Imagen de Producto"' in html
-            campo_imagen = html.split('id="imagen"', 1)[1].split(">", 1)[0]
-            assert "required" in campo_imagen.split()
-            assert 'id="editarProductoImagen"' in html
-
-    productos_api = cliente.get("/api/productos")
-    assert productos_api.status_code == 200
-    assert productos_api.json[0]["imagen_url"].endswith(
-        "/static/img/productos/default.webp"
-    )
-    assert cliente.get(
-        "/static/img/productos/default.webp"
-    ).status_code == 200
-
-
-def test_administrador_ve_miniaturas_pero_no_selector_de_imagen():
-    admin = crear_usuario("Administrador")
-    db.session.add(Producto(
-        nombre="Producto",
-        precio=100,
-        categoria="Otros",
-    ))
-    db.session.commit()
-    cliente = app.test_client()
-    iniciar_sesion(cliente, admin)
-
-    respuesta = cliente.get("/productos")
-    html = respuesta.get_data(as_text=True)
-
-    assert respuesta.status_code == 200
-    assert 'alt="Imagen de Producto"' in html
-    assert 'id="imagen"' in html
-    assert 'id="editarProductoImagen"' not in html
 
 
 def test_filtro_de_producto_actualiza_la_lista_y_el_selector():
@@ -578,31 +290,17 @@ def test_no_permite_eliminar_usuario_con_caja_historica():
     assert db.session.get(Usuario, usuario_operativo.id) is not None
 
 
-def test_admin_puede_crear_producto_editar_solo_precio_y_cambiar_estado(
-    monkeypatch
-):
+def test_admin_puede_crear_producto_editar_solo_precio_y_cambiar_estado():
     admin = crear_usuario("Administrador")
     producto = Producto(nombre="Producto", precio=100, categoria="Otros")
     db.session.add(producto)
     db.session.commit()
-    monkeypatch.setattr(
-        "app.subir_imagen_producto",
-        lambda contenido: (
-            "https://example.supabase.co/storage/v1/object/public/"
-            "productos/12345678-1234-1234-1234-123456789012.webp"
-        )
-    )
     cliente = app.test_client()
     iniciar_sesion(cliente, admin)
 
     crear = cliente.post(
         "/api/superadmin/productos",
-        data={
-            "nombre": "Nuevo",
-            "categoria": "Panes",
-            "precio": "200",
-            "imagen": (BytesIO(crear_imagen_prueba()), "nuevo.jpg"),
-        },
+        json={"nombre": "Nuevo", "categoria": "Panes", "precio": 200},
     )
     editar_precio = cliente.patch(
         "/api/productos/{}".format(producto.id),
@@ -618,217 +316,15 @@ def test_admin_puede_crear_producto_editar_solo_precio_y_cambiar_estado(
     activar = cliente.post(
         "/api/productos/{}/activar".format(producto.id)
     )
-    edicion_superadmin = cliente.patch(
-        "/api/superadmin/productos/{}".format(producto.id),
-        json={"precio": 275},
-    )
-    editar_imagen_admin = cliente.patch(
-        "/api/productos/{}".format(producto.id),
-        data={
-            "precio": "275",
-            "imagen": (BytesIO(crear_imagen_prueba()), "nueva.jpg"),
-        },
-    )
 
     assert crear.status_code == 200 and crear.json["ok"]
-    assert crear.json["imagen_url"].endswith(
-        "12345678-1234-1234-1234-123456789012.webp"
-    )
     assert editar_precio.status_code == 200 and editar_precio.json["ok"]
     assert editar_categoria.status_code == 403
-    assert edicion_superadmin.status_code == 403
-    assert editar_imagen_admin.status_code == 403
     assert desactivar.status_code == 200 and desactivar.json["ok"]
     assert activar.status_code == 200 and activar.json["ok"]
     assert db.session.get(Producto, producto.id).precio == 250
     assert db.session.get(Producto, producto.id).categoria == "Otros"
     assert db.session.get(Producto, producto.id).activo is True
-
-
-def test_superadmin_reemplaza_imagen_despues_de_actualizar_producto(
-    monkeypatch
-):
-    superadmin = crear_usuario("SuperAdmin")
-    imagen_anterior = (
-        "https://example.supabase.co/storage/v1/object/public/productos/"
-        "12345678-1234-1234-1234-123456789012.webp"
-    )
-    imagen_nueva = (
-        "https://example.supabase.co/storage/v1/object/public/productos/"
-        "87654321-4321-4321-4321-210987654321.webp"
-    )
-    producto = Producto(
-        nombre="Producto",
-        precio=100,
-        categoria="Otros",
-        imagen_url=imagen_anterior,
-    )
-    db.session.add(producto)
-    db.session.commit()
-    id_producto = producto.id
-    eliminadas = []
-
-    def subir(contenido):
-        with Image.open(BytesIO(contenido)) as imagen:
-            assert imagen.format == "WEBP"
-        return imagen_nueva
-
-    def eliminar(url):
-        assert url == imagen_anterior
-        db.session.expire_all()
-        assert db.session.get(Producto, id_producto).imagen_url == imagen_nueva
-        eliminadas.append(url)
-        return True
-
-    monkeypatch.setattr("app.subir_imagen_producto", subir)
-    monkeypatch.setattr("app.eliminar_imagen_producto", eliminar)
-    cliente = app.test_client()
-    iniciar_sesion(cliente, superadmin)
-
-    respuesta = cliente.patch(
-        "/api/superadmin/productos/{}".format(id_producto),
-        data={
-            "nombre": "Producto editado",
-            "categoria": "Panes",
-            "precio": "250",
-            "activo": "true",
-            "imagen": (BytesIO(crear_imagen_prueba()), "nueva.jpg"),
-        },
-    )
-
-    db.session.expire_all()
-    producto_actualizado = db.session.get(Producto, id_producto)
-    auditoria = Auditoria.query.filter_by(
-        entidad="producto",
-        entidad_id=str(id_producto),
-        accion="cambiar_imagen",
-    ).one()
-    assert respuesta.status_code == 200 and respuesta.json["ok"]
-    assert producto_actualizado.imagen_url == imagen_nueva
-    assert producto_actualizado.precio == 250
-    assert eliminadas == [imagen_anterior]
-    assert auditoria.valores_anteriores["precio"] == 100
-    assert auditoria.valores_nuevos["precio"] == 250
-    assert auditoria.valores_anteriores["imagen_url"] == imagen_anterior
-    assert auditoria.valores_nuevos["imagen_url"] == imagen_nueva
-
-
-def test_fallo_al_eliminar_imagen_anterior_revierte_el_reemplazo(
-    monkeypatch
-):
-    superadmin = crear_usuario("SuperAdmin")
-    imagen_anterior = (
-        "https://example.supabase.co/storage/v1/object/public/productos/"
-        "12345678-1234-1234-1234-123456789012.webp"
-    )
-    imagen_nueva = (
-        "https://example.supabase.co/storage/v1/object/public/productos/"
-        "87654321-4321-4321-4321-210987654321.webp"
-    )
-    producto = Producto(
-        nombre="Producto",
-        precio=100,
-        categoria="Otros",
-        imagen_url=imagen_anterior,
-    )
-    db.session.add(producto)
-    db.session.commit()
-    id_producto = producto.id
-    eliminadas = []
-
-    monkeypatch.setattr(
-        "app.subir_imagen_producto",
-        lambda contenido: imagen_nueva
-    )
-
-    def eliminar(url):
-        eliminadas.append(url)
-        if url == imagen_anterior:
-            raise StorageError("fallo simulado")
-        return True
-
-    monkeypatch.setattr("app.eliminar_imagen_producto", eliminar)
-    cliente = app.test_client()
-    iniciar_sesion(cliente, superadmin)
-
-    respuesta = cliente.patch(
-        "/api/superadmin/productos/{}".format(id_producto),
-        data={
-            "nombre": "Producto editado",
-            "categoria": "Panes",
-            "precio": "250",
-            "activo": "true",
-            "imagen": (BytesIO(crear_imagen_prueba()), "nueva.jpg"),
-        },
-    )
-
-    db.session.expire_all()
-    producto_revertido = db.session.get(Producto, id_producto)
-    assert respuesta.status_code == 502
-    assert producto_revertido.imagen_url == imagen_anterior
-    assert producto_revertido.nombre == "Producto"
-    assert producto_revertido.precio == 100
-    assert eliminadas == [imagen_anterior, imagen_nueva]
-    assert Auditoria.query.filter_by(
-        entidad="producto",
-        entidad_id=str(id_producto),
-        accion="cambiar_imagen",
-    ).count() == 0
-
-
-def test_no_elimina_una_imagen_de_storage_compartida(monkeypatch):
-    superadmin = crear_usuario("SuperAdmin")
-    imagen_compartida = (
-        "https://example.supabase.co/storage/v1/object/public/productos/"
-        "12345678-1234-1234-1234-123456789012.webp"
-    )
-    imagen_nueva = (
-        "https://example.supabase.co/storage/v1/object/public/productos/"
-        "87654321-4321-4321-4321-210987654321.webp"
-    )
-    productos = [
-        Producto(
-            nombre=nombre,
-            precio=100,
-            categoria="Otros",
-            imagen_url=imagen_compartida,
-        )
-        for nombre in ("Producto 1", "Producto 2")
-    ]
-    db.session.add_all(productos)
-    db.session.commit()
-    id_producto = productos[0].id
-    id_producto_compartido = productos[1].id
-    eliminadas = []
-    monkeypatch.setattr(
-        "app.subir_imagen_producto",
-        lambda contenido: imagen_nueva
-    )
-    monkeypatch.setattr(
-        "app.eliminar_imagen_producto",
-        lambda url: eliminadas.append(url)
-    )
-    cliente = app.test_client()
-    iniciar_sesion(cliente, superadmin)
-
-    respuesta = cliente.patch(
-        "/api/superadmin/productos/{}".format(id_producto),
-        data={
-            "nombre": "Producto editado",
-            "categoria": "Panes",
-            "precio": "250",
-            "activo": "true",
-            "imagen": (BytesIO(crear_imagen_prueba()), "nueva.jpg"),
-        },
-    )
-
-    db.session.expire_all()
-    assert respuesta.status_code == 200
-    assert db.session.get(
-        Producto,
-        id_producto_compartido
-    ).imagen_url == imagen_compartida
-    assert eliminadas == []
 
 
 def test_admin_puede_agregar_inventario_y_ajustar_stock_y_precio():

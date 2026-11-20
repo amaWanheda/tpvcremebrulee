@@ -589,26 +589,6 @@ textarea.form-control {
     overflow-wrap: anywhere;
 }
 
-#modalEditarProducto form {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-}
-
-#modalEditarProducto .modal-header,
-#modalEditarProducto .modal-footer {
-    flex-shrink: 0;
-}
-
-#modalEditarProducto .modal-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-}
-
 .cb-confirmation-layer {
     position: fixed;
     z-index: 2000;
@@ -1226,6 +1206,7 @@ textarea.form-control {
 .selector-categoria-btn,
 .selector-producto-btn {
     display: flex;
+    min-height: 110px;
     flex-direction: column;
     align-items: flex-start;
     justify-content: space-between;
@@ -1233,74 +1214,33 @@ textarea.form-control {
     padding: 18px;
     border: 1px solid rgba(103, 8, 25, .15);
     border-radius: var(--brand-radius-sm);
+    background: linear-gradient(145deg, #fff, #fbf4e8);
+    color: var(--brand-wine);
     text-align: left;
 }
 
 .selector-categoria-btn {
-    min-height: 110px;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(145deg, #fff, #fbf4e8);
-    color: var(--brand-wine);
     font-size: 1.05rem;
     font-weight: 700;
     text-align: center;
 }
 
-.selector-producto-btn {
-    height: 150px;
-    min-height: 150px;
-    overflow: hidden;
-    background-color: var(--brand-wine);
-    background-position: center;
-    background-repeat: no-repeat;
-    background-size: cover;
-    color: #fff;
-    text-shadow: 0 1px 5px rgba(0, 0, 0, .8);
-}
-
-.selector-producto-btn strong {
-    font-size: 1.05rem;
-    overflow-wrap: anywhere;
-}
-
-.selector-producto-btn .selector-producto-precio {
-    font-size: 1.2rem;
+.selector-producto-btn span {
+    color: var(--brand-wine);
     font-weight: 700;
 }
 
-.selector-producto-btn .selector-producto-accion {
-    font-weight: 600;
-}
-
-.selector-categoria-btn:hover {
-    border-color: var(--brand-gold);
-    background: var(--brand-gold-soft);
-}
-
+.selector-categoria-btn:hover,
 .selector-producto-btn:hover {
     border-color: var(--brand-gold);
-    filter: brightness(.92);
+    background: var(--brand-gold-soft);
 }
 
 .selector-producto-btn:disabled {
     cursor: wait;
     opacity: .65;
-}
-
-.producto-miniatura {
-    width: 56px;
-    height: 56px;
-    border: 1px solid var(--brand-line);
-    border-radius: 10px;
-    background: #f8f1ed;
-    object-fit: cover;
-}
-
-.producto-miniatura-grande {
-    width: min(100%, 320px);
-    height: 180px;
-    border-radius: var(--brand-radius-sm);
 }
 
 .login-card {
