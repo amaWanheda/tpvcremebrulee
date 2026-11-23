@@ -1279,7 +1279,7 @@
     aria-hidden="true"
 >
 
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
 
         <div class="modal-content">
 
@@ -1312,7 +1312,60 @@
 
             </div>
 
-            <div class="modal-body">
+            <!-- Fuera del cuerpo con scroll: siempre visible arriba. -->
+            <div class="buscador-productos-cuenta">
+
+                <label for="buscadorProductosCuenta" class="visually-hidden">
+                    Buscar producto
+                </label>
+
+                <div class="input-group">
+
+                    <span class="input-group-text" aria-hidden="true">🔍</span>
+
+                    <input
+                        type="search"
+                        id="buscadorProductosCuenta"
+                        class="form-control"
+                        placeholder="Buscar producto..."
+                        autocomplete="off"
+                        autocapitalize="off"
+                        spellcheck="false"
+                        enterkeyhint="search"
+                    >
+
+                    <button
+                        type="button"
+                        id="limpiarBuscadorProductos"
+                        class="btn btn-outline-secondary d-none"
+                        aria-label="Limpiar búsqueda"
+                    >
+                        ✕
+                    </button>
+
+                </div>
+
+            </div>
+
+            <div class="modal-body" id="cuerpoProductosCuenta">
+
+                <section
+                    id="masVendidosProductosCuenta"
+                    class="mas-vendidos-cuenta d-none"
+                    aria-labelledby="masVendidosProductosTitulo"
+                >
+
+                    <h6 id="masVendidosProductosTitulo" class="mas-vendidos-titulo">
+                        ⭐ Más vendidos
+                    </h6>
+
+                    <div
+                        id="listaMasVendidosCuenta"
+                        class="mas-vendidos-fila"
+                    >
+                    </div>
+
+                </section>
 
                 <button
                     type="button"
@@ -1332,6 +1385,13 @@
                 <div
                     id="listaProductosCuenta"
                     class="selector-productos-grid d-none"
+                >
+                </div>
+
+                <div
+                    id="resultadosBusquedaProductos"
+                    class="selector-productos-grid d-none"
+                    aria-live="polite"
                 >
                 </div>
 

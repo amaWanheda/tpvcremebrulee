@@ -1712,6 +1712,63 @@ def listar_categorias_productos():
         if categoria[0]
     ])
 
+MAS_VENDIDOS_LIMITE = 8
+MAS_VENDIDOS_DIAS = 30
+
+
+@app.route("/api/productos/mas-vendidos")
+def productos_mas_vendidos():
+    """Productos activos con más unidades cobradas en los últimos 30 días.
+
+    Solo cuentan cuentas "confirmada" (no anuladas, canceladas ni
+    abiertas). Una sola consulta agregada por producto_id.
+    """
+
+    if "usuario_id" not in session:
+
+        return jsonify({
+            "ok": False,
+            "mensaje": "Sesión no iniciada"
+        }), 401
+
+    desde = datetime.now() - timedelta(days=MAS_VENDIDOS_DIAS)
+    unidades = func.sum(DetalleCuenta.cantidad).label("unidades")
+
+    filas = db.session.query(
+        Producto,
+        unidades
+    ).join(
+        DetalleCuenta,
+        DetalleCuenta.producto_id == Producto.id
+    ).join(
+        Cuenta,
+        Cuenta.id == DetalleCuenta.cuenta_id
+    ).filter(
+        Cuenta.estado == "confirmada",
+        Cuenta.fecha_cierre >= desde,
+        Producto.activo.is_(True)
+    ).group_by(
+        Producto.id
+    ).order_by(
+        unidades.desc(),
+        Producto.nombre
+    ).limit(
+        MAS_VENDIDOS_LIMITE
+    ).all()
+
+    return jsonify([
+        {
+            "id": producto.id,
+            "nombre": producto.nombre,
+            "precio": producto.precio,
+            "categoria": producto.categoria,
+            "imagen_url": url_imagen_producto(producto),
+            "unidades": int(total or 0)
+        }
+
+        for producto, total in filas
+    ])
+
 IMAGEN_PRODUCTO_POR_DEFECTO = "img/productos/default.webp"
 CAMPOS_AUDITORIA_PRODUCTO = (
     "nombre",

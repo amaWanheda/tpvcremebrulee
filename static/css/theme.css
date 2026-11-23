@@ -1245,6 +1245,110 @@ textarea.form-control {
     opacity: .65;
 }
 
+/* Buscador y "Más vendidos" del selector de productos (Caja) */
+.buscador-productos-cuenta {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--brand-line);
+    background: var(--bs-modal-bg, #fff);
+}
+
+.buscador-productos-cuenta .form-control,
+.buscador-productos-cuenta .input-group-text,
+.buscador-productos-cuenta .btn {
+    min-height: 46px;
+}
+
+/* 16px evita el zoom automático de iOS al enfocar el campo. */
+.buscador-productos-cuenta .form-control {
+    font-size: 16px;
+}
+
+.buscador-productos-cuenta .input-group-text {
+    background: #fff;
+}
+
+.mas-vendidos-cuenta {
+    margin-bottom: 18px;
+}
+
+.mas-vendidos-titulo {
+    margin-bottom: 8px;
+    color: var(--brand-wine);
+    font-weight: 700;
+}
+
+.mas-vendidos-fila {
+    display: flex;
+    gap: 8px;
+    padding-bottom: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+}
+
+.mas-vendido-btn {
+    display: flex;
+    flex: 0 0 auto;
+    max-width: 220px;
+    min-height: 52px;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px 6px 6px;
+    border: 1px solid rgba(103, 8, 25, .15);
+    border-radius: 999px;
+    background: linear-gradient(145deg, #fff, #fbf4e8);
+    color: var(--brand-wine);
+    text-align: left;
+    scroll-snap-align: start;
+    touch-action: manipulation;
+}
+
+.mas-vendido-btn:hover,
+.mas-vendido-btn:focus-visible {
+    border-color: var(--brand-gold);
+    background: var(--brand-gold-soft);
+}
+
+.mas-vendido-btn:disabled {
+    cursor: wait;
+    opacity: .65;
+}
+
+.mas-vendido-imagen {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--brand-wine);
+}
+
+.mas-vendido-texto {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    line-height: 1.15;
+}
+
+.mas-vendido-texto strong {
+    overflow: hidden;
+    font-size: .9rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mas-vendido-texto span {
+    font-size: .85rem;
+    font-weight: 700;
+}
+
+.selector-productos-mensaje {
+    grid-column: 1 / -1;
+    padding: 32px 0;
+    text-align: center;
+}
+
 /* Tarjeta de producto con imagen de fondo (Caja) */
 .selector-producto-btn.selector-producto-con-imagen {
     position: relative;
@@ -2011,4 +2115,22 @@ textarea.form-control {
 
 .cuenta-anulada-info {
     padding: 8px 12px;
+}
+
+/* Categoría del producto en los resultados de búsqueda (Caja) */
+.selector-producto-btn.selector-producto-con-imagen span.selector-producto-categoria {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    max-width: calc(100% - 20px);
+    overflow: hidden;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, .55);
+    color: #fff;
+    font-size: .75rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    text-shadow: none;
+    white-space: nowrap;
 }

@@ -673,37 +673,70 @@ async function agregarProductoACuenta(
     return true;
 }
 
+// ---------- Selector de productos de la cuenta ----------
+
+// Categoría abierta en el selector (null = vista de categorías).
+let categoriaProductosCuentaActual = null;
+let productosCuentaCargados = false;
+let masVendidosCuenta = [];
+let solicitudMasVendidosCuenta = 0;
+let temporizadorBusquedaProductos = null;
+const ESPERA_BUSQUEDA_PRODUCTOS_MS = 150;
+
+// Minúsculas, sin tildes ni diéresis (ñ -> n) y sin espacios sobrantes.
+function normalizarTextoBusqueda(texto) {
+    return String(texto ?? "")
+        .normalize("NFD")
+        .replace(/[̀-ͯ]/g, "")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+// Cada palabra buscada debe ser el comienzo de alguna palabra del nombre,
+// en cualquier orden: "cafe lech" encuentra "Café con leche".
+function coincideBusquedaProducto(nombre, consulta) {
+    const separador = /[^a-z0-9]+/;
+    const buscadas = normalizarTextoBusqueda(consulta)
+        .split(separador)
+        .filter(Boolean);
+    if (buscadas.length === 0) {
+        return false;
+    }
+    const palabras = normalizarTextoBusqueda(nombre)
+        .split(separador)
+        .filter(Boolean);
+    return buscadas.every((buscada) =>
+        palabras.some((palabra) => palabra.startsWith(buscada))
+    );
+}
+
 async function abrirSelectorProductosCuenta(cuentaId, nombreCuenta) {
 
     cuentaSeleccionadaParaProductos = cuentaId;
     nombreCuentaSeleccionadaParaProductos = nombreCuenta;
+    categoriaProductosCuentaActual = null;
+    productosCuentaCargados = false;
 
-    const titulo = document.getElementById(
-        "subtituloProductosCuenta"
-    );
     const categorias = document.getElementById(
         "categoriasProductosCuenta"
     );
-    const productos = document.getElementById(
-        "listaProductosCuenta"
-    );
 
-    titulo.textContent = `Cuenta: ${nombreCuenta}`;
-    categorias.classList.remove("d-none");
-    productos.classList.add("d-none");
-    productos.replaceChildren();
-    document.getElementById(
-        "volverCategoriasProductos"
-    ).classList.add("d-none");
+    reiniciarBuscadorProductosCuenta();
+    document.getElementById("listaProductosCuenta").replaceChildren();
     categorias.innerHTML = `
         <div class="text-center text-muted py-5">
             Cargando categorías...
         </div>
     `;
+    actualizarVistaSelectorProductos();
 
     bootstrap.Modal.getOrCreateInstance(
         document.getElementById("modalProductosCuenta")
     ).show();
+
+    // Sin await: la fila de más vendidos no retrasa la apertura.
+    cargarMasVendidosCuenta();
 
     try {
         const [categoriasResponse, productosResponse] = await Promise.all([
@@ -734,7 +767,10 @@ async function abrirSelectorProductosCuenta(cuentaId, nombreCuenta) {
         }
 
         productosDisponibles = productosResultado;
+        productosCuentaCargados = true;
         renderizarCategoriasProductosCuenta(categoriasResultado);
+        // Si el cajero ya escribió mientras cargaba, muestra los resultados.
+        aplicarBusquedaProductosCuenta();
     } catch (error) {
         console.error("Error al cargar productos de la cuenta:", error);
         const alerta = document.createElement("div");
@@ -770,28 +806,104 @@ function renderizarCategoriasProductosCuenta(categorias) {
     });
 }
 
+// Añade el producto igual desde categorías, búsqueda o más vendidos.
+async function anadirProductoDesdeSelector(boton, productoId) {
+    boton.disabled = true;
+    try {
+        await agregarProductoACuenta(
+            cuentaSeleccionadaParaProductos,
+            productoId
+        );
+    } finally {
+        boton.disabled = false;
+    }
+}
+
+function crearBotonProductoCuenta(producto, mostrarCategoria = false) {
+
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "selector-producto-btn selector-producto-con-imagen";
+    if (producto.imagen_url) {
+        // JSON.stringify produce una cadena CSS válida y escapada.
+        boton.style.setProperty(
+            "--producto-imagen",
+            `url(${JSON.stringify(producto.imagen_url)})`
+        );
+    }
+
+    if (mostrarCategoria && producto.categoria) {
+        const categoria = document.createElement("span");
+        categoria.className = "small selector-producto-categoria";
+        categoria.textContent = producto.categoria;
+        boton.appendChild(categoria);
+    }
+
+    const nombre = document.createElement("strong");
+    nombre.textContent = producto.nombre;
+
+    const precio = document.createElement("span");
+    precio.textContent = formato(producto.precio);
+
+    const accion = document.createElement("span");
+    accion.className = "small";
+    accion.textContent = "+ Añadir a la cuenta";
+
+    boton.setAttribute(
+        "aria-label",
+        `Añadir ${producto.nombre}` +
+        (mostrarCategoria && producto.categoria
+            ? ` (${producto.categoria})`
+            : "") +
+        ` a la cuenta por ${formato(producto.precio)}`
+    );
+    boton.append(nombre, precio, accion);
+    boton.addEventListener("click", () =>
+        anadirProductoDesdeSelector(boton, producto.id)
+    );
+    return boton;
+}
+
+// Único sitio que decide qué parte del selector se ve.
+function actualizarVistaSelectorProductos() {
+
+    const buscando = normalizarTextoBusqueda(
+        document.getElementById("buscadorProductosCuenta").value
+    ) !== "";
+    const enCategoria = !buscando && categoriaProductosCuentaActual !== null;
+    const enInicio = !buscando && !enCategoria;
+
+    document.getElementById("resultadosBusquedaProductos")
+        .classList.toggle("d-none", !buscando);
+    document.getElementById("categoriasProductosCuenta")
+        .classList.toggle("d-none", !enInicio);
+    document.getElementById("masVendidosProductosCuenta")
+        .classList.toggle("d-none", !enInicio || masVendidosCuenta.length === 0);
+    document.getElementById("listaProductosCuenta")
+        .classList.toggle("d-none", !enCategoria);
+    document.getElementById("volverCategoriasProductos")
+        .classList.toggle("d-none", !enCategoria);
+
+    document.getElementById("subtituloProductosCuenta").textContent =
+        buscando
+            ? "Buscando en todos los productos"
+            : enCategoria
+                ? `Categoría: ${categoriaProductosCuentaActual}`
+                : `Cuenta: ${nombreCuentaSeleccionadaParaProductos}`;
+}
+
 function mostrarProductosCategoriaCuenta(categoria) {
 
     const contenedor = document.getElementById(
         "listaProductosCuenta"
     );
-    const categorias = document.getElementById(
-        "categoriasProductosCuenta"
-    );
-    const titulo = document.getElementById(
-        "subtituloProductosCuenta"
-    );
     const productosCategoria = productosDisponibles.filter(
         producto => producto.categoria === categoria
     );
 
-    titulo.textContent = `Categoría: ${categoria}`;
+    categoriaProductosCuentaActual = categoria;
     contenedor.replaceChildren();
-    categorias.classList.add("d-none");
-    contenedor.classList.remove("d-none");
-    document.getElementById(
-        "volverCategoriasProductos"
-    ).classList.remove("d-none");
+    actualizarVistaSelectorProductos();
 
     if (productosCategoria.length === 0) {
         contenedor.textContent =
@@ -800,16 +912,142 @@ function mostrarProductosCategoriaCuenta(categoria) {
     }
 
     productosCategoria.forEach(producto => {
-        const boton = document.createElement("button");
-        boton.type = "button";
-        boton.className = "selector-producto-btn selector-producto-con-imagen";
-        if (producto.imagen_url) {
-            // JSON.stringify produce una cadena CSS válida y escapada.
-            boton.style.setProperty(
-                "--producto-imagen",
-                `url(${JSON.stringify(producto.imagen_url)})`
+        contenedor.appendChild(crearBotonProductoCuenta(producto));
+    });
+}
+
+function mostrarCategoriasProductosCuenta() {
+
+    categoriaProductosCuentaActual = null;
+    actualizarVistaSelectorProductos();
+}
+
+function mensajeSelectorProductos(texto) {
+
+    const mensaje = document.createElement("div");
+    mensaje.className = "selector-productos-mensaje text-muted";
+    mensaje.textContent = texto;
+    return mensaje;
+}
+
+function aplicarBusquedaProductosCuenta() {
+
+    window.clearTimeout(temporizadorBusquedaProductos);
+
+    const consulta = document.getElementById("buscadorProductosCuenta").value;
+    const resultados = document.getElementById("resultadosBusquedaProductos");
+
+    if (normalizarTextoBusqueda(consulta) !== "") {
+        const encontrados = productosDisponibles
+            .filter((producto) =>
+                coincideBusquedaProducto(producto.nombre, consulta)
+            )
+            .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+
+        if (!productosCuentaCargados) {
+            resultados.replaceChildren(
+                mensajeSelectorProductos("Cargando productos...")
+            );
+        } else if (encontrados.length === 0) {
+            resultados.replaceChildren(
+                mensajeSelectorProductos("No hay productos que coincidan")
+            );
+        } else {
+            resultados.replaceChildren(
+                ...encontrados.map((producto) =>
+                    crearBotonProductoCuenta(producto, true)
+                )
             );
         }
+        // Los primeros resultados quedan justo debajo del buscador.
+        document.getElementById("cuerpoProductosCuenta").scrollTop = 0;
+    } else {
+        resultados.replaceChildren();
+    }
+
+    actualizarVistaSelectorProductos();
+}
+
+function programarBusquedaProductosCuenta() {
+
+    const buscador = document.getElementById("buscadorProductosCuenta");
+    document.getElementById("limpiarBuscadorProductos")
+        .classList.toggle("d-none", buscador.value === "");
+
+    window.clearTimeout(temporizadorBusquedaProductos);
+    if (buscador.value.trim() === "") {
+        // Al vaciar, la vista normal vuelve sin esperar.
+        aplicarBusquedaProductosCuenta();
+        return;
+    }
+    temporizadorBusquedaProductos = window.setTimeout(
+        aplicarBusquedaProductosCuenta,
+        ESPERA_BUSQUEDA_PRODUCTOS_MS
+    );
+}
+
+function reiniciarBuscadorProductosCuenta() {
+
+    window.clearTimeout(temporizadorBusquedaProductos);
+    document.getElementById("buscadorProductosCuenta").value = "";
+    document.getElementById("limpiarBuscadorProductos")
+        .classList.add("d-none");
+    document.getElementById("resultadosBusquedaProductos").replaceChildren();
+}
+
+function limpiarBuscadorProductosCuenta() {
+
+    reiniciarBuscadorProductosCuenta();
+    actualizarVistaSelectorProductos();
+    document.getElementById("buscadorProductosCuenta").focus();
+}
+
+async function cargarMasVendidosCuenta() {
+
+    const solicitud = ++solicitudMasVendidosCuenta;
+    masVendidosCuenta = [];
+    renderizarMasVendidosCuenta();
+
+    let productos = [];
+    try {
+        const response = await fetch("/api/productos/mas-vendidos");
+        const resultado = await response.json();
+        if (response.ok && Array.isArray(resultado)) {
+            productos = resultado;
+        }
+    } catch (error) {
+        console.error("Error al cargar los más vendidos:", error);
+    }
+
+    // Otra apertura del selector empezó mientras cargaba.
+    if (solicitud !== solicitudMasVendidosCuenta) {
+        return;
+    }
+    masVendidosCuenta = productos;
+    renderizarMasVendidosCuenta();
+    actualizarVistaSelectorProductos();
+}
+
+function renderizarMasVendidosCuenta() {
+
+    const fila = document.getElementById("listaMasVendidosCuenta");
+    fila.replaceChildren(...masVendidosCuenta.map((producto) => {
+        const boton = document.createElement("button");
+        boton.type = "button";
+        boton.className = "mas-vendido-btn";
+        boton.setAttribute(
+            "aria-label",
+            `Añadir ${producto.nombre} a la cuenta por ${formato(producto.precio)}`
+        );
+
+        const imagen = document.createElement("img");
+        imagen.className = "mas-vendido-imagen";
+        imagen.src = producto.imagen_url;
+        imagen.alt = "";
+        imagen.loading = "lazy";
+
+        const texto = document.createElement("span");
+        texto.className = "mas-vendido-texto";
 
         const nombre = document.createElement("strong");
         nombre.textContent = producto.nombre;
@@ -817,44 +1055,86 @@ function mostrarProductosCategoriaCuenta(categoria) {
         const precio = document.createElement("span");
         precio.textContent = formato(producto.precio);
 
-        const accion = document.createElement("span");
-        accion.className = "small";
-        accion.textContent = "+ Añadir a la cuenta";
-
-        boton.setAttribute(
-            "aria-label",
-            `Añadir ${producto.nombre} a la cuenta por ${formato(producto.precio)}`
+        texto.append(nombre, precio);
+        boton.append(imagen, texto);
+        boton.addEventListener("click", () =>
+            anadirProductoDesdeSelector(boton, producto.id)
         );
-        boton.append(nombre, precio, accion);
-        boton.addEventListener("click", async () => {
-            boton.disabled = true;
-            try {
-                await agregarProductoACuenta(
-                    cuentaSeleccionadaParaProductos,
-                    producto.id
-                );
-            } finally {
-                boton.disabled = false;
-            }
-        });
-        contenedor.appendChild(boton);
-    });
+        return boton;
+    }));
 }
 
-function mostrarCategoriasProductosCuenta() {
+// En móvil el modal ocupa la pantalla; con el teclado abierto se ajusta
+// a la parte visible para que el teclado no tape los resultados.
+function ajustarSelectorProductosAlTeclado() {
 
-    document.getElementById(
-        "categoriasProductosCuenta"
-    ).classList.remove("d-none");
-    document.getElementById(
-        "listaProductosCuenta"
-    ).classList.add("d-none");
-    document.getElementById(
-        "volverCategoriasProductos"
-    ).classList.add("d-none");
-    document.getElementById(
-        "subtituloProductosCuenta"
-    ).textContent = `Cuenta: ${nombreCuentaSeleccionadaParaProductos}`;
+    const dialogo = document.querySelector(
+        "#modalProductosCuenta .modal-dialog"
+    );
+    const visible = window.visualViewport;
+    if (
+        !visible ||
+        !window.matchMedia("(max-width: 575.98px)").matches
+    ) {
+        dialogo.style.removeProperty("height");
+        dialogo.style.removeProperty("margin-top");
+        return;
+    }
+    dialogo.style.height = `${visible.height}px`;
+    dialogo.style.marginTop = `${visible.offsetTop}px`;
+}
+
+function configurarSelectorProductosCuenta() {
+
+    const modal = document.getElementById("modalProductosCuenta");
+    const buscador = document.getElementById("buscadorProductosCuenta");
+
+    buscador.addEventListener("input", programarBusquedaProductosCuenta);
+    buscador.addEventListener("keydown", (evento) => {
+        if (evento.key === "Enter") {
+            evento.preventDefault();
+            aplicarBusquedaProductosCuenta();
+        }
+    });
+    document.getElementById("limpiarBuscadorProductos").addEventListener(
+        "click",
+        limpiarBuscadorProductosCuenta
+    );
+
+    modal.addEventListener("shown.bs.modal", () => {
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener(
+                "resize",
+                ajustarSelectorProductosAlTeclado
+            );
+            window.visualViewport.addEventListener(
+                "scroll",
+                ajustarSelectorProductosAlTeclado
+            );
+        }
+        ajustarSelectorProductosAlTeclado();
+    });
+
+    modal.addEventListener("hidden.bs.modal", () => {
+        if (window.visualViewport) {
+            window.visualViewport.removeEventListener(
+                "resize",
+                ajustarSelectorProductosAlTeclado
+            );
+            window.visualViewport.removeEventListener(
+                "scroll",
+                ajustarSelectorProductosAlTeclado
+            );
+        }
+        const dialogo = modal.querySelector(".modal-dialog");
+        dialogo.style.removeProperty("height");
+        dialogo.style.removeProperty("margin-top");
+
+        // Al cerrar se vacía el buscador y vuelve la vista normal.
+        reiniciarBuscadorProductosCuenta();
+        categoriaProductosCuentaActual = null;
+        actualizarVistaSelectorProductos();
+    });
 }
 
 async function cambiarCantidadCuenta(
@@ -1595,6 +1875,8 @@ async function cargarProductos() {
 }
 
 async function iniciar() {
+
+    configurarSelectorProductosCuenta();
 
     document.getElementById(
         "continuarTransferenciaCuenta"
