@@ -797,6 +797,8 @@ textarea.form-control {
     min-height: 42px;
     flex: 0 0 auto;
     align-items: center;
+    /* .btn centra el contenido; en el menú va pegado a la izquierda. */
+    justify-content: flex-start;
     gap: .65rem;
     margin: 0;
     padding: .55rem .7rem;

@@ -398,7 +398,7 @@
 
                     <div class="row g-3 mt-3">
 
-                        <div class="col-sm-6 col-xl-4">
+                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
 
                             <small class="text-muted">
                                 Base inicial
@@ -412,7 +412,7 @@
 
                         </div>
 
-                        <div class="col-sm-6 col-xl-4">
+                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
 
                             <small class="text-muted">
                                 Ventas
@@ -426,7 +426,7 @@
 
                         </div>
 
-                        <div class="col-sm-6 col-xl-4">
+                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
 
                             <small class="text-muted">
                                 Ventas en efectivo
@@ -440,7 +440,7 @@
 
                         </div>
 
-                        <div class="col-sm-6 col-xl-4">
+                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
 
                             <small class="text-muted">
                                 Ventas por transferencia
@@ -454,7 +454,7 @@
 
                         </div>
 
-                        <div class="col-sm-6 col-xl-4">
+                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
 
                             <small class="text-muted">
                                 Ventas con tarjeta
@@ -468,7 +468,7 @@
 
                         </div>
 
-                        <div class="col-sm-6 col-xl-4">
+                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
 
                             <small class="text-muted">
                                 Gastos
@@ -482,7 +482,7 @@
 
                         </div>
 
-                        <div class="col-sm-6 col-xl-4">
+                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
 
                             <small class="text-muted">
                                 Caja esperada
@@ -496,7 +496,7 @@
 
                         </div>
 
-                        <div class="col-sm-6 col-xl-4">
+                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
 
                             <small class="text-muted">
                                 Efectivo contado al cierre
@@ -510,7 +510,7 @@
 
                         </div>
 
-                        <div class="col-sm-6 col-xl-4">
+                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
 
                             <small class="text-muted">
                                 Transferencias al cierre
@@ -524,7 +524,7 @@
 
                         </div>
 
-                        <div class="col-sm-6 col-xl-4">
+                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
 
                             <small class="text-muted">
                                 Tarjetas al cierre
@@ -538,7 +538,7 @@
 
                         </div>
 
-                        <div class="col-sm-6 col-xl-4">
+                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
 
                             <small class="text-muted">
                                 Diferencia
@@ -549,6 +549,17 @@
                                 class="fw-bold cb-money"
                             >
                             </div>
+
+                        </div>
+
+                        <div
+                            id="cajaCuadradaFila"
+                            class="col-sm-6 col-xl-4 fila-resumen-caja d-none"
+                        >
+
+                            <span class="badge rounded-pill text-success-emphasis bg-success-subtle border border-success-subtle caja-cuadrada">
+                                ✓ Caja cuadrada
+                            </span>
 
                         </div>
 
@@ -1475,94 +1486,58 @@ async function cargarDetalleCaja(
             ? "badge bg-success"
             : "badge bg-secondary";
 
-    document.getElementById(
-        "aperturaCaja"
-    ).textContent =
-        formatoDinero(
-            caja.apertura
-        );
+    // Datos de cierre: con la caja abierta todavía no existen (no son 0).
+    const cerrada = !caja.abierta;
 
-    document.getElementById(
-        "ventasCaja"
-    ).textContent =
-        formatoDinero(
-            caja.ventas
-        );
+    // Referencias del resumen: siempre visibles.
+    pintarFilaResumenCaja("aperturaCaja", caja.apertura, { siempre: true });
+    pintarFilaResumenCaja("ventasCaja", caja.ventas, { siempre: true });
+    pintarFilaResumenCaja("esperadaCaja", caja.esperada, { siempre: true });
+    pintarFilaResumenCaja("cierreCaja", caja.cierre_efectivo, {
+        siempre: true,
+        disponible: cerrada
+    });
 
-    document.getElementById(
-        "ventasEfectivoCaja"
-    ).textContent =
-        formatoDinero(
-            caja.ventas_efectivo
-        );
-
-    document.getElementById(
-        "ventasTransferenciaCaja"
-    ).textContent =
-        formatoDinero(
-            caja.ventas_transferencia
-        );
-
-    document.getElementById(
-        "ventasTarjetaCaja"
-    ).textContent =
-        formatoDinero(
-            caja.ventas_tarjeta
-        );
-
-    document.getElementById(
-        "gastosCaja"
-    ).textContent =
-        formatoDinero(
-            caja.gastos
-        );
-
-    document.getElementById(
-        "esperadaCaja"
-    ).textContent =
-        formatoDinero(
-            caja.esperada
-        );
-
-    document.getElementById(
-        "cierreCaja"
-    ).textContent =
-        formatoDinero(
-            caja.cierre_efectivo
-        );
-
-    document.getElementById(
-        "cierreTransferenciaCaja"
-    ).textContent =
-        formatoDinero(
-            caja.cierre_transferencia
-        );
-
-    document.getElementById(
-        "cierreTarjetaCaja"
-    ).textContent =
-        formatoDinero(
-            caja.cierre_tarjeta
-        );
+    // Importes opcionales: solo si son distintos de 0.
+    pintarFilaResumenCaja("ventasEfectivoCaja", caja.ventas_efectivo);
+    pintarFilaResumenCaja("ventasTransferenciaCaja", caja.ventas_transferencia);
+    pintarFilaResumenCaja("ventasTarjetaCaja", caja.ventas_tarjeta);
+    pintarFilaResumenCaja("gastosCaja", caja.gastos);
+    pintarFilaResumenCaja("cierreTransferenciaCaja", caja.cierre_transferencia, {
+        disponible: cerrada
+    });
+    pintarFilaResumenCaja("cierreTarjetaCaja", caja.cierre_tarjeta, {
+        disponible: cerrada
+    });
 
     const diferencia =
         document.getElementById(
             "diferenciaCaja"
         );
 
-    diferencia.textContent =
-        formatoDinero(
-            caja.diferencia
-        );
+    const hayDiferencia = pintarFilaResumenCaja(
+        "diferenciaCaja",
+        caja.diferencia,
+        { disponible: cerrada }
+    );
 
-    diferencia.className =
-        caja.diferencia < 0
-            ? "fw-bold text-danger"
-            : (
-                caja.diferencia > 0
-                    ? "fw-bold text-success"
-                    : "fw-bold"
-            );
+    if (hayDiferencia) {
+        const sobrante = Number(caja.diferencia) > 0;
+        diferencia.className =
+            "fw-bold cb-money " +
+            (sobrante ? "text-success" : "text-danger");
+        const tipo = document.createElement("small");
+        tipo.className = "fw-normal ms-1";
+        tipo.textContent = sobrante ? "(sobrante)" : "(faltante)";
+        diferencia.appendChild(tipo);
+    }
+
+    // Caja cerrada con diferencia 0: "cuadra", que no es lo mismo que
+    // "no hay dato" (caja abierta o cierre sin diferencia registrada).
+    document.getElementById("cajaCuadradaFila").classList.toggle(
+        "d-none",
+        !(cerrada && esImporteCero(caja.diferencia))
+    );
 
     renderizarDesgloseEfectivo(
         "desgloseAperturaCaja",
@@ -1593,6 +1568,63 @@ async function cargarDetalleCaja(
     renderizarPaginacionCuentas(
         resultado.paginacion_cuentas
     );
+}
+
+
+// ---------- Resumen de la caja: filas de importe ----------
+
+function hayImporte(valor) {
+
+    return valor !== null &&
+        valor !== undefined &&
+        valor !== "" &&
+        Number.isFinite(Number(valor));
+}
+
+// Compara el número real (0, 0.00, "0") y no el texto formateado.
+function esImporteCero(valor) {
+
+    return hayImporte(valor) && Number(valor) === 0;
+}
+
+// Único sitio que decide si una fila del resumen se ve:
+// - disponible = false: el dato aún no existe (p. ej. cierre con la caja
+//   abierta) y la fila se oculta siempre.
+// - siempre = true: referencia del resumen, visible aunque valga 0.
+// - en otro caso, solo se muestra si el importe es distinto de 0.
+// Oculta la columna completa (d-none), así la cuadrícula no deja huecos.
+// Devuelve si la fila quedó visible.
+function pintarFilaResumenCaja(
+    valorId,
+    valor,
+    { siempre = false, disponible = true } = {}
+) {
+
+    const elemento = document.getElementById(valorId);
+    const fila = elemento.closest(".fila-resumen-caja");
+    const existe = disponible && hayImporte(valor);
+
+    const visible = disponible && (
+        siempre || (existe && !esImporteCero(valor))
+    );
+
+    elemento.textContent = existe ? formatoImporteResumen(valor) : "-";
+    fila.classList.toggle("d-none", !visible);
+    return visible;
+}
+
+// Como formatoDinero, pero un importe distinto de 0 que redondeado a
+// pesos daría "$0" (p. ej. 0,40) se muestra con decimales.
+function formatoImporteResumen(valor) {
+
+    const numero = Number(valor);
+    if (numero !== 0 && Math.round(numero) === 0) {
+        return "$" + numero.toLocaleString(
+            "es-CO",
+            { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+        );
+    }
+    return formatoDinero(numero);
 }
 
 
