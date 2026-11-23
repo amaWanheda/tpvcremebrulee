@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_conteo_efectivo.html" import conteo_efectivo %}
 
 {% block contenido %}
 
@@ -82,7 +83,7 @@
     aria-hidden="true"
 >
 
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
 
         <div class="modal-content">
 
@@ -105,31 +106,10 @@
             <div class="modal-body">
 
                 <p class="text-muted">
-                    Introduce el dinero inicial para abrir.
+                    Cuenta el dinero inicial con el que abres la caja.
                 </p>
 
-                <label
-                    for="aperturaCaja"
-                    class="form-label fw-semibold"
-                >
-                    Dinero inicial
-                </label>
-
-                <div class="input-group">
-
-                    <span class="input-group-text">
-                        $
-                    </span>
-
-                    <input
-                        type="number"
-                        id="aperturaCaja"
-                        class="form-control"
-                        min="0"
-                        placeholder="Importe de apertura"
-                    >
-
-                </div>
+                {{ conteo_efectivo("conteoEfectivoApertura", "Dinero inicial") }}
 
             </div>
 
@@ -146,9 +126,9 @@
                 <button
                     type="button"
                     class="btn btn-success"
-                    onclick="abrirCaja()"
+                    onclick="revisarAperturaCaja()"
                 >
-                    Confirmar apertura
+                    Revisar apertura
                 </button>
 
             </div>
@@ -160,6 +140,71 @@
 </div>
 
 
+
+<!-- MODAL DE CONFIRMACION DE LA APERTURA -->
+
+<div
+    class="modal fade"
+    id="modalConfirmarAperturaCaja"
+    tabindex="-1"
+    aria-labelledby="modalConfirmarAperturaCajaTitulo"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalConfirmarAperturaCajaTitulo">
+                    Confirmar apertura de caja
+                </h5>
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                ></button>
+            </div>
+
+            <div class="modal-body">
+                <p class="text-muted">
+                    Revisa el dinero inicial. Al confirmar, la caja se abrirá.
+                </p>
+                <div class="fw-semibold mb-1">Desglose del efectivo</div>
+                <ul id="confirmarDesgloseApertura" class="list-group list-group-flush desglose-efectivo-lista mb-3"></ul>
+                <ul class="list-group">
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Dinero inicial</span>
+                        <strong id="confirmarTotalApertura" class="cb-money"></strong>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    onclick="volverEditarAperturaCaja()"
+                >
+                    Volver a editar
+                </button>
+                <button
+                    type="button"
+                    id="confirmarAperturaFinal"
+                    class="btn btn-success"
+                    onclick="abrirCaja()"
+                >
+                    Confirmar apertura
+                </button>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
 <!-- MODAL DE CIERRE DE CAJA -->
 
 <div
@@ -169,7 +214,7 @@
     aria-hidden="true"
 >
 
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
 
         <div class="modal-content">
 
@@ -191,34 +236,7 @@
 
             <div class="modal-body">
 
-                <div class="mb-3">
-
-                    <label
-                        for="cierreCaja"
-                        class="form-label fw-semibold"
-                    >
-                        Total de dinero en efectivo <span class="text-danger">*</span>
-                    </label>
-
-                    <div class="input-group">
-
-                        <span class="input-group-text">
-                            $
-                        </span>
-
-                        <input
-                            type="number"
-                            id="cierreCaja"
-                            class="form-control"
-                            min="0"
-                            step="any"
-                            placeholder="Efectivo contado"
-                            required
-                        >
-
-                    </div>
-
-                </div>
+                {{ conteo_efectivo("conteoEfectivoCierre") }}
 
                 <div class="form-check mb-3">
 
@@ -323,7 +341,7 @@
     aria-hidden="true"
 >
 
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
 
         <div class="modal-content">
 
@@ -343,6 +361,8 @@
                 <p class="text-muted">
                     Revisa los importes que ingresaste. Al confirmar, la caja se cerrará.
                 </p>
+                <div class="fw-semibold mb-1">Desglose del efectivo</div>
+                <ul id="confirmarDesgloseEfectivo" class="list-group list-group-flush desglose-efectivo-lista mb-3"></ul>
                 <ul class="list-group">
                     <li class="list-group-item d-flex justify-content-between">
                         <span>Total de dinero en efectivo</span>
@@ -393,7 +413,7 @@
     aria-hidden="true"
 >
 
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
 
         <div class="modal-content">
 
@@ -414,6 +434,8 @@
                     Resumen de los valores registrados para esta caja.
                 </p>
 
+                <div class="fw-semibold mb-1">Desglose del efectivo</div>
+                <ul id="resumenDesgloseEfectivo" class="list-group list-group-flush desglose-efectivo-lista mb-3"></ul>
                 <ul class="list-group">
                     <li class="list-group-item d-flex justify-content-between">
                         <span>Total de dinero en efectivo</span>

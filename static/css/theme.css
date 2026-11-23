@@ -1870,3 +1870,81 @@ textarea.form-control {
         padding: 18px 12px;
     }
 }
+
+/* Cierre de caja: conteo de efectivo por denominaciones */
+.conteo-efectivo {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.conteo-efectivo-grupo {
+    margin-top: 6px;
+    color: var(--brand-muted);
+    font-size: .8rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.conteo-efectivo-fila {
+    display: grid;
+    grid-template-columns: minmax(72px, 1fr) 128px minmax(84px, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: var(--brand-radius-sm);
+}
+
+.conteo-efectivo-fila-activa {
+    background: var(--brand-gold-soft);
+}
+
+.conteo-efectivo-denominacion {
+    margin: 0;
+    font-weight: 700;
+}
+
+.conteo-efectivo-controles .btn {
+    width: 34px;
+    padding-inline: 0;
+    font-weight: 700;
+}
+
+.conteo-efectivo-cantidad {
+    font-variant-numeric: tabular-nums;
+}
+
+.conteo-efectivo-subtotal {
+    color: var(--brand-muted);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.conteo-efectivo-fila-activa .conteo-efectivo-subtotal {
+    color: var(--brand-ink);
+    font-weight: 600;
+}
+
+.conteo-efectivo-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: var(--brand-radius-sm);
+    background: var(--brand-wine-soft);
+    color: var(--brand-wine);
+    font-weight: 600;
+}
+
+.conteo-efectivo-total strong {
+    font-size: 1.2rem;
+}
+
+.desglose-efectivo-lista .list-group-item {
+    padding: 4px 10px;
+    font-size: .92rem;
+    font-variant-numeric: tabular-nums;
+}

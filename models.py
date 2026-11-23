@@ -165,6 +165,18 @@ class Caja(db.Model):
         nullable=True
     )
 
+    # Conteos del efectivo por denominaciones: {"100000": 2, "500": 3, ...}.
+    # NULL en las cajas anteriores al conteo por denominaciones.
+    apertura_desglose_efectivo = db.Column(
+        JSON,
+        nullable=True
+    )
+
+    cierre_desglose_efectivo = db.Column(
+        JSON,
+        nullable=True
+    )
+
     diferencia = db.Column(
         db.Float,
         nullable=True

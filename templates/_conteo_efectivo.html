@@ -1,0 +1,31 @@
+{#
+    Conteo de efectivo por denominaciones (pesos colombianos).
+    Lo usan los modales de apertura y cierre de caja. Las filas las genera
+    construirConteoEfectivo(id) en static/js/app.js; el servidor vuelve a
+    validar el desglose y calcula el total él mismo.
+#}
+{% macro conteo_efectivo(id, texto_total="Total de dinero en efectivo") %}
+<div class="mb-3">
+
+    <div class="form-label fw-semibold">
+        Conteo de efectivo <span class="text-danger">*</span>
+    </div>
+
+    <p class="small text-muted mb-2">
+        Indica cuántos billetes y monedas hay de cada valor.
+        Deja en 0 los que no tengas.
+    </p>
+
+    <div
+        id="{{ id }}"
+        class="conteo-efectivo"
+        data-total="{{ id }}Total"
+    ></div>
+
+    <div class="conteo-efectivo-total">
+        <span>{{ texto_total }}</span>
+        <strong id="{{ id }}Total" class="cb-money">$0</strong>
+    </div>
+
+</div>
+{% endmacro %}

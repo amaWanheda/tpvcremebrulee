@@ -100,6 +100,12 @@ CATEGORIAS_ENTRADA_FONDO = (
 UBICACIONES_FONDO = ("Efectivo", "Banco")
 MENSAJE_UNICO_SUPERADMIN = "Solo puede existir un SuperAdmin"
 MAXIMO_UNIDADES_LINEA_CUENTA = 999
+# Denominaciones de pesos colombianos aceptadas en el conteo del cierre.
+DENOMINACIONES_EFECTIVO = (
+    100000, 50000, 20000, 10000, 5000, 2000,  # billetes
+    1000, 500, 200, 100, 50,                  # monedas
+)
+MAXIMO_UNIDADES_DENOMINACION = 10000
 METODOS_VENTA_FONDO = ("Efectivo", "Transferencia", "Tarjeta")
 CENTAVOS = Decimal("0.01")
 
@@ -237,6 +243,48 @@ def puede_administrar_usuario(usuario):
             or usuario.rol in ["Cajero", "Consulta"]
         )
     )
+
+
+def parsear_desglose_efectivo(desglose):
+    """Valida el conteo por denominaciones y devuelve (desglose, total).
+
+    El desglose devuelto solo contiene las denominaciones con cantidad > 0,
+    con claves de texto ordenadas de mayor a menor. El total lo calcula
+    siempre el servidor.
+    """
+
+    if not isinstance(desglose, dict):
+        raise ValueError("El desglose del efectivo no es válido")
+
+    permitidas = {str(valor): valor for valor in DENOMINACIONES_EFECTIVO}
+    cantidades = {}
+
+    for clave, cantidad in desglose.items():
+        clave_texto = str(clave).strip()
+        if clave_texto not in permitidas:
+            raise ValueError(f"La denominación {clave_texto} no es válida")
+        if clave_texto in cantidades:
+            raise ValueError(f"La denominación {clave_texto} está repetida")
+        if isinstance(cantidad, bool) or not isinstance(cantidad, int):
+            raise ValueError(
+                f"La cantidad de ${permitidas[clave_texto]:,} debe ser un número entero"
+                .replace(",", ".")
+            )
+        if cantidad < 0 or cantidad > MAXIMO_UNIDADES_DENOMINACION:
+            raise ValueError(
+                f"La cantidad de ${permitidas[clave_texto]:,} debe estar entre 0 y "
+                f"{MAXIMO_UNIDADES_DENOMINACION:,}".replace(",", ".")
+            )
+        cantidades[clave_texto] = cantidad
+
+    normalizado = {
+        str(valor): cantidades[str(valor)]
+        for valor in DENOMINACIONES_EFECTIVO
+        if cantidades.get(str(valor), 0) > 0
+    }
+    total = sum(int(clave) * cantidad for clave, cantidad in normalizado.items())
+
+    return normalizado, total
 
 
 def parsear_float(valor, nombre_campo, *, minimo=None):
@@ -967,6 +1015,13 @@ with app.app_context():
                     f"ALTER TABLE caja ADD COLUMN {columna} FLOAT"
                 )
             )
+            db.session.commit()
+
+    for columna in ("apertura_desglose_efectivo", "cierre_desglose_efectivo"):
+        if columna not in columnas_caja:
+            db.session.execute(text(
+                f"ALTER TABLE caja ADD COLUMN {columna} JSON"
+            ))
             db.session.commit()
 
     columnas_gasto = [
@@ -2455,8 +2510,18 @@ def abrir_caja():
             "mensaje": "Ya tienes una caja abierta"
         }), 400
 
+    # El dinero inicial se calcula aquí a partir del conteo por
+    # denominaciones; cualquier total enviado por el cliente se ignora.
+    if "desglose_efectivo" not in data:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Falta el conteo del efectivo por denominaciones"
+        }), 400
+
     try:
-        apertura = parsear_float(data.get("apertura"), "La apertura", minimo=0)
+        desglose_efectivo, apertura = parsear_desglose_efectivo(
+            data.get("desglose_efectivo")
+        )
     except ValueError as exc:
         return jsonify({
             "ok": False,
@@ -2465,6 +2530,7 @@ def abrir_caja():
 
     caja = Caja(
         apertura=apertura,
+        apertura_desglose_efectivo=desglose_efectivo,
         usuario_id=session["usuario_id"]
     )
 
@@ -2472,7 +2538,9 @@ def abrir_caja():
     db.session.commit()
 
     return jsonify({
-        "ok": True
+        "ok": True,
+        "apertura": apertura,
+        "desglose_efectivo": desglose_efectivo
     })
 
 @app.route("/api/caja")
@@ -2627,11 +2695,17 @@ def cerrar_caja():
         total_gastos
     )
 
+    # El efectivo se calcula aquí a partir del conteo por denominaciones;
+    # cualquier total enviado por el cliente se ignora.
+    if "desglose_efectivo" not in data:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Falta el conteo del efectivo por denominaciones"
+        }), 400
+
     try:
-        cierre_efectivo = parsear_float(
-            data.get("cierre_efectivo"),
-            "El efectivo contado",
-            minimo=0
+        desglose_efectivo, cierre_efectivo = parsear_desglose_efectivo(
+            data.get("desglose_efectivo")
         )
     except ValueError as exc:
         return jsonify({
@@ -2688,6 +2762,7 @@ def cerrar_caja():
     caja.cierre_efectivo = cierre_efectivo
     caja.cierre_transferencia = cierre_transferencia
     caja.cierre_tarjeta = cierre_tarjeta
+    caja.cierre_desglose_efectivo = desglose_efectivo
     caja.diferencia = diferencia
     caja.fecha_cierre = datetime.now()
     caja.abierta = False
@@ -2697,6 +2772,7 @@ def cerrar_caja():
     return jsonify({
         "ok": True,
         "cierre_efectivo": cierre_efectivo,
+        "desglose_efectivo": desglose_efectivo,
         "cierre_transferencia": cierre_transferencia,
         "cierre_tarjeta": cierre_tarjeta,
         "total_gastos": round(total_gastos, 2),
@@ -4690,6 +4766,12 @@ def api_detalle_caja_supervision(
 
             "abierta":
                 caja.abierta,
+
+            "apertura_desglose_efectivo":
+                caja.apertura_desglose_efectivo,
+
+            "cierre_desglose_efectivo":
+                caja.cierre_desglose_efectivo,
 
             "numero_cuentas":
                 total_cuentas,

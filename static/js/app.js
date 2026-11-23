@@ -1626,9 +1626,7 @@ async function cargarCaja() {
 
 function mostrarModalAperturaCaja() {
 
-    document.getElementById(
-        "aperturaCaja"
-    ).value = "";
+    construirConteoEfectivo("conteoEfectivoApertura");
 
     const modal =
         bootstrap.Modal.getOrCreateInstance(
@@ -1641,10 +1639,7 @@ function mostrarModalAperturaCaja() {
 
     setTimeout(
         () => {
-
-            document.getElementById(
-                "aperturaCaja"
-            ).focus();
+            enfocarConteoEfectivo("conteoEfectivoApertura");
         },
         300
     );
@@ -1697,9 +1692,7 @@ async function mostrarModalCierreCaja() {
         return;
     }
 
-    document.getElementById(
-        "cierreCaja"
-    ).value = "";
+    construirConteoEfectivo("conteoEfectivoCierre");
     document.getElementById(
         "cierreTransferencia"
     ).value = "";
@@ -1723,12 +1716,189 @@ async function mostrarModalCierreCaja() {
     setTimeout(
         () => {
 
-            document.getElementById(
-                "cierreCaja"
-            ).focus();
+            enfocarConteoEfectivo("conteoEfectivoCierre");
         },
         300
     );
+}
+
+// Conteo del efectivo por denominaciones (pesos colombianos).
+// Lo comparten los modales de apertura y cierre (templates/_conteo_efectivo.html).
+// El servidor vuelve a validar el desglose y calcula el total él mismo.
+const DENOMINACIONES_EFECTIVO = [
+    { valor: 100000, tipo: "Billetes" },
+    { valor: 50000, tipo: "Billetes" },
+    { valor: 20000, tipo: "Billetes" },
+    { valor: 10000, tipo: "Billetes" },
+    { valor: 5000, tipo: "Billetes" },
+    { valor: 2000, tipo: "Billetes" },
+    { valor: 1000, tipo: "Monedas" },
+    { valor: 500, tipo: "Monedas" },
+    { valor: 200, tipo: "Monedas" },
+    { valor: 100, tipo: "Monedas" },
+    { valor: 50, tipo: "Monedas" }
+];
+const MAXIMO_UNIDADES_DENOMINACION = 10000;
+
+function construirConteoEfectivo(contenedorId) {
+
+    const contenedor = document.getElementById(contenedorId);
+    contenedor.replaceChildren();
+    let tipoActual = null;
+
+    DENOMINACIONES_EFECTIVO.forEach(({ valor, tipo }) => {
+
+        if (tipo !== tipoActual) {
+            tipoActual = tipo;
+            const titulo = document.createElement("div");
+            titulo.className = "conteo-efectivo-grupo";
+            titulo.textContent = tipo;
+            contenedor.appendChild(titulo);
+        }
+
+        const idCampo = `${contenedorId}-${valor}`;
+        const fila = document.createElement("div");
+        fila.className = "conteo-efectivo-fila";
+
+        const etiqueta = document.createElement("label");
+        etiqueta.className = "conteo-efectivo-denominacion cb-money";
+        etiqueta.htmlFor = idCampo;
+        etiqueta.textContent = formato(valor);
+
+        const controles = document.createElement("div");
+        controles.className = "input-group input-group-sm conteo-efectivo-controles";
+
+        const menos = document.createElement("button");
+        menos.type = "button";
+        menos.className = "btn btn-outline-secondary";
+        menos.textContent = "−";
+        menos.setAttribute("aria-label", `Quitar uno de ${formato(valor)}`);
+
+        const campo = document.createElement("input");
+        campo.type = "text";
+        campo.id = idCampo;
+        campo.className = "form-control text-center conteo-efectivo-cantidad";
+        campo.inputMode = "numeric";
+        campo.pattern = "[0-9]*";
+        campo.autocomplete = "off";
+        campo.placeholder = "0";
+        campo.dataset.denominacion = String(valor);
+
+        const mas = document.createElement("button");
+        mas.type = "button";
+        mas.className = "btn btn-outline-secondary";
+        mas.textContent = "+";
+        mas.setAttribute("aria-label", `Añadir uno de ${formato(valor)}`);
+
+        const subtotal = document.createElement("span");
+        subtotal.className = "conteo-efectivo-subtotal cb-money";
+        subtotal.textContent = formato(0);
+
+        campo.addEventListener("input", () => {
+            const limpio = campo.value.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+            campo.value = limpio === ""
+                ? ""
+                : String(Math.min(Number(limpio), MAXIMO_UNIDADES_DENOMINACION));
+            actualizarConteoEfectivo(contenedorId);
+        });
+        menos.addEventListener("click", () => cambiarCantidadDenominacion(contenedorId, campo, -1));
+        mas.addEventListener("click", () => cambiarCantidadDenominacion(contenedorId, campo, 1));
+
+        controles.append(menos, campo, mas);
+        fila.append(etiqueta, controles, subtotal);
+        contenedor.appendChild(fila);
+    });
+
+    actualizarConteoEfectivo(contenedorId);
+}
+
+function enfocarConteoEfectivo(contenedorId) {
+
+    const primerCampo = document.querySelector(
+        `#${contenedorId} .conteo-efectivo-cantidad`
+    );
+    if (primerCampo) {
+        primerCampo.focus();
+    }
+}
+
+function cambiarCantidadDenominacion(contenedorId, campo, paso) {
+
+    const actual = Number(campo.value) || 0;
+    const nueva = Math.min(
+        Math.max(actual + paso, 0),
+        MAXIMO_UNIDADES_DENOMINACION
+    );
+    campo.value = nueva === 0 ? "" : String(nueva);
+    actualizarConteoEfectivo(contenedorId);
+}
+
+function leerConteoEfectivo(contenedorId) {
+
+    const desglose = {};
+    let total = 0;
+
+    document.querySelectorAll(
+        `#${contenedorId} .conteo-efectivo-cantidad`
+    ).forEach((campo) => {
+        const cantidad = Number(campo.value) || 0;
+        if (cantidad > 0) {
+            desglose[campo.dataset.denominacion] = cantidad;
+            total += Number(campo.dataset.denominacion) * cantidad;
+        }
+    });
+
+    return { desglose, total };
+}
+
+function actualizarConteoEfectivo(contenedorId) {
+
+    const contenedor = document.getElementById(contenedorId);
+
+    contenedor.querySelectorAll(".conteo-efectivo-fila").forEach((fila) => {
+        const campo = fila.querySelector(".conteo-efectivo-cantidad");
+        const cantidad = Number(campo.value) || 0;
+        fila.querySelector(".conteo-efectivo-subtotal").textContent =
+            formato(cantidad * Number(campo.dataset.denominacion));
+        fila.classList.toggle("conteo-efectivo-fila-activa", cantidad > 0);
+    });
+
+    document.getElementById(contenedor.dataset.total).textContent =
+        formato(leerConteoEfectivo(contenedorId).total);
+}
+
+function mostrarDesgloseEfectivo(listaId, desglose) {
+
+    const lista = document.getElementById(listaId);
+    lista.replaceChildren();
+
+    const filas = DENOMINACIONES_EFECTIVO.filter(
+        ({ valor }) => Number(desglose?.[String(valor)]) > 0
+    );
+
+    if (!filas.length) {
+        const vacio = document.createElement("li");
+        vacio.className = "list-group-item text-muted";
+        vacio.textContent = "Sin efectivo contado";
+        lista.appendChild(vacio);
+        return;
+    }
+
+    filas.forEach(({ valor }) => {
+        const cantidad = Number(desglose[String(valor)]);
+        const item = document.createElement("li");
+        item.className = "list-group-item d-flex justify-content-between";
+
+        const detalle = document.createElement("span");
+        detalle.textContent = `${cantidad} × ${formato(valor)}`;
+
+        const subtotal = document.createElement("span");
+        subtotal.className = "cb-money";
+        subtotal.textContent = formato(cantidad * valor);
+
+        item.append(detalle, subtotal);
+        lista.appendChild(item);
+    });
 }
 
 function actualizarFormularioCierreElectronico() {
@@ -1798,68 +1968,83 @@ async function mostrarModalGastoCaja() {
 }
 
 
+function revisarAperturaCaja() {
+
+    const conteo = leerConteoEfectivo("conteoEfectivoApertura");
+
+    mostrarDesgloseEfectivo("confirmarDesgloseApertura", conteo.desglose);
+    document.getElementById(
+        "confirmarTotalApertura"
+    ).textContent = formato(conteo.total);
+
+    transicionarModalCierreCaja(
+        "modalAperturaCaja",
+        "modalConfirmarAperturaCaja"
+    );
+}
+
+function volverEditarAperturaCaja() {
+
+    transicionarModalCierreCaja(
+        "modalConfirmarAperturaCaja",
+        "modalAperturaCaja"
+    );
+}
+
 async function abrirCaja() {
 
-    const aperturaInput =
-        document.getElementById(
-            "aperturaCaja"
-        ).value.trim();
+    const conteo = leerConteoEfectivo("conteoEfectivoApertura");
+    const boton = document.getElementById("confirmarAperturaFinal");
+    boton.disabled = true;
 
-    const apertura =
-        Number(aperturaInput);
+    try {
+        const response = await fetch(
+            "/api/caja/apertura",
+            {
+                method: "POST",
 
-    if (
-        !aperturaInput ||
-        !Number.isFinite(apertura) ||
-        apertura < 0
-    ) {
+                headers: {
+                    "Content-Type":
+                        "application/json"
+                },
 
-        await mostrarAviso({
-            tipo: "advertencia",
-            titulo: "Atención",
-            mensaje: "Introduce un importe de apertura válido",
-            textoBoton: "Entendido"
-        });
+                body: JSON.stringify({
+                    desglose_efectivo: conteo.desglose
+                })
+            }
+        );
 
-        return;
-    }
+        const resultado = await response.json();
 
-    const response = await fetch(
-        "/api/caja/apertura",
-        {
-            method: "POST",
-
-            headers: {
-                "Content-Type":
-                    "application/json"
-            },
-
-            body: JSON.stringify({
-                apertura
-            })
+        if (!response.ok || !resultado.ok) {
+            await mostrarAviso({
+                tipo: "error",
+                titulo: "Se produjo un error",
+                mensaje: resultado.mensaje ||
+                "No se pudo abrir la caja",
+                textoBoton: "Entendido"
+            });
+            return;
         }
-    );
 
-    const resultado = await response.json();
+        bootstrap.Modal.getInstance(
+            document.getElementById(
+                "modalConfirmarAperturaCaja"
+            )
+        ).hide();
 
-    if (!response.ok || !resultado.ok) {
+        await cargarCaja();
+    } catch (error) {
+        console.error("Error al abrir la caja:", error);
         await mostrarAviso({
             tipo: "error",
             titulo: "Se produjo un error",
-            mensaje: resultado.mensaje ||
-            "No se pudo abrir la caja",
+            mensaje: "No se pudo abrir la caja. Inténtalo nuevamente.",
             textoBoton: "Entendido"
         });
-        return;
+    } finally {
+        boton.disabled = false;
     }
-
-    bootstrap.Modal.getInstance(
-        document.getElementById(
-            "modalAperturaCaja"
-        )
-    ).hide();
-
-    await cargarCaja();
 }
 
 function transicionarModalGasto(modalActualId, modalSiguienteId) {
@@ -2010,10 +2195,7 @@ function transicionarModalCierreCaja(modalActualId, modalSiguienteId) {
 
 async function cerrarCaja() {
 
-    const cierreEfectivoInput = document.getElementById(
-        "cierreCaja"
-    ).value.trim();
-    const cierreEfectivo = Number(cierreEfectivoInput);
+    const conteo = leerConteoEfectivo("conteoEfectivoCierre");
     const cierreTransferenciaInput = document.getElementById(
         "cierreTransferencia"
     ).value.trim();
@@ -2031,9 +2213,6 @@ async function cerrarCaja() {
     ).checked;
 
     if (
-        !cierreEfectivoInput ||
-        !Number.isFinite(cierreEfectivo) ||
-        cierreEfectivo < 0 ||
         !Number.isFinite(cierreTransferencia) ||
         cierreTransferencia < 0 ||
         !Number.isFinite(cierreTarjeta) ||
@@ -2043,16 +2222,17 @@ async function cerrarCaja() {
         await mostrarAviso({
             tipo: "advertencia",
             titulo: "Atención",
-            mensaje: "Introduce correctamente el efectivo y los pagos electrónicos",
+            mensaje: "Introduce correctamente los pagos electrónicos",
             textoBoton: "Entendido"
         });
 
         return;
     }
 
+    mostrarDesgloseEfectivo("confirmarDesgloseEfectivo", conteo.desglose);
     document.getElementById(
         "confirmarCierreEfectivo"
-    ).textContent = formato(cierreEfectivo);
+    ).textContent = formato(conteo.total);
     document.getElementById(
         "confirmarCierreTransferencias"
     ).textContent = formato(sinPagosElectronicos ? 0 : cierreTransferencia);
@@ -2076,9 +2256,7 @@ function volverEditarCierreCaja() {
 
 async function confirmarCierreCaja() {
 
-    const cierreEfectivo = Number(
-        document.getElementById("cierreCaja").value.trim()
-    );
+    const conteo = leerConteoEfectivo("conteoEfectivoCierre");
     const cierreTransferenciaInput = document.getElementById(
         "cierreTransferencia"
     ).value.trim();
@@ -2106,7 +2284,7 @@ async function confirmarCierreCaja() {
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
-                    cierre_efectivo: cierreEfectivo,
+                    desglose_efectivo: conteo.desglose,
                     cierre_transferencia: cierreTransferencia,
                     cierre_tarjeta: cierreTarjeta,
                     desactivar_electronicos: sinPagosElectronicos
@@ -2126,6 +2304,10 @@ async function confirmarCierreCaja() {
             return;
         }
 
+        mostrarDesgloseEfectivo(
+            "resumenDesgloseEfectivo",
+            resultado.desglose_efectivo
+        );
         document.getElementById(
             "resumenCierreEfectivo"
         ).textContent = formato(resultado.cierre_efectivo);

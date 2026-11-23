@@ -554,6 +554,44 @@
 
                     </div>
 
+                    <div class="row g-3 mt-1">
+
+                        <div
+                            id="desgloseAperturaCaja"
+                            class="col-md-6 d-none"
+                        >
+
+                            <small class="text-muted">
+                                Desglose del efectivo de apertura
+                            </small>
+
+                            <ul
+                                id="listaDesgloseAperturaCaja"
+                                class="list-group list-group-flush desglose-efectivo-lista"
+                            >
+                            </ul>
+
+                        </div>
+
+                        <div
+                            id="desgloseEfectivoCaja"
+                            class="col-md-6 d-none"
+                        >
+
+                            <small class="text-muted">
+                                Desglose del efectivo contado al cierre
+                            </small>
+
+                            <ul
+                                id="listaDesgloseEfectivoCaja"
+                                class="list-group list-group-flush desglose-efectivo-lista"
+                            >
+                            </ul>
+
+                        </div>
+
+                    </div>
+
                 </div>
 
             </div>
@@ -1142,6 +1180,20 @@ async function cargarDetalleCaja(
                     : "fw-bold"
             );
 
+    renderizarDesgloseEfectivo(
+        "desgloseAperturaCaja",
+        "listaDesgloseAperturaCaja",
+        caja.apertura_desglose_efectivo
+    );
+
+    renderizarDesgloseEfectivo(
+        "desgloseEfectivoCaja",
+        "listaDesgloseEfectivoCaja",
+        caja.abierta
+            ? null
+            : caja.cierre_desglose_efectivo
+    );
+
     document.getElementById(
         "resumenCuentas"
     ).textContent =
@@ -1157,6 +1209,71 @@ async function cargarDetalleCaja(
     renderizarPaginacionCuentas(
         resultado.paginacion_cuentas
     );
+}
+
+
+// Denominaciones de los conteos de apertura y cierre, de mayor a menor.
+const DENOMINACIONES_EFECTIVO = [
+    100000, 50000, 20000, 10000, 5000, 2000,
+    1000, 500, 200, 100, 50
+];
+
+function renderizarDesgloseEfectivo(
+    bloqueId,
+    listaId,
+    desglose
+) {
+
+    const bloque =
+        document.getElementById(
+            bloqueId
+        );
+
+    const lista =
+        document.getElementById(
+            listaId
+        );
+
+    lista.replaceChildren();
+
+    // Cajas antiguas (sin conteo por denominaciones) o cierre aún pendiente.
+    if (
+        !desglose ||
+        typeof desglose !== "object"
+    ) {
+        bloque.classList.add("d-none");
+        return;
+    }
+
+    const filas =
+        DENOMINACIONES_EFECTIVO.filter(
+            (valor) => Number(desglose[String(valor)]) > 0
+        );
+
+    if (!filas.length) {
+        const vacio = document.createElement("li");
+        vacio.className = "list-group-item text-muted";
+        vacio.textContent = "Sin efectivo contado";
+        lista.appendChild(vacio);
+    }
+
+    filas.forEach((valor) => {
+        const cantidad = Number(desglose[String(valor)]);
+        const item = document.createElement("li");
+        item.className = "list-group-item d-flex justify-content-between";
+
+        const detalle = document.createElement("span");
+        detalle.textContent = `${cantidad} × ${formatoDinero(valor)}`;
+
+        const subtotal = document.createElement("span");
+        subtotal.className = "cb-money";
+        subtotal.textContent = formatoDinero(cantidad * valor);
+
+        item.append(detalle, subtotal);
+        lista.appendChild(item);
+    });
+
+    bloque.classList.remove("d-none");
 }
 
 
