@@ -37,6 +37,12 @@ class Producto(db.Model):
         default=True
     )
 
+    # URL pública en Supabase Storage, generada siempre por el backend.
+    imagen_url = db.Column(
+        db.String(500),
+        nullable=True
+    )
+
 class Venta(db.Model):
 
     id = db.Column(

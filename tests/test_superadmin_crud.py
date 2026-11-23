@@ -1,6 +1,8 @@
+import io
 import secrets
 
 import pytest
+from PIL import Image
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from werkzeug.security import generate_password_hash
@@ -36,6 +38,12 @@ def crear_usuario(rol, nombre="Usuario de prueba"):
     ))
     db.session.commit()
     return usuario
+
+
+def imagen_png(ancho=320, alto=240, color=(200, 120, 40)):
+    salida = io.BytesIO()
+    Image.new("RGB", (ancho, alto), color).save(salida, format="PNG")
+    return salida.getvalue()
 
 
 def iniciar_sesion(cliente, usuario):
@@ -300,7 +308,13 @@ def test_admin_puede_crear_producto_editar_solo_precio_y_cambiar_estado():
 
     crear = cliente.post(
         "/api/superadmin/productos",
-        json={"nombre": "Nuevo", "categoria": "Panes", "precio": 200},
+        data={
+            "nombre": "Nuevo",
+            "categoria": "Panes",
+            "precio": "200",
+            "imagen": (io.BytesIO(imagen_png()), "nuevo.png"),
+        },
+        content_type="multipart/form-data",
     )
     editar_precio = cliente.patch(
         "/api/productos/{}".format(producto.id),

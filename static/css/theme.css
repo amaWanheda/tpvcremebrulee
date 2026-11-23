@@ -1243,6 +1243,132 @@ textarea.form-control {
     opacity: .65;
 }
 
+/* Tarjeta de producto con imagen de fondo (Caja) */
+.selector-producto-btn.selector-producto-con-imagen {
+    position: relative;
+    height: 150px;
+    min-height: 150px;
+    justify-content: flex-end;
+    gap: 4px;
+    overflow: hidden;
+    border-color: rgba(0, 0, 0, .1);
+    background-color: var(--brand-wine);
+    background-image:
+        linear-gradient(
+            rgba(0, 0, 0, 0.15) 0%,
+            rgba(0, 0, 0, 0.5) 45%,
+            rgba(0, 0, 0, 0.85) 100%
+        ),
+        var(--producto-imagen, url("../img/productos/default.webp"));
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
+    color: #fff;
+    touch-action: manipulation;
+    transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+}
+
+.selector-producto-btn.selector-producto-con-imagen strong {
+    font-size: 1.05rem;
+    line-height: 1.2;
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .75);
+    overflow-wrap: anywhere;
+}
+
+.selector-producto-btn.selector-producto-con-imagen span {
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .75);
+}
+
+.selector-producto-btn.selector-producto-con-imagen span:not(.small) {
+    color: var(--brand-gold);
+    font-size: 1.1rem;
+}
+
+.selector-producto-btn.selector-producto-con-imagen:hover,
+.selector-producto-btn.selector-producto-con-imagen:focus-visible {
+    border-color: var(--brand-gold);
+    background-color: var(--brand-wine);
+    background-image:
+        linear-gradient(
+            rgba(0, 0, 0, 0.15) 0%,
+            rgba(0, 0, 0, 0.5) 45%,
+            rgba(0, 0, 0, 0.85) 100%
+        ),
+        var(--producto-imagen, url("../img/productos/default.webp"));
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+}
+
+.selector-producto-btn.selector-producto-con-imagen:active {
+    transform: scale(.98);
+}
+
+@media (min-width: 768px) {
+    .selector-producto-btn.selector-producto-con-imagen {
+        height: 170px;
+        min-height: 170px;
+    }
+}
+
+/* Modales desplazables cuyo contenido va envuelto en un <form>
+   (Editar producto, Editar usuario). Bootstrap espera que .modal-body
+   sea hijo directo de .modal-content; el form debe heredar el flex
+   para que el cuerpo haga scroll y el pie con los botones quede visible. */
+.modal-dialog-scrollable .modal-content > form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    max-height: 100%;
+    overflow: hidden;
+}
+
+.modal-dialog-scrollable .modal-content > form > .modal-header,
+.modal-dialog-scrollable .modal-content > form > .modal-footer {
+    flex-shrink: 0;
+}
+
+.modal-dialog-scrollable .modal-content > form > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Imágenes en Gestión de carta */
+.productos-tabla .col-imagen {
+    width: 80px;
+}
+
+.producto-miniatura {
+    display: block;
+    width: 64px;
+    height: 48px;
+    object-fit: cover;
+    border: 1px solid rgba(103, 8, 25, .12);
+    border-radius: 8px;
+    background: #f4ece0;
+}
+
+.producto-imagen-campo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.producto-imagen-preview {
+    width: 160px;
+    max-width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border: 1px solid rgba(103, 8, 25, .15);
+    border-radius: var(--brand-radius-sm);
+    background: #f4ece0;
+}
+
 .login-card {
     width: 100%;
     max-width: 460px;

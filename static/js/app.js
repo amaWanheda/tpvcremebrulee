@@ -802,7 +802,14 @@ function mostrarProductosCategoriaCuenta(categoria) {
     productosCategoria.forEach(producto => {
         const boton = document.createElement("button");
         boton.type = "button";
-        boton.className = "selector-producto-btn";
+        boton.className = "selector-producto-btn selector-producto-con-imagen";
+        if (producto.imagen_url) {
+            // JSON.stringify produce una cadena CSS válida y escapada.
+            boton.style.setProperty(
+                "--producto-imagen",
+                `url(${JSON.stringify(producto.imagen_url)})`
+            );
+        }
 
         const nombre = document.createElement("strong");
         nombre.textContent = producto.nombre;
