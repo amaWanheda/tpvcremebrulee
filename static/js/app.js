@@ -1031,6 +1031,7 @@ async function continuarSeleccionMetodosPago() {
         document.getElementById(
             "efectivoRecibidoCuenta"
         ).value = "";
+        prepararImportesRapidosEfectivo();
         transicionarModalCobro(
             "modalSeleccionMetodosPago",
             "modalEfectivoRecibido"
@@ -1050,6 +1051,140 @@ async function continuarSeleccionMetodosPago() {
         "modalSeleccionMetodosPago",
         "modalCobroCuenta"
     );
+}
+
+// Función pura: importes que probablemente entregará el cliente para pagar
+// "total" en pesos colombianos (el importe exacto lo cubre el botón "Exacto").
+// Une los redondeos al siguiente múltiplo de 1.000, 5.000 y 10.000 con todos
+// los billetes mayores que el total; desde 100.000 añade los dos siguientes
+// múltiplos de 50.000. Sin duplicados, solo valores mayores que el total y
+// ordenados de menor a mayor.
+// Ejemplos: 8.000 → [9.000, 10.000, 20.000, 50.000, 100.000]
+//           130.000 → [131.000, 135.000, 140.000, 150.000, 200.000]
+function sugerenciasEfectivo(total) {
+
+    const importe = Number(total);
+    if (!Number.isFinite(importe) || importe <= 0) {
+        return [];
+    }
+
+    // Menor múltiplo de "paso" estrictamente mayor que "valor".
+    const siguienteMultiplo = (valor, paso) =>
+        (Math.floor(valor / paso) + 1) * paso;
+
+    const candidatos = [
+        siguienteMultiplo(importe, 1000),
+        siguienteMultiplo(importe, 5000),
+        siguienteMultiplo(importe, 10000),
+        2000, 5000, 10000, 20000, 50000, 100000
+    ];
+
+    if (importe >= 100000) {
+        const primero = siguienteMultiplo(importe, 50000);
+        candidatos.push(primero, primero + 50000);
+    }
+
+    return [...new Set(candidatos)]
+        .filter((valor) => valor > importe)
+        .sort((a, b) => a - b);
+}
+
+function prepararImportesRapidosEfectivo() {
+
+    const bloque = document.getElementById("importesRapidosEfectivo");
+    const contenedor = document.getElementById("botonesImporteRapido");
+    const soloEfectivo =
+        metodosPagoSeleccionados.length === 1 &&
+        metodosPagoSeleccionados[0] === "Efectivo";
+
+    contenedor.replaceChildren();
+    bloque.classList.toggle("d-none", !soloEfectivo);
+    document.getElementById(
+        "totalCuentaEfectivoRecibido"
+    ).classList.toggle("d-none", !soloEfectivo);
+
+    if (soloEfectivo) {
+        document.getElementById(
+            "importeCobrarEfectivo"
+        ).textContent = formato(totalCuentaSeleccionadaCobro);
+
+        const sugerencias = sugerenciasEfectivo(totalCuentaSeleccionadaCobro);
+        const importes = [
+            { valor: totalCuentaSeleccionadaCobro, texto: "Exacto" },
+            ...sugerencias.map(
+                (valor) => ({ valor, texto: formato(valor) })
+            )
+        ];
+
+        importes.forEach(({ valor, texto }) => {
+            const boton = document.createElement("button");
+            boton.type = "button";
+            boton.className = "btn btn-outline-success importe-rapido-btn";
+            boton.dataset.importe = String(Math.round(valor * 100));
+            boton.setAttribute("aria-pressed", "false");
+            boton.textContent = texto;
+            if (texto === "Exacto") {
+                boton.classList.add("importe-rapido-exacto");
+                boton.textContent = `Exacto · ${formato(valor)}`;
+            }
+            boton.addEventListener("click", () => {
+                const input = document.getElementById("efectivoRecibidoCuenta");
+                // Sustituye el valor (no suma) y recalcula como si se tecleara.
+                input.value = Number.isInteger(valor)
+                    ? String(valor)
+                    : valor.toFixed(2);
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            contenedor.appendChild(boton);
+        });
+    }
+
+    actualizarImporteRapidoSeleccionado();
+}
+
+// Marca el botón que coincide con lo escrito y muestra el cambio en vivo
+// cuando se cobra todo en efectivo.
+function actualizarImporteRapidoSeleccionado() {
+
+    const valor = document.getElementById(
+        "efectivoRecibidoCuenta"
+    ).value.trim();
+    const recibido = valor === "" ? NaN : Number(valor);
+    const recibidoCentavos = Number.isFinite(recibido)
+        ? Math.round(recibido * 100)
+        : null;
+
+    document.querySelectorAll(
+        "#botonesImporteRapido .importe-rapido-btn"
+    ).forEach((boton) => {
+        const seleccionado =
+            recibidoCentavos !== null &&
+            Number(boton.dataset.importe) === recibidoCentavos;
+        boton.classList.toggle("btn-success", seleccionado);
+        boton.classList.toggle("btn-outline-success", !seleccionado);
+        boton.setAttribute("aria-pressed", String(seleccionado));
+    });
+
+    const cambio = document.getElementById("cambioEfectivoRecibido");
+    const soloEfectivo =
+        metodosPagoSeleccionados.length === 1 &&
+        metodosPagoSeleccionados[0] === "Efectivo";
+
+    if (!soloEfectivo || recibidoCentavos === null || recibidoCentavos <= 0) {
+        cambio.classList.add("d-none");
+        return;
+    }
+
+    const diferencia =
+        recibidoCentavos - Math.round(totalCuentaSeleccionadaCobro * 100);
+    const texto = document.getElementById("textoCambioEfectivoRecibido");
+    const importe = document.getElementById("valorCambioEfectivoRecibido");
+
+    cambio.classList.remove("d-none");
+    texto.textContent = diferencia >= 0 ? "Cambio a devolver" : "Falta";
+    importe.textContent = formato(Math.abs(diferencia) / 100);
+    cambio.classList.toggle("text-danger", diferencia < 0);
+    cambio.classList.toggle("text-success", diferencia >= 0);
 }
 
 function volverASeleccionMetodosPago() {

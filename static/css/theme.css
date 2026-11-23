@@ -1948,3 +1948,65 @@ textarea.form-control {
     font-size: .92rem;
     font-variant-numeric: tabular-nums;
 }
+
+/* Cobro en efectivo: botones de importe rápido */
+.importes-rapidos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 8px;
+}
+
+.importe-rapido-exacto {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 419.98px) {
+    .importes-rapidos {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .importe-rapido-btn {
+        font-size: .95rem;
+    }
+}
+
+.importe-rapido-btn {
+    min-height: 52px;
+    padding: 8px 6px;
+    font-size: 1.05rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.total-cuenta-efectivo {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--brand-radius-sm);
+    background: var(--brand-wine-soft);
+    color: var(--brand-wine);
+    font-weight: 600;
+}
+
+.total-cuenta-efectivo strong {
+    font-size: 1.2rem;
+}
+
+/* Supervisión: cobros anulados */
+.cuenta-anulada {
+    border-color: rgba(220, 53, 69, .35);
+    background: #fdf6f7;
+}
+
+.cuenta-anulada .cuenta-anulada-tachado {
+    text-decoration: line-through;
+    text-decoration-thickness: 2px;
+    opacity: .7;
+}
+
+.cuenta-anulada-info {
+    padding: 8px 12px;
+}

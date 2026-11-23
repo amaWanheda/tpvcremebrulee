@@ -83,6 +83,16 @@ class Venta(db.Model):
         nullable=False
     )
 
+    # Cuenta cobrada que generó la venta (metodo_pago "Cuenta").
+    # NULL en ventas directas antiguas y en las que no se pudieron
+    # asociar de forma inequívoca al migrar.
+    cuenta_id = db.Column(
+        db.Integer,
+        db.ForeignKey("cuenta.id"),
+        nullable=True,
+        index=True
+    )
+
 class Gasto(db.Model):
 
     id = db.Column(
@@ -558,6 +568,23 @@ class Cuenta(db.Model):
 
     cambio_devuelto = db.Column(
         db.Float,
+        nullable=True
+    )
+
+    # Anulación de un cobro confirmado (estado "anulada").
+    fecha_anulacion = db.Column(
+        db.DateTime,
+        nullable=True
+    )
+
+    anulada_por_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=True
+    )
+
+    motivo_anulacion = db.Column(
+        db.String(250),
         nullable=True
     )
 

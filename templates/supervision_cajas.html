@@ -644,9 +644,153 @@
                 <div
                     class="card-body text-center text-muted py-4"
                 >
-                    Esta caja no tiene cuentas confirmadas.
+                    Esta caja no tiene cuentas cobradas.
                 </div>
 
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- MODAL DE ANULACION DE COBRO (Administrador / SuperAdmin) -->
+
+<div
+    class="modal fade"
+    id="modalAnularCobro"
+    tabindex="-1"
+    aria-labelledby="modalAnularCobroTitulo"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalAnularCobroTitulo">
+                    Anular cobro
+                </h5>
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                ></button>
+            </div>
+
+            <div class="modal-body">
+
+                <div class="alert alert-warning small">
+                    La cuenta dejará de contar en la caja, el arqueo diario
+                    y el Fondo. No se borra: quedará marcada como anulada.
+                </div>
+
+                <div id="resumenAnulacionCobro"></div>
+
+                <label for="motivoAnulacionCobro" class="form-label fw-semibold mt-3">
+                    Motivo de la anulación <span class="text-danger">*</span>
+                </label>
+                <textarea
+                    id="motivoAnulacionCobro"
+                    class="form-control"
+                    rows="3"
+                    maxlength="250"
+                    placeholder="Ej.: El cliente devolvió el pedido y se le reembolsó el dinero"
+                ></textarea>
+                <div class="d-flex justify-content-between small mt-1">
+                    <span id="errorMotivoAnulacion" class="text-danger"></span>
+                    <span id="contadorMotivoAnulacion" class="text-muted">0/250</span>
+                </div>
+
+            </div>
+
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    data-bs-dismiss="modal"
+                >
+                    Cancelar
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-danger"
+                    onclick="revisarAnulacionCobro()"
+                >
+                    Revisar anulación
+                </button>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- MODAL DE CONFIRMACION DE LA ANULACION -->
+
+<div
+    class="modal fade"
+    id="modalConfirmarAnulacionCobro"
+    tabindex="-1"
+    aria-labelledby="modalConfirmarAnulacionCobroTitulo"
+    aria-hidden="true"
+>
+
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalConfirmarAnulacionCobroTitulo">
+                    Confirmar anulación
+                </h5>
+                <button
+                    type="button"
+                    class="btn-close"
+                    data-bs-dismiss="modal"
+                    aria-label="Cerrar"
+                ></button>
+            </div>
+
+            <div class="modal-body">
+                <p class="text-muted">
+                    Revisa los datos. Al confirmar, el cobro se anulará y
+                    no se podrá deshacer.
+                </p>
+                <ul class="list-group mb-3">
+                    <li class="list-group-item d-flex justify-content-between gap-3">
+                        <span>Cuenta</span>
+                        <strong id="confirmarAnulacionNombre" class="text-end"></strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between gap-3">
+                        <span>Total que deja de contar</span>
+                        <strong id="confirmarAnulacionTotal" class="cb-money text-danger"></strong>
+                    </li>
+                </ul>
+                <div class="fw-semibold mb-1">Motivo</div>
+                <p id="confirmarAnulacionMotivo" class="mb-0 text-break"></p>
+            </div>
+
+            <div class="modal-footer">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    onclick="volverEditarAnulacionCobro()"
+                >
+                    Volver a editar
+                </button>
+                <button
+                    type="button"
+                    id="confirmarAnulacionFinal"
+                    class="btn btn-danger"
+                    onclick="confirmarAnulacionCobro()"
+                >
+                    Anular cobro
+                </button>
             </div>
 
         </div>
@@ -1314,8 +1458,12 @@ function renderizarCuentas(
                     "div"
                 );
 
+            const anulada =
+                cuenta.estado === "anulada";
+
             tarjeta.className =
-                "card card-kpi mb-3";
+                "card card-kpi mb-3" +
+                (anulada ? " cuenta-anulada" : "");
 
             const productosHtml =
                 cuenta.productos.map(
@@ -1359,12 +1507,16 @@ function renderizarCuentas(
                         <div>
 
                             <h5 class="mb-1">
-                                ${escaparHtml(cuenta.nombre)}
+                                <span class="cuenta-anulada-tachado">${escaparHtml(cuenta.nombre)}</span>
+                                ${anulada
+                                    ? '<span class="badge bg-danger ms-1 align-middle">Anulada</span>'
+                                    : ""}
                             </h5>
 
                             <small class="text-muted">
                                 Cobrada:
                                 ${escaparHtml(cuenta.fecha_cierre)}
+                                · Cajero: ${escaparHtml(cuenta.cajero)}
                             </small>
 
                             <div>
@@ -1391,7 +1543,7 @@ function renderizarCuentas(
                         <div class="text-end">
 
                             <strong
-                                class="fs-5 text-success"
+                                class="fs-5 ${anulada ? "text-muted cuenta-anulada-tachado" : "text-success"}"
                             >
                                 ${formatoDinero(
                                     cuenta.total
@@ -1417,12 +1569,33 @@ function renderizarCuentas(
                                     >
                                         Ver productos
                                     </button>
+                                    ${anulada ? "" : `
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item text-danger"
+                                        data-cb-action-icon="⊘"
+                                        data-accion="anular"
+                                    >
+                                        Anular cobro
+                                    </button>`}
                                 </div>
                             </div>
 
                         </div>
 
                     </div>
+
+                    ${anulada ? `
+                    <div class="alert alert-danger small mt-3 mb-0 cuenta-anulada-info">
+                        <div>
+                            <strong>Anulada</strong>
+                            por ${escaparHtml(cuenta.anulacion.usuario)}
+                            el ${escaparHtml(cuenta.anulacion.fecha)}
+                        </div>
+                        <div class="text-break">
+                            Motivo: ${escaparHtml(cuenta.anulacion.motivo)}
+                        </div>
+                    </div>` : ""}
 
                     <div
                         class="productos-cuenta d-none mt-3"
@@ -1501,11 +1674,217 @@ function renderizarCuentas(
                 }
             );
 
+            const botonAnular =
+                tarjeta.querySelector(
+                    '[data-accion="anular"]'
+                );
+
+            if (botonAnular) {
+                botonAnular.addEventListener(
+                    "click",
+                    () => abrirAnulacionCobro(cuenta)
+                );
+            }
+
             contenedor.appendChild(
                 tarjeta
             );
         }
     );
+}
+
+
+// ---------- Anulación de cobros (solo Administrador y SuperAdmin) ----------
+
+let cuentaEnAnulacion = null;
+
+function transicionarModalAnulacion(modalActualId, modalSiguienteId) {
+
+    const modalActual = document.getElementById(modalActualId);
+    const modalSiguiente = document.getElementById(modalSiguienteId);
+
+    modalActual.addEventListener(
+        "hidden.bs.modal",
+        () => bootstrap.Modal.getOrCreateInstance(modalSiguiente).show(),
+        { once: true }
+    );
+
+    bootstrap.Modal.getInstance(modalActual).hide();
+}
+
+function filaResumenAnulacion(etiqueta, valor, claseValor = "") {
+
+    const item = document.createElement("li");
+    item.className = "list-group-item d-flex justify-content-between gap-3";
+
+    const nombre = document.createElement("span");
+    nombre.className = "text-muted";
+    nombre.textContent = etiqueta;
+
+    const dato = document.createElement("span");
+    dato.className = "text-end " + claseValor;
+    dato.textContent = valor;
+
+    item.append(nombre, dato);
+    return item;
+}
+
+function abrirAnulacionCobro(cuenta) {
+
+    cuentaEnAnulacion = cuenta;
+
+    const resumen = document.getElementById("resumenAnulacionCobro");
+    resumen.replaceChildren();
+
+    const datos = document.createElement("ul");
+    datos.className = "list-group mb-3";
+    datos.append(
+        filaResumenAnulacion("Cuenta", cuenta.nombre, "fw-semibold"),
+        filaResumenAnulacion("Cajero", cuenta.cajero),
+        filaResumenAnulacion("Cobrada", cuenta.fecha_cierre),
+        filaResumenAnulacion("Efectivo", formatoDinero(cuenta.pagos.Efectivo), "cb-money"),
+        filaResumenAnulacion("Transferencia", formatoDinero(cuenta.pagos.Transferencia), "cb-money"),
+        filaResumenAnulacion("Tarjeta", formatoDinero(cuenta.pagos.Tarjeta), "cb-money"),
+        filaResumenAnulacion("Total", formatoDinero(cuenta.total), "cb-money fw-bold")
+    );
+
+    const tituloProductos = document.createElement("div");
+    tituloProductos.className = "fw-semibold mb-1";
+    tituloProductos.textContent = "Productos";
+
+    const productos = document.createElement("ul");
+    productos.className = "list-group list-group-flush small";
+    cuenta.productos.forEach((producto) => {
+        productos.appendChild(filaResumenAnulacion(
+            `${producto.cantidad} × ${producto.nombre}`,
+            formatoDinero(producto.subtotal),
+            "cb-money"
+        ));
+    });
+
+    resumen.append(datos, tituloProductos, productos);
+
+    const motivo = document.getElementById("motivoAnulacionCobro");
+    motivo.value = "";
+    actualizarMotivoAnulacion();
+
+    const modal = document.getElementById("modalAnularCobro");
+    modal.addEventListener(
+        "shown.bs.modal",
+        () => motivo.focus(),
+        { once: true }
+    );
+    bootstrap.Modal.getOrCreateInstance(modal).show();
+}
+
+function actualizarMotivoAnulacion() {
+
+    const motivo = document.getElementById("motivoAnulacionCobro");
+    document.getElementById("contadorMotivoAnulacion").textContent =
+        `${motivo.value.length}/250`;
+    document.getElementById("errorMotivoAnulacion").textContent = "";
+    motivo.classList.remove("is-invalid");
+}
+
+function motivoAnulacionNormalizado() {
+
+    return document.getElementById("motivoAnulacionCobro")
+        .value.trim().replace(/\s+/g, " ");
+}
+
+function revisarAnulacionCobro() {
+
+    const motivo = motivoAnulacionNormalizado();
+
+    if (motivo.length < 10) {
+        const campo = document.getElementById("motivoAnulacionCobro");
+        campo.classList.add("is-invalid");
+        document.getElementById("errorMotivoAnulacion").textContent =
+            "Escribe un motivo de al menos 10 caracteres.";
+        campo.focus();
+        return;
+    }
+
+    document.getElementById("confirmarAnulacionNombre").textContent =
+        cuentaEnAnulacion.nombre;
+    document.getElementById("confirmarAnulacionTotal").textContent =
+        formatoDinero(cuentaEnAnulacion.total);
+    document.getElementById("confirmarAnulacionMotivo").textContent = motivo;
+
+    transicionarModalAnulacion(
+        "modalAnularCobro",
+        "modalConfirmarAnulacionCobro"
+    );
+}
+
+function volverEditarAnulacionCobro() {
+
+    transicionarModalAnulacion(
+        "modalConfirmarAnulacionCobro",
+        "modalAnularCobro"
+    );
+}
+
+async function confirmarAnulacionCobro() {
+
+    const boton = document.getElementById("confirmarAnulacionFinal");
+    boton.disabled = true;
+
+    try {
+        const response = await fetch(
+            `/api/supervision/cuentas/${cuentaEnAnulacion.id}/anular`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    motivo: motivoAnulacionNormalizado()
+                })
+            }
+        );
+        const resultado = await response.json();
+
+        if (!response.ok || !resultado.ok) {
+            // El aviso oculta y vuelve a mostrar la confirmación.
+            await mostrarAviso({
+                tipo: "error",
+                titulo: "No se pudo anular",
+                mensaje: resultado.mensaje ||
+                    "No se pudo anular el cobro",
+                textoBoton: "Entendido"
+            });
+            return;
+        }
+
+        bootstrap.Modal.getInstance(
+            document.getElementById("modalConfirmarAnulacionCobro")
+        ).hide();
+
+        await mostrarAviso({
+            tipo: "exito",
+            titulo: "Cobro anulado",
+            mensaje: `La cuenta "${cuentaEnAnulacion.nombre}" ya no cuenta en los totales.`,
+            textoBoton: "Entendido"
+        });
+
+        const cajaId = cajaSeleccionadaId;
+        const pagina = paginaCuentasActual;
+        await cargarCajas(paginaActual);
+        if (cajaId !== null) {
+            await cargarDetalleCaja(cajaId, pagina);
+        }
+    } catch (error) {
+        console.error("Error al anular el cobro:", error);
+        await mostrarAviso({
+            tipo: "error",
+            titulo: "Se produjo un error",
+            mensaje: "No se pudo anular el cobro. Inténtalo nuevamente.",
+            textoBoton: "Entendido"
+        });
+    } finally {
+        boton.disabled = false;
+    }
 }
 
 function renderizarPaginacionCuentas(
@@ -2122,6 +2501,9 @@ function configurarHistorialTransferencias() {
 
 async function iniciarSupervision() {
 
+    document.getElementById(
+        "motivoAnulacionCobro"
+    ).addEventListener("input", actualizarMotivoAnulacion);
     configurarArqueoDiario();
     configurarHistorialTransferencias();
     await cargarUsuarios();

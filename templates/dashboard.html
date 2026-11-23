@@ -617,9 +617,30 @@
             </div>
 
             <div class="modal-body">
+                <!-- Total de la cuenta: solo informativo, no se modifica aquí. -->
+                <div
+                    id="totalCuentaEfectivoRecibido"
+                    class="d-none total-cuenta-efectivo mb-3"
+                >
+                    <span>Total de la cuenta</span>
+                    <strong id="importeCobrarEfectivo" class="cb-money"></strong>
+                </div>
                 <label for="efectivoRecibidoCuenta" class="form-label fw-semibold">
                     ¿Cuánto dinero te han dado?
                 </label>
+                <!-- Respuestas rápidas a la pregunta: rellenan el campo de abajo.
+                     Solo cuando se cobra todo en efectivo. -->
+                <div
+                    id="importesRapidosEfectivo"
+                    class="d-none mb-2"
+                >
+                    <div
+                        id="botonesImporteRapido"
+                        class="importes-rapidos"
+                        role="group"
+                        aria-label="Respuestas rápidas: dinero entregado por el cliente"
+                    ></div>
+                </div>
                 <div class="input-group">
                     <span class="input-group-text">$</span>
                     <input
@@ -629,7 +650,17 @@
                         min="0.01"
                         step="0.01"
                         placeholder="Importe recibido"
+                        inputmode="decimal"
+                        oninput="actualizarImporteRapidoSeleccionado()"
                     >
+                </div>
+                <div
+                    id="cambioEfectivoRecibido"
+                    class="d-none mt-2 d-flex justify-content-between"
+                    aria-live="polite"
+                >
+                    <span id="textoCambioEfectivoRecibido"></span>
+                    <strong id="valorCambioEfectivoRecibido" class="cb-money"></strong>
                 </div>
             </div>
 
@@ -833,7 +864,7 @@
                     class="btn btn-outline-secondary"
                     onclick="cancelarFlujoCobro()"
                 >
-                    Cancelar y volver a la cuenta
+                    Cancelar
                 </button>
                 <button
                     type="button"

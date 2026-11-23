@@ -1,6 +1,7 @@
 import hmac
 import os
 import secrets
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import wraps
@@ -206,6 +207,14 @@ def registrar_auditoria(
     ))
 
 
+def nombre_usuario(usuario_id):
+
+    if usuario_id is None:
+        return "-"
+    usuario = db.session.get(Usuario, usuario_id)
+    return usuario.usuario if usuario else "Usuario no disponible"
+
+
 def rotar_version_sesion(usuario_id):
 
     version = db.session.get(
@@ -285,6 +294,78 @@ def parsear_desglose_efectivo(desglose):
     total = sum(int(clave) * cantidad for clave, cantidad in normalizado.items())
 
     return normalizado, total
+
+
+# Ventana alrededor de Cuenta.fecha_cierre en la que confirmar_cuenta() crea
+# sus filas Venta (mismo request: se insertan milisegundos después).
+VENTANA_VENTAS_CUENTA_ANTES = timedelta(seconds=2)
+VENTANA_VENTAS_CUENTA_DESPUES = timedelta(seconds=10)
+
+
+def rellenar_cuenta_id_ventas():
+    """Asocia ventas antiguas (metodo_pago "Cuenta") con su cuenta.
+
+    Best-effort y solo cuando la coincidencia es inequívoca:
+    - misma caja y fecha de la venta dentro de la ventana de fecha_cierre;
+    - ninguna de esas ventas es candidata también de otra cuenta;
+    - los productos y precios de las ventas coinciden exactamente
+      (mismas unidades) con los detalles de la cuenta.
+    Las demás ventas se quedan con cuenta_id NULL. Devuelve cuántas se
+    asociaron. Equivale a migrations/2026_11_23_anulacion_cobros.sql.
+    """
+
+    cuentas = Cuenta.query.filter(
+        Cuenta.estado.in_(("confirmada", "anulada")),
+        Cuenta.fecha_cierre.isnot(None),
+        Cuenta.caja_id.isnot(None)
+    ).all()
+    if not cuentas:
+        return 0
+
+    ventas_por_caja = defaultdict(list)
+    for venta in Venta.query.filter(
+        Venta.metodo_pago == "Cuenta",
+        Venta.cuenta_id.is_(None),
+        Venta.fecha.isnot(None)
+    ):
+        ventas_por_caja[venta.caja_id].append(venta)
+
+    candidatas = {}
+    cuentas_por_venta = Counter()
+    for cuenta in cuentas:
+        desde = cuenta.fecha_cierre - VENTANA_VENTAS_CUENTA_ANTES
+        hasta = cuenta.fecha_cierre + VENTANA_VENTAS_CUENTA_DESPUES
+        candidatas[cuenta.id] = [
+            venta
+            for venta in ventas_por_caja.get(cuenta.caja_id, ())
+            if desde <= venta.fecha <= hasta
+        ]
+        cuentas_por_venta.update(venta.id for venta in candidatas[cuenta.id])
+
+    esperado = defaultdict(Counter)
+    for cuenta_id, nombre, precio, cantidad in db.session.query(
+        DetalleCuenta.cuenta_id,
+        DetalleCuenta.producto_nombre,
+        DetalleCuenta.precio_unitario,
+        DetalleCuenta.cantidad
+    ).filter(
+        DetalleCuenta.cuenta_id.in_(list(candidatas))
+    ):
+        esperado[cuenta_id][(nombre, precio)] += cantidad
+
+    asociadas = 0
+    for cuenta_id, ventas in candidatas.items():
+        if not ventas or any(cuentas_por_venta[v.id] > 1 for v in ventas):
+            continue
+        encontrado = Counter((venta.producto, venta.precio) for venta in ventas)
+        if encontrado != esperado.get(cuenta_id):
+            continue
+        for venta in ventas:
+            venta.cuenta_id = cuenta_id
+        asociadas += len(ventas)
+
+    db.session.commit()
+    return asociadas
 
 
 def parsear_float(valor, nombre_campo, *, minimo=None):
@@ -1152,6 +1233,33 @@ with app.app_context():
         )
 
         db.session.commit()
+
+    # Anulación de cobros (ver migrations/2026_11_23_anulacion_cobros.sql).
+    for columna, definicion in (
+        ("fecha_anulacion", "TIMESTAMP"),
+        ("anulada_por_id", "INTEGER REFERENCES usuario(id)"),
+        ("motivo_anulacion", "VARCHAR(250)")
+    ):
+        if columna not in columnas_cuenta:
+            db.session.execute(text(
+                f"ALTER TABLE cuenta ADD COLUMN {columna} {definicion}"
+            ))
+            db.session.commit()
+
+    columnas_venta_cuenta = {
+        columna["name"]
+        for columna in inspect(db.engine).get_columns("venta")
+    }
+    if "cuenta_id" not in columnas_venta_cuenta:
+        db.session.execute(text(
+            "ALTER TABLE venta ADD COLUMN cuenta_id INTEGER REFERENCES cuenta(id)"
+        ))
+        db.session.commit()
+        rellenar_cuenta_id_ventas()
+    db.session.execute(text(
+        "CREATE INDEX IF NOT EXISTS ix_venta_cuenta_id ON venta (cuenta_id)"
+    ))
+    db.session.commit()
 
     columnas_producto_imagen = {
         columna["name"]
@@ -4581,12 +4689,19 @@ def api_detalle_caja_supervision(
 
         pagina_cuentas = 1
 
-    consulta_cuentas = Cuenta.query.filter_by(
-        caja_id=caja.id,
-        estado="confirmada"
+    # Se listan también los cobros anulados (marcados en la interfaz);
+    # el número de cuentas y los totales solo incluyen los confirmados.
+    consulta_cuentas = Cuenta.query.filter(
+        Cuenta.caja_id == caja.id,
+        Cuenta.estado.in_(("confirmada", "anulada"))
     )
 
     total_cuentas = consulta_cuentas.count()
+
+    numero_cuentas_confirmadas = Cuenta.query.filter_by(
+        caja_id=caja.id,
+        estado="confirmada"
+    ).count()
 
     total_paginas = max(
         1,
@@ -4674,7 +4789,25 @@ def api_detalle_caja_supervision(
 
             "total": total_cuenta,
 
-            "productos": productos
+            "productos": productos,
+
+            "cajero": nombre_usuario(cuenta.usuario_id),
+
+            "estado": cuenta.estado,
+
+            "anulacion": (
+                {
+                    "fecha": (
+                        cuenta.fecha_anulacion.strftime("%d/%m/%Y %H:%M")
+                        if cuenta.fecha_anulacion
+                        else "-"
+                    ),
+                    "usuario": nombre_usuario(cuenta.anulada_por_id),
+                    "motivo": cuenta.motivo_anulacion or ""
+                }
+                if cuenta.estado == "anulada"
+                else None
+            )
         })
 
     ventas_por_metodo = resumen_ventas_caja(caja.id)
@@ -4774,7 +4907,7 @@ def api_detalle_caja_supervision(
                 caja.cierre_desglose_efectivo,
 
             "numero_cuentas":
-                total_cuentas,
+                numero_cuentas_confirmadas,
 
             "total_cuentas":
                 ventas_por_metodo["total"]
@@ -4803,6 +4936,170 @@ def api_detalle_caja_supervision(
                 pagina_cuentas <
                 total_paginas
         }
+    })
+
+MOTIVO_ANULACION_MINIMO = 10
+MOTIVO_ANULACION_MAXIMO = 250
+
+
+def efectivo_esperado_caja(caja):
+    """Mismo cálculo que el cierre: apertura + ventas en efectivo - gastos."""
+
+    ventas_por_metodo = resumen_ventas_caja(caja.id)
+    total_gastos = db.session.query(
+        func.coalesce(func.sum(Gasto.valor), 0)
+    ).filter_by(
+        caja_id=caja.id
+    ).scalar()
+    return (
+        caja.apertura +
+        ventas_por_metodo["Efectivo"] -
+        float(total_gastos or 0)
+    )
+
+
+@app.route(
+    "/api/supervision/cuentas/<int:cuenta_id>/anular",
+    methods=["POST"]
+)
+@roles_required("SuperAdmin", "Administrador")
+def anular_cobro_cuenta(cuenta_id):
+
+    data = obtener_json_dict()
+    if data is None:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los datos de la anulación no son válidos"
+        }), 400
+
+    motivo = data.get("motivo")
+    motivo = " ".join(motivo.split()) if isinstance(motivo, str) else ""
+    if len(motivo) < MOTIVO_ANULACION_MINIMO:
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "Indica el motivo de la anulación "
+                f"(mínimo {MOTIVO_ANULACION_MINIMO} caracteres)"
+            )
+        }), 400
+    if len(motivo) > MOTIVO_ANULACION_MAXIMO:
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "El motivo no puede superar los "
+                f"{MOTIVO_ANULACION_MAXIMO} caracteres"
+            )
+        }), 400
+
+    try:
+        # Serializa con el resto de operaciones que mueven dinero (Fondo,
+        # cierres) y evita dos anulaciones simultáneas de la misma cuenta.
+        bloquear_operacion_fondo()
+
+        cuenta = db.session.get(Cuenta, cuenta_id, populate_existing=True)
+        if not cuenta:
+            db.session.rollback()
+            return jsonify({
+                "ok": False,
+                "mensaje": "Cuenta no encontrada"
+            }), 404
+
+        if cuenta.estado == "anulada":
+            db.session.rollback()
+            return jsonify({
+                "ok": False,
+                "mensaje": "Este cobro ya fue anulado"
+            }), 409
+
+        if cuenta.estado != "confirmada":
+            db.session.rollback()
+            return jsonify({
+                "ok": False,
+                "mensaje": (
+                    "Solo se pueden anular cuentas cobradas. "
+                    f"Esta cuenta está {cuenta.estado}."
+                )
+            }), 409
+
+        total_cuenta = db.session.query(
+            func.coalesce(
+                func.sum(
+                    DetalleCuenta.precio_unitario *
+                    DetalleCuenta.cantidad
+                ),
+                0
+            )
+        ).filter_by(
+            cuenta_id=cuenta.id
+        ).scalar()
+
+        anteriores = {
+            "estado": cuenta.estado,
+            "nombre": cuenta.nombre,
+            "caja_id": cuenta.caja_id,
+            "total": float(total_cuenta or 0),
+            "pago_efectivo": cuenta.pago_efectivo,
+            "pago_transferencia": cuenta.pago_transferencia,
+            "pago_tarjeta": cuenta.pago_tarjeta
+        }
+
+        ahora = datetime.now()
+        cuenta.estado = "anulada"
+        cuenta.fecha_anulacion = ahora
+        cuenta.anulada_por_id = session["usuario_id"]
+        cuenta.motivo_anulacion = motivo
+        db.session.flush()
+
+        nuevos = {
+            "estado": cuenta.estado,
+            "fecha_anulacion": ahora.isoformat(timespec="seconds"),
+            "anulada_por_id": cuenta.anulada_por_id
+        }
+
+        # Caja ya cerrada: el efectivo esperado baja, así que se recalcula
+        # la diferencia con el mismo cálculo del cierre.
+        caja = (
+            db.session.get(Caja, cuenta.caja_id)
+            if cuenta.caja_id
+            else None
+        )
+        if caja and not caja.abierta:
+            efectivo_contado = (
+                caja.cierre_efectivo
+                if caja.cierre_efectivo is not None
+                else caja.cierre_real
+            )
+            if efectivo_contado is not None:
+                anteriores["caja_diferencia"] = caja.diferencia
+                caja.diferencia = round(
+                    efectivo_contado - efectivo_esperado_caja(caja),
+                    2
+                )
+                nuevos["caja_diferencia"] = caja.diferencia
+
+        registrar_auditoria(
+            "cuenta",
+            cuenta.id,
+            "anular_cobro",
+            anteriores=anteriores,
+            nuevos=nuevos,
+            motivo=motivo
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo anular el cobro de la cuenta")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo anular el cobro. Inténtalo nuevamente."
+        }), 500
+
+    return jsonify({
+        "ok": True,
+        "mensaje": "Cobro anulado correctamente",
+        "cuenta_id": cuenta.id,
+        "estado": cuenta.estado,
+        "caja_diferencia": nuevos.get("caja_diferencia")
     })
 
 @app.route("/api/supervision/usuarios")
@@ -6108,7 +6405,10 @@ def confirmar_cuenta(cuenta_id):
                     session["usuario_id"],
 
                 caja_id=
-                    caja.id
+                    caja.id,
+
+                cuenta_id=
+                    cuenta.id
             )
 
             db.session.add(venta)
