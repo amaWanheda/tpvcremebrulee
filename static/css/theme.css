@@ -1337,9 +1337,95 @@ textarea.form-control {
     -webkit-overflow-scrolling: touch;
 }
 
-/* Imágenes en Gestión de carta */
-.productos-tabla .col-imagen {
-    width: 80px;
+/* Gestión de carta: categorías → productos */
+.carta-categorias-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+    gap: 14px;
+}
+
+.selector-categoria-btn.carta-categoria-btn {
+    min-height: 140px;
+    flex-direction: column;
+    gap: 8px;
+    padding: 22px;
+    font-size: 1.3rem;
+    touch-action: manipulation;
+}
+
+.carta-categoria-detalle {
+    color: rgba(103, 8, 25, .7);
+    font-size: .9rem;
+    font-weight: 500;
+}
+
+.carta-nuevo-btn {
+    display: flex;
+    min-height: 140px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 18px;
+    border: 2px dashed rgba(103, 8, 25, .35);
+    border-radius: var(--brand-radius-sm);
+    background: rgba(233, 181, 83, .08);
+    color: var(--brand-wine);
+    font-weight: 700;
+    touch-action: manipulation;
+    transition: background-color .12s ease, border-color .12s ease;
+}
+
+.selector-productos-grid .carta-nuevo-btn {
+    height: 150px;
+}
+
+.carta-nuevo-btn:hover,
+.carta-nuevo-btn:focus-visible {
+    border-color: var(--brand-gold);
+    background: var(--brand-gold-soft);
+}
+
+.carta-nuevo-signo {
+    font-size: 2.6rem;
+    font-weight: 400;
+    line-height: 1;
+}
+
+.carta-producto-btn.carta-producto-inactivo {
+    filter: grayscale(.9);
+    opacity: .7;
+}
+
+.carta-producto-estado {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+}
+
+.carta-opciones-imagen {
+    display: block;
+    width: 100%;
+    max-height: 220px;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: var(--brand-radius-sm);
+    background: #f4ece0;
+}
+
+.carta-opciones-acciones {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.carta-opciones-acciones .btn {
+    flex: 1 1 auto;
+}
+
+@media (min-width: 768px) {
+    .selector-productos-grid .carta-nuevo-btn {
+        height: 170px;
+    }
 }
 
 .producto-miniatura {

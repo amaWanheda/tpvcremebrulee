@@ -142,42 +142,80 @@ def test_vistas_administrativas_renderizan_para_superadmin():
             assert "stock_minimo" not in html
 
 
-def test_filtro_de_producto_actualiza_la_lista_y_el_selector():
+def productos_de_la_carta(html):
+    import json
+
+    inicio = html.index("const PRODUCTOS_CARTA = ") + len("const PRODUCTOS_CARTA = ")
+    fin = html.index(";\n", inicio)
+    return json.loads(html[inicio:fin])
+
+
+def test_carta_agrupa_por_categoria_con_desactivados_al_final():
     superadmin = crear_usuario("SuperAdmin")
-    producto_filtrado = Producto(
-        nombre="Producto elegido",
-        precio=100,
-        categoria="Otros",
-    )
-    producto_no_filtrado = Producto(
-        nombre="Producto oculto",
-        precio=200,
-        categoria="Otros",
-    )
-    db.session.add_all([producto_filtrado, producto_no_filtrado])
+    db.session.add_all([
+        Producto(nombre="Americano", precio=2500, categoria="Bebidas", activo=False),
+        Producto(nombre="Latte", precio=4000, categoria="Bebidas"),
+        Producto(nombre="Cappuccino", precio=3800, categoria="Bebidas"),
+        Producto(nombre="Pan", precio=2000, categoria="Panes"),
+    ])
     db.session.commit()
     cliente = app.test_client()
     iniciar_sesion(cliente, superadmin)
 
-    respuesta = cliente.get(
-        "/productos?producto={}".format(producto_filtrado.id)
-    )
-    html = respuesta.get_data(as_text=True)
-    filas = html.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+    respuesta = cliente.get("/productos")
+    productos = productos_de_la_carta(respuesta.get_data(as_text=True))
 
     assert respuesta.status_code == 200
-    assert "Producto elegido" in filas
-    assert "Producto oculto" not in filas
-    assert (
-        "document.getElementById('filtroCategoriaProducto').value=''; "
-        "this.form.submit()"
-    ) in html
-    assert (
-        "document.getElementById('filtroProducto').value=''; "
-        "this.form.submit()"
-    ) in html
-    assert 'value="{}"'.format(producto_filtrado.id) in html
-    assert "selected" in html
+    bebidas = [p["nombre"] for p in productos if p["categoria"] == "Bebidas"]
+    assert bebidas == ["Cappuccino", "Latte", "Americano"]
+    assert {p["nombre"] for p in productos} == {
+        "Americano", "Latte", "Cappuccino", "Pan"
+    }
+    assert all(
+        set(p) >= {"id", "precio", "activo", "imagen_url", "tiene_historial"}
+        for p in productos
+    )
+
+
+def test_carta_marca_productos_con_historial_solo_para_superadmin():
+    superadmin = crear_usuario("SuperAdmin")
+    admin = crear_usuario("Administrador")
+    vendido = Producto(nombre="Vendido", precio=100, categoria="Otros")
+    nuevo = Producto(nombre="Nuevo", precio=100, categoria="Otros")
+    db.session.add_all([vendido, nuevo])
+    db.session.flush()
+    caja = Caja(apertura=0, usuario_id=superadmin.id)
+    db.session.add(caja)
+    db.session.flush()
+    cuenta = Cuenta(nombre="Mesa", usuario_id=superadmin.id, caja_id=caja.id)
+    db.session.add(cuenta)
+    db.session.flush()
+    db.session.add(DetalleCuenta(
+        cuenta_id=cuenta.id,
+        producto_id=vendido.id,
+        producto_nombre="Vendido",
+        precio_unitario=100,
+        cantidad=1,
+    ))
+    db.session.commit()
+
+    cliente = app.test_client()
+    iniciar_sesion(cliente, superadmin)
+    carta = {
+        p["nombre"]: p
+        for p in productos_de_la_carta(
+            cliente.get("/productos").get_data(as_text=True)
+        )
+    }
+    assert carta["Vendido"]["tiene_historial"] is True
+    assert carta["Nuevo"]["tiene_historial"] is False
+
+    iniciar_sesion(cliente, admin)
+    html = cliente.get("/productos").get_data(as_text=True)
+    assert all(
+        p["tiene_historial"] is False for p in productos_de_la_carta(html)
+    )
+    assert 'id="modalEditarProducto"' not in html
 
 
 def test_admin_accede_a_equipo_y_ve_solo_acciones_permitidas():

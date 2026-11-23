@@ -9,84 +9,99 @@
     </h1>
 
     <p class="text-muted mb-0">
-        Crea productos, actualiza sus precios y controla su disponibilidad.
+        Elige una categoría para ver sus productos, editarlos o añadir uno nuevo.
     </p>
 
 </div>
 
+<datalist id="categoriasProductos">
+    {% for categoria_existente in categorias %}
+    <option value="{{ categoria_existente }}">
+    {% endfor %}
+</datalist>
 
-<!-- CREAR PRODUCTO -->
 
-{% if is_superadmin or is_admin %}
-<div class="card card-kpi mb-4">
+<!-- CARTA: CATEGORÍAS Y PRODUCTOS -->
+
+<div class="card card-kpi">
 
     <div class="card-body">
 
-        <h4 class="mb-4">
-            Nuevo producto
-        </h4>
-
-        <div class="row g-3">
-
-            <div class="col-12 col-md-4">
-
-                <label
-                    for="nombre"
-                    class="form-label"
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+            <div class="d-flex align-items-center gap-2">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary d-none"
+                    id="volverCategoriasCarta"
                 >
-                    Nombre
-                </label>
+                    ← Categorías
+                </button>
+                <h4 class="mb-0" id="tituloCarta">
+                    Categorías
+                </h4>
+            </div>
+            <span class="badge bg-dark" id="contadorCarta"></span>
+        </div>
 
+        <div
+            id="cartaCategorias"
+            class="carta-categorias-grid"
+            aria-label="Categorías de la carta"
+        ></div>
+
+        <div
+            id="cartaProductos"
+            class="selector-productos-grid d-none"
+            aria-label="Productos de la categoría"
+        ></div>
+
+    </div>
+
+</div>
+
+
+<!-- MODAL: NUEVO PRODUCTO -->
+
+<div
+    class="modal fade"
+    id="modalNuevoProducto"
+    tabindex="-1"
+    aria-labelledby="modalNuevoProductoTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modalNuevoProductoTitulo">
+                    Nuevo producto
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+
+                <label for="nombre" class="form-label">Nombre</label>
                 <input
                     type="text"
                     id="nombre"
-                    class="form-control"
+                    class="form-control mb-3"
+                    maxlength="100"
                     placeholder="Nombre del producto"
                 >
 
-            </div>
-
-            <div class="col-12 col-md-4">
-
-                <label
-                    for="categoria"
-                    class="form-label"
-                >
-                    Categoría
-                </label>
-
+                <label for="categoria" class="form-label">Categoría</label>
                 <input
                     type="text"
                     id="categoria"
-                    class="form-control"
+                    class="form-control mb-3"
                     list="categoriasProductos"
                     maxlength="50"
                     placeholder="Escribe una categoría o elige una existente"
                     required
                 >
-                <datalist id="categoriasProductos">
-                    {% for categoria_existente in categorias %}
-                    <option value="{{ categoria_existente }}">
-                    {% endfor %}
-                </datalist>
 
-            </div>
-
-            <div class="col-12 col-md-4">
-
-                <label
-                    for="precio"
-                    class="form-label"
-                >
-                    Precio
-                </label>
-
-                <div class="input-group">
-
-                    <span class="input-group-text">
-                        $
-                    </span>
-
+                <label for="precio" class="form-label">Precio</label>
+                <div class="input-group mb-3">
+                    <span class="input-group-text">$</span>
                     <input
                         type="number"
                         id="precio"
@@ -94,20 +109,11 @@
                         min="1"
                         placeholder="Precio en COP"
                     >
-
                 </div>
 
-            </div>
-
-            <div class="col-12">
-
-                <label
-                    for="imagenProducto"
-                    class="form-label"
-                >
+                <label for="imagenProducto" class="form-label">
                     Imagen <span class="text-muted small">(JPG, PNG o WEBP · máximo 2 MB)</span>
                 </label>
-
                 <div class="producto-imagen-campo">
                     <img
                         id="vistaPreviaNuevoProducto"
@@ -130,450 +136,117 @@
                 </div>
 
             </div>
-
-        </div>
-
-        <button
-            type="button"
-            class="btn btn-dark mt-4"
-            id="botonCrearProducto"
-            onclick="confirmarCreacionProducto()"
-        >
-            + Crear producto
-        </button>
-
-    </div>
-
-</div>
-{% endif %}
-
-
-<!-- LISTA DE PRODUCTOS -->
-
-<div class="card card-kpi">
-
-    <div class="card-body">
-
-        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
-            <h4 class="mb-0">
-                Productos registrados
-            </h4>
-
-            <form
-                method="get"
-                action="{{ url_for('pantalla_productos') }}"
-                class="d-flex flex-wrap align-items-end gap-2"
-            >
-                <div>
-                    <label for="filtroCategoriaProducto" class="form-label mb-1">
-                        Categoría
-                    </label>
-                    <select
-                        id="filtroCategoriaProducto"
-                        name="categoria"
-                        class="form-select"
-                        onchange="document.getElementById('filtroProducto').value=''; this.form.submit()"
-                    >
-                        <option value="">Todas</option>
-                        {% for categoria_existente in categorias %}
-                        <option
-                            value="{{ categoria_existente }}"
-                            {% if categoria_existente == categoria_actual %}selected{% endif %}
-                        >
-                            {{ categoria_existente }}
-                        </option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div>
-                    <label for="filtroProducto" class="form-label mb-1">
-                        Producto
-                    </label>
-                    <select
-                        id="filtroProducto"
-                        name="producto"
-                        class="form-select"
-                        onchange="document.getElementById('filtroCategoriaProducto').value=''; this.form.submit()"
-                    >
-                        <option value="">Todos</option>
-                        {% for producto_filtro in productos_filtro %}
-                        <option
-                            value="{{ producto_filtro.id }}"
-                            {% if producto_filtro.id|string == producto_actual_id %}selected{% endif %}
-                        >
-                            {{ producto_filtro.nombre }}
-                        </option>
-                        {% endfor %}
-                    </select>
-                </div>
-                {% if categoria_actual or producto_actual_id %}
-                <a
-                    href="{{ url_for('pantalla_productos') }}"
-                    class="btn btn-outline-secondary"
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    Cancelar
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-dark"
+                    id="botonCrearProducto"
+                    onclick="confirmarCreacionProducto()"
                 >
-                    Limpiar
-                </a>
-                {% endif %}
-                <span class="badge bg-dark">
-                    {{ total_registros }} producto(s)
-                </span>
-            </form>
-
+                    + Crear producto
+                </button>
+            </div>
         </div>
-
-        <div class="table-responsive">
-
-            <table class="table table-hover align-middle productos-tabla">
-
-                <thead>
-
-                    <tr>
-
-                        <th class="col-imagen">Imagen</th>
-
-                        <th>Nombre</th>
-
-                        <th>Categoría</th>
-
-                        <th class="col-precio">
-                            Precio
-                        </th>
-
-                        <th>Estado</th>
-
-                        <th class="col-acciones">
-                            Acciones
-                        </th>
-
-                    </tr>
-
-                </thead>
-
-                <tbody>
-
-                    {% for producto in productos %}
-
-                    <tr
-                        id="fila-producto-{{ producto.id }}"
-                        data-categoria="{{ producto.categoria }}"
-                    >
-                    
-                        <td class="col-imagen">
-
-                            <img
-                                src="{{ producto.imagen_url or url_for('static', filename='img/productos/default.webp') }}"
-                                class="producto-miniatura"
-                                alt="Imagen de {{ producto.nombre }}"
-                                loading="lazy"
-                                width="64"
-                                height="48"
-                            >
-
-                        </td>
-
-                        <td>
-
-                            <strong>
-                                {{ producto.nombre }}
-                            </strong>
-
-                        </td>
-
-                        <td>
-
-                            <span class="badge bg-light text-dark border">
-
-                                {{ producto.categoria }}
-
-                            </span>
-
-                        </td>
-
-                        <td>
-
-                            <div class="input-group input-group-sm">
-
-                                <span class="input-group-text">
-                                    $
-                                </span>
-
-                                <input
-                                    type="number"
-                                    id="precio-{{ producto.id }}"
-                                    class="form-control"
-                                    min="1"
-                                    value="{{ producto.precio|int }}"
-                                    data-precio-original="{{ producto.precio|int }}"
-                                    disabled
-                                >
-
-                            </div>
-
-                        </td>
-
-                        <td>
-
-                            {% if producto.activo %}
-
-                            <span class="badge bg-success">
-                                Activo
-                            </span>
-
-                            {% else %}
-
-                            <span class="badge bg-secondary">
-                                Inactivo
-                            </span>
-
-                            {% endif %}
-
-                        </td>
-
-                        <td>
-
-                            {% if is_superadmin %}
-                            <div class="dropdown cb-actions-dropdown">
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-primary cb-actions-toggle"
-                                    data-bs-toggle="dropdown"
-                                    data-bs-boundary="viewport"
-                                    aria-label="Acciones"
-                                    aria-haspopup="true"
-                                    aria-expanded="false"
-                                >⋮</button>
-                                <div class="dropdown-menu dropdown-menu-end cb-actions-menu" role="group" aria-label="Acciones disponibles">
-
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-primary dropdown-item cb-action-menu-item"
-                                    data-cb-action-icon="✎"
-                                    data-producto-editar
-                                    data-id="{{ producto.id }}"
-                                    data-nombre="{{ producto.nombre }}"
-                                    data-categoria="{{ producto.categoria }}"
-                                    data-precio="{{ producto.precio }}"
-                                    data-activo="{{ 'true' if producto.activo else 'false' }}"
-                                    data-imagen="{{ producto.imagen_url or url_for('static', filename='img/productos/default.webp') }}"
-                                >
-                                    Editar
-                                </button>
-
-                                {% if producto.activo %}
-
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item"
-                                    data-cb-action-icon="⏻"
-                                    onclick="desactivarProducto(
-                                        {{ producto.id }}
-                                    )"
-                                >
-                                    Desactivar
-                                </button>
-
-                                {% else %}
-
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-success dropdown-item cb-action-menu-item"
-                                    data-cb-action-icon="✓"
-                                    onclick="activarProducto(
-                                        {{ producto.id }}
-                                    )"
-                                >
-                                    Activar
-                                </button>
-
-                                {% endif %}
-
-                                {% if producto.id not in productos_con_historial %}
-                                <div class="dropdown-divider"></div>
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item cb-action-destructive"
-                                    data-cb-action-icon="⌫"
-                                    data-producto-eliminar="{{ producto.id }}"
-                                >
-                                    Eliminar
-                                </button>
-                                {% endif %}
-
-                                </div>
-                            </div>
-                            {% elif is_admin %}
-                            <div class="dropdown cb-actions-dropdown">
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-primary cb-actions-toggle"
-                                    data-bs-toggle="dropdown"
-                                    data-bs-boundary="viewport"
-                                    aria-label="Acciones"
-                                    aria-haspopup="true"
-                                    aria-expanded="false"
-                                >⋮</button>
-                                <div class="dropdown-menu dropdown-menu-end cb-actions-menu" role="group" aria-label="Acciones disponibles">
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
-                                    data-cb-action-icon="✎"
-                                    id="boton-editar-{{ producto.id }}"
-                                    onclick="editarProducto({{ producto.id }})"
-                                >
-                                    Editar precio
-                                </button>
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-secondary dropdown-item cb-action-menu-item d-none"
-                                    data-cb-action-icon="↶"
-                                    id="boton-cancelar-{{ producto.id }}"
-                                    onclick="cancelarEdicion({{ producto.id }})"
-                                >
-                                    Cancelar
-                                </button>
-                                {% if producto.activo %}
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item"
-                                    data-cb-action-icon="⏻"
-                                    onclick="desactivarProducto({{ producto.id }})"
-                                >
-                                    Desactivar
-                                </button>
-                                {% else %}
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-success dropdown-item cb-action-menu-item"
-                                    data-cb-action-icon="✓"
-                                    onclick="activarProducto({{ producto.id }})"
-                                >
-                                    Activar
-                                </button>
-                                {% endif %}
-                                </div>
-                            </div>
-                            {% else %}
-                            <span class="small text-muted">
-                                Administración exclusiva de SuperAdmin
-                            </span>
-                            {% endif %}
-
-                        </td>
-
-                    </tr>
-
-                    {% endfor %}
-
-                </tbody>
-
-            </table>
-
-        <div class="table-responsive">
-
-            {% if total_paginas > 1 %}
-
-<nav
-    class="mt-4"
-    aria-label="Páginas de productos"
->
-
-    <ul
-        class="pagination justify-content-center mb-2"
-    >
-
-        <li
-            class="page-item
-            {% if pagina_actual == 1 %}
-            disabled
-            {% endif %}"
-        >
-
-            <a
-                class="page-link"
-                href="{{ url_for(
-                    'pantalla_productos',
-                    pagina=pagina_actual - 1,
-                    categoria=categoria_actual,
-                    producto=producto_actual_id
-                ) }}"
-            >
-                «
-            </a>
-
-        </li>
-
-        {% for numero in range(
-            1,
-            total_paginas + 1
-        ) %}
-
-        <li
-            class="page-item
-            {% if numero == pagina_actual %}
-            active
-            {% endif %}"
-        >
-
-            <a
-                class="page-link"
-                href="{{ url_for(
-                    'pantalla_productos',
-                    pagina=numero,
-                    categoria=categoria_actual,
-                    producto=producto_actual_id
-                ) }}"
-            >
-                {{ numero }}
-            </a>
-
-        </li>
-
-        {% endfor %}
-
-        <li
-            class="page-item
-            {% if pagina_actual == total_paginas %}
-            disabled
-            {% endif %}"
-        >
-
-            <a
-                class="page-link"
-                href="{{ url_for(
-                    'pantalla_productos',
-                    pagina=pagina_actual + 1,
-                    categoria=categoria_actual,
-                    producto=producto_actual_id
-                ) }}"
-            >
-                »
-            </a>
-
-        </li>
-
-    </ul>
-
-</nav>
-
-<div class="text-center text-muted small">
-
-    Página {{ pagina_actual }}
-    de {{ total_paginas }}
-
-    ·
-
-    {{ total_registros }}
-    producto(s) registrados
-
+    </div>
 </div>
 
+
+<!-- MODAL: OPCIONES DEL PRODUCTO -->
+
+<div
+    class="modal fade"
+    id="modalOpcionesProducto"
+    tabindex="-1"
+    aria-labelledby="modalOpcionesProductoTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modalOpcionesProductoTitulo"></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <img
+                    id="opcionesProductoImagen"
+                    class="carta-opciones-imagen mb-3"
+                    alt=""
+                >
+                <dl class="row mb-0">
+                    <dt class="col-5 text-muted fw-normal">Categoría</dt>
+                    <dd class="col-7" id="opcionesProductoCategoria"></dd>
+                    <dt class="col-5 text-muted fw-normal">Precio</dt>
+                    <dd class="col-7 fw-bold" id="opcionesProductoPrecio"></dd>
+                    <dt class="col-5 text-muted fw-normal">Estado</dt>
+                    <dd class="col-7 mb-0"><span id="opcionesProductoEstado" class="badge"></span></dd>
+                </dl>
+            </div>
+            <div class="modal-footer carta-opciones-acciones" id="opcionesProductoAcciones"></div>
+        </div>
+    </div>
+</div>
+
+
+{% if is_admin %}
+<!-- MODAL: EDITAR PRECIO (ADMINISTRADOR) -->
+
+<div
+    class="modal fade"
+    id="modalPrecioProducto"
+    tabindex="-1"
+    aria-labelledby="modalPrecioProductoTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modalPrecioProductoTitulo">
+                    Editar precio
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <img
+                        id="precioProductoImagen"
+                        class="producto-miniatura"
+                        alt=""
+                        width="64"
+                        height="48"
+                    >
+                    <p class="fw-semibold mb-0" id="precioProductoNombre"></p>
+                </div>
+                <label for="precioProductoAdmin" class="form-label">Nuevo precio</label>
+                <div class="input-group">
+                    <span class="input-group-text">$</span>
+                    <input
+                        type="number"
+                        id="precioProductoAdmin"
+                        class="form-control"
+                        min="1"
+                    >
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    Cancelar
+                </button>
+                <button type="button" class="btn btn-primary" id="guardarPrecioProductoAdmin">
+                    Guardar precio
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endif %}
 
-    </div>
-
-</div>
 
 {% if is_superadmin %}
+<!-- MODAL: EDITAR PRODUCTO (SUPERADMIN) -->
+
 <div
     class="modal fade"
     id="modalEditarProducto"
@@ -636,8 +309,265 @@
 
 <script>
 
+// Datos de la carta (escapados por |tojson; se pintan con textContent).
+const PRODUCTOS_CARTA = {{ productos_carta|tojson }};
+const ES_SUPERADMIN = {{ "true" if is_superadmin else "false" }};
+
 const TIPOS_IMAGEN_PERMITIDOS = ["image/jpeg", "image/png", "image/webp"];
 const TAMANO_MAXIMO_IMAGEN = 2 * 1024 * 1024;
+
+let productoSeleccionado = null;
+
+
+function formatoPrecio(valor) {
+    return "$" + Number(valor).toLocaleString(
+        "es-CO",
+        { maximumFractionDigits: 0 }
+    );
+}
+
+function modal(id) {
+    return bootstrap.Modal.getOrCreateInstance(document.getElementById(id));
+}
+
+// Cierra un modal y abre otro cuando el primero termina de ocultarse,
+// para que Bootstrap no deje dos fondos oscuros superpuestos.
+function cambiarModal(desdeId, haciaId) {
+    document.getElementById(desdeId).addEventListener(
+        "hidden.bs.modal",
+        () => modal(haciaId).show(),
+        { once: true }
+    );
+    modal(desdeId).hide();
+}
+
+
+// ---------- Vista de la carta ----------
+
+function categoriasDeLaCarta() {
+    const resumen = new Map();
+    PRODUCTOS_CARTA.forEach(producto => {
+        const datos = resumen.get(producto.categoria) ||
+            { total: 0, inactivos: 0 };
+        datos.total += 1;
+        if (!producto.activo) {
+            datos.inactivos += 1;
+        }
+        resumen.set(producto.categoria, datos);
+    });
+    return [...resumen.entries()].sort(
+        ([a], [b]) => a.localeCompare(b, "es")
+    );
+}
+
+function crearTarjetaNuevoProducto(categoria) {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "carta-nuevo-btn";
+    boton.setAttribute(
+        "aria-label",
+        categoria
+            ? `Añadir un producto nuevo en ${categoria}`
+            : "Añadir un producto nuevo"
+    );
+    const signo = document.createElement("span");
+    signo.className = "carta-nuevo-signo";
+    signo.setAttribute("aria-hidden", "true");
+    signo.textContent = "+";
+    const texto = document.createElement("span");
+    texto.textContent = "Nuevo producto";
+    boton.append(signo, texto);
+    boton.addEventListener("click", () => abrirNuevoProducto(categoria));
+    return boton;
+}
+
+function mostrarCategorias() {
+    const contenedor = document.getElementById("cartaCategorias");
+    contenedor.replaceChildren();
+
+    categoriasDeLaCarta().forEach(([categoria, datos]) => {
+        const boton = document.createElement("button");
+        boton.type = "button";
+        boton.className = "selector-categoria-btn carta-categoria-btn";
+
+        const nombre = document.createElement("strong");
+        nombre.textContent = categoria;
+        const detalle = document.createElement("span");
+        detalle.className = "carta-categoria-detalle";
+        detalle.textContent =
+            `${datos.total} producto(s)` +
+            (datos.inactivos ? ` · ${datos.inactivos} desactivado(s)` : "");
+        boton.append(nombre, detalle);
+        boton.addEventListener("click", () => {
+            location.hash = "categoria=" + encodeURIComponent(categoria);
+        });
+        contenedor.appendChild(boton);
+    });
+    // Permite crear productos en una categoría nueva (o con la carta vacía).
+    contenedor.appendChild(crearTarjetaNuevoProducto(""));
+
+    document.getElementById("tituloCarta").textContent = "Categorías";
+    document.getElementById("contadorCarta").textContent =
+        `${PRODUCTOS_CARTA.length} producto(s)`;
+    document.getElementById("volverCategoriasCarta").classList.add("d-none");
+    document.getElementById("cartaProductos").classList.add("d-none");
+    contenedor.classList.remove("d-none");
+}
+
+function crearTarjetaProducto(producto) {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className =
+        "selector-producto-btn selector-producto-con-imagen carta-producto-btn" +
+        (producto.activo ? "" : " carta-producto-inactivo");
+    boton.style.setProperty(
+        "--producto-imagen",
+        `url(${JSON.stringify(producto.imagen_url)})`
+    );
+
+    if (!producto.activo) {
+        const estado = document.createElement("span");
+        estado.className = "badge bg-secondary carta-producto-estado";
+        estado.textContent = "Desactivado";
+        boton.appendChild(estado);
+    }
+
+    const nombre = document.createElement("strong");
+    nombre.textContent = producto.nombre;
+    const precio = document.createElement("span");
+    precio.textContent = formatoPrecio(producto.precio);
+    const accion = document.createElement("span");
+    accion.className = "small";
+    accion.textContent = "Ver opciones";
+    boton.append(nombre, precio, accion);
+    boton.setAttribute(
+        "aria-label",
+        `${producto.nombre}, ${formatoPrecio(producto.precio)}` +
+        (producto.activo ? "" : ", desactivado") +
+        ". Ver opciones"
+    );
+    boton.addEventListener("click", () => abrirOpcionesProducto(producto));
+    return boton;
+}
+
+function mostrarCategoria(categoria) {
+    // Activos primero y desactivados siempre al final.
+    const productos = PRODUCTOS_CARTA
+        .filter(producto => producto.categoria === categoria)
+        .sort((a, b) => Number(b.activo) - Number(a.activo));
+
+    if (productos.length === 0) {
+        location.hash = "";
+        return;
+    }
+
+    const contenedor = document.getElementById("cartaProductos");
+    contenedor.replaceChildren(
+        ...productos.map(crearTarjetaProducto),
+        crearTarjetaNuevoProducto(categoria)
+    );
+
+    document.getElementById("tituloCarta").textContent = categoria;
+    document.getElementById("contadorCarta").textContent =
+        `${productos.length} producto(s)`;
+    document.getElementById("volverCategoriasCarta").classList.remove("d-none");
+    document.getElementById("cartaCategorias").classList.add("d-none");
+    contenedor.classList.remove("d-none");
+}
+
+function categoriaDesdeHash() {
+    const coincidencia = location.hash.match(/^#categoria=(.*)$/);
+    if (!coincidencia) {
+        return null;
+    }
+    try {
+        return decodeURIComponent(coincidencia[1]);
+    } catch (error) {
+        return null;
+    }
+}
+
+function actualizarVistaCarta() {
+    const categoria = categoriaDesdeHash();
+    if (categoria) {
+        mostrarCategoria(categoria);
+    } else {
+        mostrarCategorias();
+    }
+}
+
+
+// ---------- Opciones de un producto ----------
+
+function crearBotonAccion(texto, clase, accion) {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = `btn ${clase}`;
+    boton.textContent = texto;
+    boton.addEventListener("click", accion);
+    return boton;
+}
+
+function abrirOpcionesProducto(producto) {
+    productoSeleccionado = producto;
+
+    document.getElementById("modalOpcionesProductoTitulo").textContent =
+        producto.nombre;
+    const imagen = document.getElementById("opcionesProductoImagen");
+    imagen.src = producto.imagen_url;
+    imagen.alt = `Imagen de ${producto.nombre}`;
+    document.getElementById("opcionesProductoCategoria").textContent =
+        producto.categoria;
+    document.getElementById("opcionesProductoPrecio").textContent =
+        formatoPrecio(producto.precio);
+    const estado = document.getElementById("opcionesProductoEstado");
+    estado.textContent = producto.activo ? "Activo" : "Desactivado";
+    estado.className = "badge " + (producto.activo ? "bg-success" : "bg-secondary");
+
+    const acciones = document.getElementById("opcionesProductoAcciones");
+    acciones.replaceChildren();
+
+    acciones.appendChild(
+        ES_SUPERADMIN
+            ? crearBotonAccion(
+                "✎ Editar",
+                "btn-primary",
+                () => abrirEdicionSuperAdmin(producto)
+            )
+            : crearBotonAccion(
+                "✎ Editar precio",
+                "btn-primary",
+                () => abrirEdicionPrecio(producto)
+            )
+    );
+
+    acciones.appendChild(
+        producto.activo
+            ? crearBotonAccion(
+                "Desactivar",
+                "btn-outline-danger",
+                () => desactivarProducto(producto.id)
+            )
+            : crearBotonAccion(
+                "✓ Activar",
+                "btn-outline-success",
+                () => activarProducto(producto.id)
+            )
+    );
+
+    if (ES_SUPERADMIN && !producto.tiene_historial) {
+        acciones.appendChild(crearBotonAccion(
+            "⌫ Eliminar",
+            "btn-outline-danger",
+            evento => eliminarProducto(producto.id, evento.currentTarget)
+        ));
+    }
+
+    modal("modalOpcionesProducto").show();
+}
+
+
+// ---------- Imágenes ----------
 
 function validarArchivoImagen(archivo) {
 
@@ -692,13 +622,28 @@ function configurarVistaPrevia(idInput, idPreview, idError, imagenOriginal) {
     });
 }
 
-{% if is_superadmin or is_admin %}
 configurarVistaPrevia(
     "imagenProducto",
     "vistaPreviaNuevoProducto",
     "errorImagenProducto"
 );
-{% endif %}
+
+
+// ---------- Nuevo producto ----------
+
+function abrirNuevoProducto(categoria) {
+    document.getElementById("nombre").value = "";
+    document.getElementById("categoria").value = categoria || "";
+    document.getElementById("precio").value = "";
+    const entrada = document.getElementById("imagenProducto");
+    entrada.value = "";
+    entrada.classList.remove("is-invalid");
+    const vista = document.getElementById("vistaPreviaNuevoProducto");
+    vista.removeAttribute("src");
+    vista.classList.add("d-none");
+    mostrarErrorImagen("errorImagenProducto", null);
+    modal("modalNuevoProducto").show();
+}
 
 async function confirmarCreacionProducto() {
 
@@ -847,114 +792,45 @@ async function crearProducto(
             textoBoton: "Aceptar"
         });
 
+    // Al recargar se vuelve a la categoría del producto creado.
+    location.hash = "categoria=" + encodeURIComponent(categoria);
     location.reload();
 }
 
 
-function editarProducto(
-    productoId
-) {
+// ---------- Editar precio (Administrador) ----------
 
-    const campoPrecio =
-        document.getElementById(
-            `precio-${productoId}`
-        );
-
-    const botonEditar =
-        document.getElementById(
-            `boton-editar-${productoId}`
-        );
-
-    const botonCancelar =
-        document.getElementById(
-            `boton-cancelar-${productoId}`
-        );
-
-    if (campoPrecio.disabled) {
-
-        campoPrecio.disabled = false;
-
-        campoPrecio.focus();
-
-        campoPrecio.select();
-
-        botonEditar.textContent =
-            "Guardar precio";
-
-        botonEditar.classList.remove(
-            "btn-primary"
-        );
-
-        botonEditar.classList.add(
-            "btn-success"
-        );
-
-        botonCancelar.classList.remove(
-            "d-none"
-        );
-
-        return;
-    }
-
-    guardarPrecioProducto(
-        productoId
-    );
+function abrirEdicionPrecio(producto) {
+    document.getElementById("precioProductoNombre").textContent =
+        producto.nombre;
+    const imagen = document.getElementById("precioProductoImagen");
+    imagen.src = producto.imagen_url;
+    imagen.alt = `Imagen de ${producto.nombre}`;
+    document.getElementById("precioProductoAdmin").value =
+        Math.round(producto.precio);
+    cambiarModal("modalOpcionesProducto", "modalPrecioProducto");
 }
 
-
-function cancelarEdicion(
-    productoId
-) {
-
-    const campoPrecio =
-        document.getElementById(
-            `precio-${productoId}`
-        );
-
-    const botonEditar =
-        document.getElementById(
-            `boton-editar-${productoId}`
-        );
-
-    const botonCancelar =
-        document.getElementById(
-            `boton-cancelar-${productoId}`
-        );
-
-    campoPrecio.value =
-        campoPrecio.dataset.precioOriginal;
-
-    campoPrecio.disabled = true;
-
-    botonEditar.textContent =
-        "Editar precio";
-
-    botonEditar.classList.remove(
-        "btn-success"
+if (!ES_SUPERADMIN) {
+    document.getElementById("modalPrecioProducto").addEventListener(
+        "shown.bs.modal",
+        () => document.getElementById("precioProductoAdmin").select()
     );
-
-    botonEditar.classList.add(
-        "btn-primary"
-    );
-
-    botonCancelar.classList.add(
-        "d-none"
+    document.getElementById("guardarPrecioProductoAdmin").addEventListener(
+        "click",
+        () => guardarPrecioProducto(productoSeleccionado.id)
     );
 }
-
 
 async function guardarPrecioProducto(
     productoId
 ) {
 
-    const campoPrecio =
-        document.getElementById(
-            `precio-${productoId}`
-        );
-
     const precio =
         Number(
-            campoPrecio.value
+            document.getElementById(
+                "precioProductoAdmin"
+            ).value
         );
 
     if (
@@ -1036,6 +912,8 @@ async function guardarPrecioProducto(
     location.reload();
 }
 
+
+// ---------- Activar / desactivar ----------
 
 async function desactivarProducto(
     productoId
@@ -1123,137 +1001,150 @@ async function activarProducto(
     location.reload();
 }
 
-{% if is_superadmin %}
-const formularioEditarProducto = document.getElementById(
-    "formularioEditarProducto"
-);
-const modalEditarProducto = bootstrap.Modal.getOrCreateInstance(
-    document.getElementById("modalEditarProducto")
-);
+
+// ---------- Editar y eliminar (SuperAdmin) ----------
+
 let imagenActualEdicion = "";
-configurarVistaPrevia(
-    "editarProductoImagen",
-    "vistaPreviaEditarProducto",
-    "errorEditarProductoImagen",
-    () => imagenActualEdicion
-);
 
-document.querySelectorAll("[data-producto-editar]").forEach(boton => {
-    boton.addEventListener("click", () => {
-        document.getElementById("editarProductoId").value = boton.dataset.id;
-        document.getElementById("editarProductoNombre").value = boton.dataset.nombre;
-        document.getElementById("editarProductoCategoria").value = boton.dataset.categoria;
-        document.getElementById("editarProductoPrecio").value = boton.dataset.precio;
-        document.getElementById("editarProductoActivo").checked =
-            boton.dataset.activo === "true";
-        imagenActualEdicion = boton.dataset.imagen;
-        const entradaImagen = document.getElementById("editarProductoImagen");
-        entradaImagen.value = "";
-        entradaImagen.classList.remove("is-invalid");
-        document.getElementById("vistaPreviaEditarProducto").src =
-            imagenActualEdicion;
-        mostrarErrorImagen("errorEditarProductoImagen", null);
-        document.getElementById("errorEditarProducto").classList.add("d-none");
-        modalEditarProducto.show();
-    });
-});
+function abrirEdicionSuperAdmin(producto) {
+    document.getElementById("editarProductoId").value = producto.id;
+    document.getElementById("editarProductoNombre").value = producto.nombre;
+    document.getElementById("editarProductoCategoria").value = producto.categoria;
+    document.getElementById("editarProductoPrecio").value = producto.precio;
+    document.getElementById("editarProductoActivo").checked = producto.activo;
+    imagenActualEdicion = producto.imagen_url;
+    const entradaImagen = document.getElementById("editarProductoImagen");
+    entradaImagen.value = "";
+    entradaImagen.classList.remove("is-invalid");
+    document.getElementById("vistaPreviaEditarProducto").src =
+        imagenActualEdicion;
+    mostrarErrorImagen("errorEditarProductoImagen", null);
+    document.getElementById("errorEditarProducto").classList.add("d-none");
+    cambiarModal("modalOpcionesProducto", "modalEditarProducto");
+}
 
-formularioEditarProducto.addEventListener("submit", async evento => {
-    evento.preventDefault();
-    const id = document.getElementById("editarProductoId").value;
-    const error = document.getElementById("errorEditarProducto");
-    const boton = document.getElementById("guardarEditarProducto");
-    const datos = new FormData();
-    datos.append(
-        "nombre",
-        document.getElementById("editarProductoNombre").value.trim()
-    );
-    datos.append(
-        "categoria",
-        document.getElementById("editarProductoCategoria").value.trim()
-    );
-    datos.append(
-        "precio",
-        document.getElementById("editarProductoPrecio").value
-    );
-    datos.append(
-        "activo",
-        document.getElementById("editarProductoActivo").checked ? "true" : "false"
-    );
-    const imagenNueva = document.getElementById("editarProductoImagen").files[0];
-    if (imagenNueva) {
-        const errorImagen = validarArchivoImagen(imagenNueva);
-        if (errorImagen) {
-            mostrarErrorImagen("errorEditarProductoImagen", errorImagen);
-            return;
-        }
-        datos.append("imagen", imagenNueva);
+async function eliminarProducto(id, boton) {
+    if (!await confirmarAccion(
+        "¿Eliminar este producto? Esta acción no se puede deshacer.",
+        {destructiva: true}
+    )) {
+        return;
     }
-    const textoBoton = boton.textContent;
     boton.disabled = true;
-    boton.textContent = imagenNueva ? "Subiendo imagen..." : "Guardando...";
-    error.classList.add("d-none");
     try {
         const response = await fetch(`/api/superadmin/productos/${id}`, {
-            method: "PATCH",
-            body: datos
+            method: "DELETE"
         });
-        const resultado = await response.json().catch(() => ({}));
+        const resultado = await response.json();
         if (!response.ok || !resultado.ok) {
-            error.textContent = resultado.mensaje || "No se pudo guardar el producto.";
-            error.classList.remove("d-none");
+            await mostrarAviso({
+                tipo: "error",
+                titulo: "Se produjo un error",
+                mensaje: resultado.mensaje || "No se pudo eliminar el producto.",
+                textoBoton: "Entendido"
+            });
             return;
         }
         location.reload();
     } catch (errorSolicitud) {
-        console.error("Error al editar el producto:", errorSolicitud);
-        error.textContent = "No se pudo conectar con el servidor.";
-        error.classList.remove("d-none");
-    } finally {
-        boton.disabled = false;
-        boton.textContent = textoBoton;
-    }
-});
-
-document.querySelectorAll("[data-producto-eliminar]").forEach(boton => {
-    boton.addEventListener("click", async () => {
-        const id = boton.dataset.productoEliminar;
-        if (!await confirmarAccion(
-            "¿Eliminar este producto? Esta acción no se puede deshacer.",
-            {destructiva: true}
-        )) {
-            return;
-        }
-        boton.disabled = true;
-        try {
-            const response = await fetch(`/api/superadmin/productos/${id}`, {
-                method: "DELETE"
-            });
-            const resultado = await response.json();
-            if (!response.ok || !resultado.ok) {
-                await mostrarAviso({
-            tipo: "error",
-            titulo: "Se produjo un error",
-            mensaje: resultado.mensaje || "No se pudo eliminar el producto.",
-            textoBoton: "Entendido"
-        });
-                return;
-            }
-            location.reload();
-        } catch (errorSolicitud) {
-            console.error("Error al eliminar el producto:", errorSolicitud);
-            await mostrarAviso({
+        console.error("Error al eliminar el producto:", errorSolicitud);
+        await mostrarAviso({
             tipo: "error",
             titulo: "Se produjo un error",
             mensaje: "No se pudo conectar con el servidor.",
             textoBoton: "Entendido"
         });
-        } finally {
-            boton.disabled = false;
+    } finally {
+        boton.disabled = false;
+    }
+}
+
+if (ES_SUPERADMIN) {
+    configurarVistaPrevia(
+        "editarProductoImagen",
+        "vistaPreviaEditarProducto",
+        "errorEditarProductoImagen",
+        () => imagenActualEdicion
+    );
+
+    document.getElementById("formularioEditarProducto").addEventListener(
+        "submit",
+        async evento => {
+            evento.preventDefault();
+            const id = document.getElementById("editarProductoId").value;
+            const error = document.getElementById("errorEditarProducto");
+            const boton = document.getElementById("guardarEditarProducto");
+            const categoriaNueva =
+                document.getElementById("editarProductoCategoria").value.trim();
+            const datos = new FormData();
+            datos.append(
+                "nombre",
+                document.getElementById("editarProductoNombre").value.trim()
+            );
+            datos.append("categoria", categoriaNueva);
+            datos.append(
+                "precio",
+                document.getElementById("editarProductoPrecio").value
+            );
+            datos.append(
+                "activo",
+                document.getElementById("editarProductoActivo").checked
+                    ? "true"
+                    : "false"
+            );
+            const imagenNueva =
+                document.getElementById("editarProductoImagen").files[0];
+            if (imagenNueva) {
+                const errorImagen = validarArchivoImagen(imagenNueva);
+                if (errorImagen) {
+                    mostrarErrorImagen("errorEditarProductoImagen", errorImagen);
+                    return;
+                }
+                datos.append("imagen", imagenNueva);
+            }
+            const textoBoton = boton.textContent;
+            boton.disabled = true;
+            boton.textContent = imagenNueva ? "Subiendo imagen..." : "Guardando...";
+            error.classList.add("d-none");
+            try {
+                const response = await fetch(`/api/superadmin/productos/${id}`, {
+                    method: "PATCH",
+                    body: datos
+                });
+                const resultado = await response.json().catch(() => ({}));
+                if (!response.ok || !resultado.ok) {
+                    error.textContent =
+                        resultado.mensaje || "No se pudo guardar el producto.";
+                    error.classList.remove("d-none");
+                    return;
+                }
+                // Si cambió de categoría, se vuelve a la nueva.
+                location.hash =
+                    "categoria=" + encodeURIComponent(categoriaNueva);
+                location.reload();
+            } catch (errorSolicitud) {
+                console.error("Error al editar el producto:", errorSolicitud);
+                error.textContent = "No se pudo conectar con el servidor.";
+                error.classList.remove("d-none");
+            } finally {
+                boton.disabled = false;
+                boton.textContent = textoBoton;
+            }
         }
-    });
-});
-{% endif %}
+    );
+}
+
+
+// ---------- Inicio ----------
+
+document.getElementById("volverCategoriasCarta").addEventListener(
+    "click",
+    () => {
+        location.hash = "";
+    }
+);
+window.addEventListener("hashchange", actualizarVistaCarta);
+actualizarVistaCarta();
 
 </script>
 

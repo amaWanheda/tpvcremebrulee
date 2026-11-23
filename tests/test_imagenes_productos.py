@@ -438,7 +438,8 @@ def test_lista_administrativa_muestra_miniaturas_escapadas(almacenamiento):
 
     html = cliente.get("/productos").get_data(as_text=True)
 
-    assert 'class="producto-miniatura"' in html
+    # Los productos van como JSON escapado y se pintan con textContent.
+    assert "const PRODUCTOS_CARTA = " in html
     assert "/static/img/productos/default.webp" in html
     assert '<script>alert("x")</script>' not in html
 
@@ -451,7 +452,8 @@ def test_admin_no_ve_selector_de_imagen_en_edicion(almacenamiento):
 
     assert 'id="imagenProducto"' in html
     assert 'id="editarProductoImagen"' not in html
-    assert 'class="producto-miniatura"' in html
+    assert 'id="modalPrecioProducto"' in html
+    assert URL_ANTIGUA in html
 
 
 # --- Cliente de Supabase Storage -------------------------------------------

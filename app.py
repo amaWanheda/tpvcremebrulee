@@ -2113,99 +2113,74 @@ def pantalla_productos():
             "/dashboard"
         )
 
-    pagina = request.args.get(
-        "pagina",
-        default=1,
-        type=int
-    )
-
-    categorias = obtener_categorias_productos()
-
-    categoria_actual = request.args.get(
-        "categoria",
-        default="",
-        type=str
-    ).strip()
-
-    if categoria_actual not in categorias:
-        categoria_actual = ""
-
-    producto_actual_id = request.args.get(
-        "producto",
-        default="",
-        type=str
-    ).strip()
-    producto_actual = None
-
-    if producto_actual_id:
-        try:
-            producto_actual = db.session.get(
-                Producto,
-                int(producto_actual_id)
-            )
-        except ValueError:
-            producto_actual = None
-
-    if producto_actual is None:
-        producto_actual_id = ""
-
-    por_pagina = 8
-
-    if pagina < 1:
-        pagina = max(pagina, 1)
-
-    consulta = Producto.query
-
-    if producto_actual:
-        consulta = consulta.filter_by(
-            id=producto_actual.id
-        )
-    elif categoria_actual:
-        consulta = consulta.filter_by(
-            categoria=categoria_actual
-        )
-
-    consulta = consulta.order_by(
+    # Activos primero; dentro de cada grupo, por nombre.
+    productos = Producto.query.order_by(
+        Producto.categoria,
+        case((Producto.activo.is_(True), 0), else_=1),
         Producto.nombre
-    )
-
-    total_registros = consulta.count()
-
-    total_paginas = max(
-        1,
-        (
-            total_registros +
-            por_pagina -
-            1
-        ) // por_pagina
-    )
-
-    pagina = min(pagina, total_paginas)
-
-    productos = consulta.offset(
-        (pagina - 1) * por_pagina
-    ).limit(
-        por_pagina
     ).all()
+
+    con_historial = (
+        productos_con_historial(productos)
+        if session.get("rol") == "SuperAdmin"
+        else set()
+    )
 
     return render_template(
         "productos.html",
-        productos=productos,
-        categorias=categorias,
-        categoria_actual=categoria_actual,
-        productos_filtro=Producto.query.order_by(
-            Producto.nombre
-        ).all(),
-        producto_actual_id=producto_actual_id,
-        pagina_actual=pagina,
-        total_paginas=total_paginas,
-        total_registros=total_registros,
-        productos_con_historial={
-            producto.id
+        categorias=obtener_categorias_productos(),
+        productos_carta=[
+            {
+                "id": producto.id,
+                "nombre": producto.nombre,
+                "categoria": producto.categoria,
+                "precio": producto.precio,
+                "activo": bool(producto.activo),
+                "imagen_url": url_imagen_producto(producto),
+                "tiene_historial": producto.id in con_historial
+            }
             for producto in productos
-            if producto_tiene_historial(producto)
-        }
+        ]
     )
+
+
+def productos_con_historial(productos):
+    """Versión por lotes de producto_tiene_historial (mismo criterio)."""
+
+    ids_con_detalle = {
+        fila[0]
+        for fila in db.session.query(DetalleCuenta.producto_id).distinct()
+    }
+    nombres_vendidos = {
+        fila[0].casefold()
+        for fila in db.session.query(Venta.producto).distinct()
+        if fila[0]
+    }
+    nombres_auditados = {}
+    for registro in Auditoria.query.filter_by(entidad="producto").all():
+        for valores in (
+            registro.valores_anteriores,
+            registro.valores_nuevos
+        ):
+            if isinstance(valores, dict):
+                nombre = valores.get("nombre")
+                if isinstance(nombre, str) and nombre:
+                    nombres_auditados.setdefault(
+                        registro.entidad_id,
+                        set()
+                    ).add(nombre.casefold())
+
+    resultado = set()
+    for producto in productos:
+        if producto.id in ids_con_detalle:
+            resultado.add(producto.id)
+            continue
+        nombres = nombres_auditados.get(str(producto.id), set()) | {
+            producto.nombre.casefold()
+        }
+        if nombres & nombres_vendidos:
+            resultado.add(producto.id)
+    return resultado
 
 @app.route(
     "/api/productos/<int:producto_id>",
