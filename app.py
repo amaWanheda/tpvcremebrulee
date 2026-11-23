@@ -215,6 +215,30 @@ def nombre_usuario(usuario_id):
     return usuario.usuario if usuario else "Usuario no disponible"
 
 
+def ultimas_correcciones_pago(cuenta_ids):
+    """Última corrección de medios de pago de cada cuenta (de Auditoria)."""
+
+    if not cuenta_ids:
+        return {}
+    registros = Auditoria.query.filter(
+        Auditoria.entidad == "cuenta",
+        Auditoria.accion == ACCION_CORREGIR_MEDIOS_PAGO,
+        Auditoria.entidad_id.in_([str(cuenta_id) for cuenta_id in cuenta_ids])
+    ).order_by(
+        Auditoria.fecha,
+        Auditoria.id
+    ).all()
+    correcciones = {}
+    for registro in registros:
+        # Orden ascendente: la última sobrescribe a las anteriores.
+        correcciones[int(registro.entidad_id)] = {
+            "fecha": registro.fecha.strftime("%d/%m/%Y %H:%M"),
+            "usuario": nombre_usuario(registro.usuario_id),
+            "motivo": registro.motivo or ""
+        }
+    return correcciones
+
+
 def rotar_version_sesion(usuario_id):
 
     version = db.session.get(
@@ -4726,6 +4750,10 @@ def api_detalle_caja_supervision(
         por_pagina
     ).all()
 
+    correcciones_pago = ultimas_correcciones_pago(
+        [cuenta.id for cuenta in cuentas]
+    )
+
     cuentas_resultado = []
 
     for cuenta in cuentas:
@@ -4807,7 +4835,9 @@ def api_detalle_caja_supervision(
                 }
                 if cuenta.estado == "anulada"
                 else None
-            )
+            ),
+
+            "correccion_pago": correcciones_pago.get(cuenta.id)
         })
 
     ventas_por_metodo = resumen_ventas_caja(caja.id)
@@ -4940,6 +4970,7 @@ def api_detalle_caja_supervision(
 
 MOTIVO_ANULACION_MINIMO = 10
 MOTIVO_ANULACION_MAXIMO = 250
+ACCION_CORREGIR_MEDIOS_PAGO = "corregir_medios_pago"
 
 
 def efectivo_esperado_caja(caja):
@@ -4958,6 +4989,95 @@ def efectivo_esperado_caja(caja):
     )
 
 
+def normalizar_motivo_supervision(data):
+    """Motivo sin espacios repetidos; "" si no es texto."""
+
+    motivo = data.get("motivo")
+    return " ".join(motivo.split()) if isinstance(motivo, str) else ""
+
+
+def error_motivo_supervision(motivo, accion):
+    """Mensaje de error si el motivo no cumple 10-250 caracteres."""
+
+    if len(motivo) < MOTIVO_ANULACION_MINIMO:
+        return (
+            f"Indica el motivo de la {accion} "
+            f"(mínimo {MOTIVO_ANULACION_MINIMO} caracteres)"
+        )
+    if len(motivo) > MOTIVO_ANULACION_MAXIMO:
+        return (
+            "El motivo no puede superar los "
+            f"{MOTIVO_ANULACION_MAXIMO} caracteres"
+        )
+    return None
+
+
+def conciliacion_posterior_a_cuenta(cuenta):
+    """Conciliación del Fondo registrada en o después del cobro.
+
+    Una conciliación fija los saldos reales del Fondo en ese momento, así
+    que cualquier cobro anterior ya forma parte de un periodo conciliado.
+    """
+
+    if cuenta.fecha_cierre is None:
+        return None
+    return ConciliacionFondo.query.filter(
+        ConciliacionFondo.fecha >= cuenta.fecha_cierre
+    ).order_by(
+        ConciliacionFondo.fecha.desc(),
+        ConciliacionFondo.id.desc()
+    ).first()
+
+
+def mensaje_periodo_conciliado(conciliacion, accion):
+
+    return (
+        f"No se puede {accion} este cobro: el Fondo ya se concilió el "
+        f"{conciliacion.fecha.strftime('%d/%m/%Y %H:%M')}, después de "
+        "la fecha del cobro. Cambiarlo descuadraría esa conciliación."
+    )
+
+
+def recalcular_diferencia_caja_cerrada(caja_id, anteriores, nuevos):
+    """Si la caja ya cerró, recalcula su diferencia como en el cierre.
+
+    Guarda el valor anterior y el nuevo en los diccionarios de auditoría.
+    """
+
+    caja = db.session.get(Caja, caja_id) if caja_id else None
+    if not caja or caja.abierta:
+        return
+    efectivo_contado = (
+        caja.cierre_efectivo
+        if caja.cierre_efectivo is not None
+        else caja.cierre_real
+    )
+    if efectivo_contado is None:
+        return
+    anteriores["caja_diferencia"] = caja.diferencia
+    caja.diferencia = round(
+        efectivo_contado - efectivo_esperado_caja(caja),
+        2
+    )
+    nuevos["caja_diferencia"] = caja.diferencia
+
+
+def total_detalles_cuenta(cuenta_id):
+
+    total = db.session.query(
+        func.coalesce(
+            func.sum(
+                DetalleCuenta.precio_unitario *
+                DetalleCuenta.cantidad
+            ),
+            0
+        )
+    ).filter_by(
+        cuenta_id=cuenta_id
+    ).scalar()
+    return float(total or 0)
+
+
 @app.route(
     "/api/supervision/cuentas/<int:cuenta_id>/anular",
     methods=["POST"]
@@ -4972,23 +5092,12 @@ def anular_cobro_cuenta(cuenta_id):
             "mensaje": "Los datos de la anulación no son válidos"
         }), 400
 
-    motivo = data.get("motivo")
-    motivo = " ".join(motivo.split()) if isinstance(motivo, str) else ""
-    if len(motivo) < MOTIVO_ANULACION_MINIMO:
+    motivo = normalizar_motivo_supervision(data)
+    error_motivo = error_motivo_supervision(motivo, "anulación")
+    if error_motivo:
         return jsonify({
             "ok": False,
-            "mensaje": (
-                "Indica el motivo de la anulación "
-                f"(mínimo {MOTIVO_ANULACION_MINIMO} caracteres)"
-            )
-        }), 400
-    if len(motivo) > MOTIVO_ANULACION_MAXIMO:
-        return jsonify({
-            "ok": False,
-            "mensaje": (
-                "El motivo no puede superar los "
-                f"{MOTIVO_ANULACION_MAXIMO} caracteres"
-            )
+            "mensaje": error_motivo
         }), 400
 
     try:
@@ -5021,23 +5130,19 @@ def anular_cobro_cuenta(cuenta_id):
                 )
             }), 409
 
-        total_cuenta = db.session.query(
-            func.coalesce(
-                func.sum(
-                    DetalleCuenta.precio_unitario *
-                    DetalleCuenta.cantidad
-                ),
-                0
-            )
-        ).filter_by(
-            cuenta_id=cuenta.id
-        ).scalar()
+        conciliacion = conciliacion_posterior_a_cuenta(cuenta)
+        if conciliacion:
+            db.session.rollback()
+            return jsonify({
+                "ok": False,
+                "mensaje": mensaje_periodo_conciliado(conciliacion, "anular")
+            }), 409
 
         anteriores = {
             "estado": cuenta.estado,
             "nombre": cuenta.nombre,
             "caja_id": cuenta.caja_id,
-            "total": float(total_cuenta or 0),
+            "total": total_detalles_cuenta(cuenta.id),
             "pago_efectivo": cuenta.pago_efectivo,
             "pago_transferencia": cuenta.pago_transferencia,
             "pago_tarjeta": cuenta.pago_tarjeta
@@ -5058,24 +5163,7 @@ def anular_cobro_cuenta(cuenta_id):
 
         # Caja ya cerrada: el efectivo esperado baja, así que se recalcula
         # la diferencia con el mismo cálculo del cierre.
-        caja = (
-            db.session.get(Caja, cuenta.caja_id)
-            if cuenta.caja_id
-            else None
-        )
-        if caja and not caja.abierta:
-            efectivo_contado = (
-                caja.cierre_efectivo
-                if caja.cierre_efectivo is not None
-                else caja.cierre_real
-            )
-            if efectivo_contado is not None:
-                anteriores["caja_diferencia"] = caja.diferencia
-                caja.diferencia = round(
-                    efectivo_contado - efectivo_esperado_caja(caja),
-                    2
-                )
-                nuevos["caja_diferencia"] = caja.diferencia
+        recalcular_diferencia_caja_cerrada(cuenta.caja_id, anteriores, nuevos)
 
         registrar_auditoria(
             "cuenta",
@@ -5099,6 +5187,155 @@ def anular_cobro_cuenta(cuenta_id):
         "mensaje": "Cobro anulado correctamente",
         "cuenta_id": cuenta.id,
         "estado": cuenta.estado,
+        "caja_diferencia": nuevos.get("caja_diferencia")
+    })
+
+
+@app.route(
+    "/api/supervision/cuentas/<int:cuenta_id>/medios-pago",
+    methods=["POST"]
+)
+@roles_required("SuperAdmin", "Administrador")
+def corregir_medios_pago_cuenta(cuenta_id):
+
+    data = obtener_json_dict()
+    if data is None:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los datos de la corrección no son válidos"
+        }), 400
+
+    try:
+        importes_pago = parsear_importes_pago({
+            "Efectivo": data.get("pago_efectivo", 0),
+            "Transferencia": data.get("pago_transferencia", 0),
+            "Tarjeta": data.get("pago_tarjeta", 0)
+        })
+    except ValueError as exc:
+        return jsonify({
+            "ok": False,
+            "mensaje": str(exc)
+        }), 400
+
+    motivo = normalizar_motivo_supervision(data)
+    error_motivo = error_motivo_supervision(motivo, "corrección")
+    if error_motivo:
+        return jsonify({
+            "ok": False,
+            "mensaje": error_motivo
+        }), 400
+
+    try:
+        # Mismo bloqueo que la anulación y el Fondo: evita correcciones
+        # simultáneas y saldos calculados a medias.
+        bloquear_operacion_fondo()
+
+        cuenta = db.session.get(Cuenta, cuenta_id, populate_existing=True)
+        if not cuenta:
+            db.session.rollback()
+            return jsonify({
+                "ok": False,
+                "mensaje": "Cuenta no encontrada"
+            }), 404
+
+        if cuenta.estado != "confirmada":
+            db.session.rollback()
+            return jsonify({
+                "ok": False,
+                "mensaje": (
+                    "Solo se pueden corregir cuentas cobradas. "
+                    f"Esta cuenta está {cuenta.estado}."
+                )
+            }), 409
+
+        conciliacion = conciliacion_posterior_a_cuenta(cuenta)
+        if conciliacion:
+            db.session.rollback()
+            return jsonify({
+                "ok": False,
+                "mensaje": mensaje_periodo_conciliado(conciliacion, "corregir")
+            }), 409
+
+        total_cuenta = round(total_detalles_cuenta(cuenta.id), 2)
+        total_pago = round(sum(importes_pago.values()), 2)
+        if total_pago != total_cuenta:
+            db.session.rollback()
+            return jsonify({
+                "ok": False,
+                "mensaje": (
+                    "La suma de los pagos debe coincidir con el total "
+                    f"de la cuenta ({formato_dinero(total_cuenta)})"
+                )
+            }), 400
+
+        importes_actuales = {
+            campo: round(getattr(cuenta, campo) or 0, 2)
+            for campo in CAMPOS_PAGO_CUENTA.values()
+        }
+        if importes_actuales == importes_pago:
+            db.session.rollback()
+            return jsonify({
+                "ok": False,
+                "mensaje": (
+                    "El nuevo reparto es igual al actual; "
+                    "no hay nada que corregir"
+                )
+            }), 400
+
+        anteriores = {
+            **importes_actuales,
+            "metodo_pago": cuenta.metodo_pago,
+            "efectivo_recibido": cuenta.efectivo_recibido,
+            "cambio_devuelto": cuenta.cambio_devuelto
+        }
+
+        efectivo = importes_pago["pago_efectivo"]
+        cuenta.pago_efectivo = efectivo
+        cuenta.pago_transferencia = importes_pago["pago_transferencia"]
+        cuenta.pago_tarjeta = importes_pago["pago_tarjeta"]
+        cuenta.metodo_pago = metodo_pago_desde_importes(importes_pago)
+        # Sin efectivo queda igual que en confirmar_cuenta (0 y 0). Con
+        # efectivo, el cambio real no se puede reconstruir: se registra
+        # como recibido el importe exacto y cambio 0.
+        cuenta.efectivo_recibido = efectivo
+        cuenta.cambio_devuelto = 0
+        db.session.flush()
+
+        nuevos = {
+            **importes_pago,
+            "metodo_pago": cuenta.metodo_pago,
+            "efectivo_recibido": cuenta.efectivo_recibido,
+            "cambio_devuelto": cuenta.cambio_devuelto
+        }
+
+        recalcular_diferencia_caja_cerrada(cuenta.caja_id, anteriores, nuevos)
+
+        registrar_auditoria(
+            "cuenta",
+            cuenta.id,
+            ACCION_CORREGIR_MEDIOS_PAGO,
+            anteriores=anteriores,
+            nuevos=nuevos,
+            motivo=motivo
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudieron corregir los medios de pago")
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "No se pudieron corregir los medios de pago. "
+                "Inténtalo nuevamente."
+            )
+        }), 500
+
+    return jsonify({
+        "ok": True,
+        "mensaje": "Medios de pago corregidos correctamente",
+        "cuenta_id": cuenta.id,
+        "metodo_pago": cuenta.metodo_pago,
+        "pagos": importes_pago,
         "caja_diferencia": nuevos.get("caja_diferencia")
     })
 
@@ -6219,6 +6456,51 @@ def cancelar_cuenta(cuenta_id):
         "mensaje": "Cuenta cancelada"
     })
 
+CAMPOS_PAGO_CUENTA = {
+    "Efectivo": "pago_efectivo",
+    "Transferencia": "pago_transferencia",
+    "Tarjeta": "pago_tarjeta"
+}
+
+
+def parsear_importes_pago(pagos):
+    """Valida los importes por método (>= 0, redondeados a 2 decimales).
+
+    Recibe {"Efectivo": x, "Transferencia": y, "Tarjeta": z} y devuelve
+    {"pago_efectivo": ..., "pago_transferencia": ..., "pago_tarjeta": ...}.
+    """
+
+    importes_pago = {}
+    for metodo, campo in CAMPOS_PAGO_CUENTA.items():
+        importe = pagos.get(metodo, 0)
+        if isinstance(importe, bool):
+            raise ValueError(f"El importe de {metodo.lower()} no es válido")
+        importes_pago[campo] = round(
+            parsear_float(
+                importe,
+                f"El importe de {metodo.lower()}",
+                minimo=0
+            ),
+            2
+        )
+    return importes_pago
+
+
+def metodo_pago_desde_importes(importes_pago):
+    """Un solo método con importe > 0 o "Mixto"."""
+
+    metodos_usados = [
+        metodo
+        for metodo, campo in CAMPOS_PAGO_CUENTA.items()
+        if importes_pago[campo] > 0
+    ]
+    return (
+        metodos_usados[0]
+        if len(metodos_usados) == 1
+        else "Mixto"
+    )
+
+
 @app.route(
     "/api/cuentas/<int:cuenta_id>/confirmar",
     methods=["POST"]
@@ -6292,26 +6574,8 @@ def confirmar_cuenta(cuenta_id):
             detalle.cantidad
         )
 
-    campos_pago = {
-        "Efectivo": "pago_efectivo",
-        "Transferencia": "pago_transferencia",
-        "Tarjeta": "pago_tarjeta"
-    }
-    importes_pago = {}
-
     try:
-        for metodo, campo in campos_pago.items():
-            importe = pagos.get(metodo, 0)
-            if isinstance(importe, bool):
-                raise ValueError(f"El importe de {metodo.lower()} no es válido")
-            importes_pago[campo] = round(
-                parsear_float(
-                    importe,
-                    f"El importe de {metodo.lower()}",
-                    minimo=0
-                ),
-                2
-            )
+        importes_pago = parsear_importes_pago(pagos)
     except ValueError as exc:
         return jsonify({
             "ok": False,
@@ -6376,16 +6640,7 @@ def confirmar_cuenta(cuenta_id):
         2
     )
 
-    metodos_usados = [
-        metodo
-        for metodo, campo in campos_pago.items()
-        if importes_pago[campo] > 0
-    ]
-    metodo_pago = (
-        metodos_usados[0]
-        if len(metodos_usados) == 1
-        else "Mixto"
-    )
+    metodo_pago = metodo_pago_desde_importes(importes_pago)
 
     for detalle in detalles:
         for _ in range(
