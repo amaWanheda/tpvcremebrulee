@@ -130,7 +130,6 @@
                     >
 
                         {% if is_superadmin %}
-                        <option value="SuperAdmin">SuperAdmin</option>
                         <option value="Administrador">Administrador</option>
                         {% endif %}
 
@@ -409,11 +408,14 @@
                     <input class="form-control mb-3" id="editarUsuarioLogin" maxlength="100" required>
                     <label class="form-label" for="editarUsuarioRol">Rol</label>
                     <select class="form-select mb-3" id="editarUsuarioRol" required>
-                        <option value="SuperAdmin">SuperAdmin</option>
+                        <option value="SuperAdmin" disabled>SuperAdmin</option>
                         <option value="Administrador">Administrador</option>
                         <option value="Cajero">Cajero</option>
                         <option value="Consulta">Consulta</option>
                     </select>
+                    <div id="avisoUnicoSuperAdmin" class="form-text mb-3 d-none">
+                        Solo existe un SuperAdmin: su rol y su estado no se pueden cambiar.
+                    </div>
                     <div class="form-check">
                         <input class="form-check-input" id="editarUsuarioActivo" type="checkbox">
                         <label class="form-check-label" for="editarUsuarioActivo">Cuenta activa</label>
@@ -935,9 +937,17 @@ async function gestionarUsuario(evento) {
         document.getElementById("editarUsuarioId").value = usuarioId;
         document.getElementById("editarUsuarioNombre").value = boton.dataset.nombre;
         document.getElementById("editarUsuarioLogin").value = boton.dataset.usuario;
-        document.getElementById("editarUsuarioRol").value = boton.dataset.rol;
-        document.getElementById("editarUsuarioActivo").checked =
-            boton.dataset.activo === "true";
+        const esSuperAdmin = boton.dataset.rol === "SuperAdmin";
+        const selectorRol = document.getElementById("editarUsuarioRol");
+        const casillaActivo = document.getElementById("editarUsuarioActivo");
+        selectorRol.value = boton.dataset.rol;
+        selectorRol.disabled = esSuperAdmin;
+        casillaActivo.checked = boton.dataset.activo === "true";
+        casillaActivo.disabled = esSuperAdmin;
+        document.getElementById("avisoUnicoSuperAdmin").classList.toggle(
+            "d-none",
+            !esSuperAdmin
+        );
         document.getElementById("errorEditarUsuario").classList.add("d-none");
         bootstrap.Modal.getOrCreateInstance(
             document.getElementById("modalEditarUsuario")

@@ -165,6 +165,14 @@
         <strong id="ventasHistoricasFondo" class="cb-money">$0</strong>
     </span>
     <span>
+        Entradas del período:
+        <strong id="entradasPeriodoFondo" class="cb-money">$0</strong>
+    </span>
+    <span>
+        Entradas históricas:
+        <strong id="entradasHistoricasFondo" class="cb-money">$0</strong>
+    </span>
+    <span>
         Salidas históricas:
         <strong id="salidasHistoricasFondo" class="cb-money">$0</strong>
     </span>
@@ -236,6 +244,70 @@
             onclick="confirmarSalidaFondo()"
         >
             Registrar salida
+        </button>
+    </div>
+</div>
+
+<!-- REGISTRAR ENTRADA -->
+
+<div class="card card-kpi mb-4">
+    <div class="card-body">
+        <h4 class="mb-1">Registrar entrada de dinero</h4>
+        <p class="text-muted mb-4">
+            Úsalo para inversiones de capital, aportes o préstamos que entran al negocio.
+            Las ventas ya se suman automáticamente; no las registres aquí.
+        </p>
+        <div class="row g-3">
+            <div class="col-12 col-md-6 col-xl-3">
+                <label for="conceptoEntradaFondo" class="form-label">Concepto</label>
+                <input
+                    type="text"
+                    id="conceptoEntradaFondo"
+                    class="form-control"
+                    maxlength="200"
+                    placeholder="Ejemplo: Inversión para nuevo horno"
+                    required
+                >
+            </div>
+            <div class="col-12 col-md-6 col-xl-3">
+                <label for="categoriaEntradaFondo" class="form-label">Categoría</label>
+                <select id="categoriaEntradaFondo" class="form-select">
+                    <option value="Inversión de capital">Inversión de capital</option>
+                    <option value="Aporte de socio">Aporte de socio</option>
+                    <option value="Préstamo">Préstamo</option>
+                    <option value="Otros ingresos">Otros ingresos</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-6 col-xl-3">
+                <label for="destinoEntradaFondo" class="form-label">Ingresar en</label>
+                <select id="destinoEntradaFondo" class="form-select" required>
+                    <option value="Efectivo">Efectivo</option>
+                    <option value="Banco">Banco</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-6 col-xl-3">
+                <label for="valorEntradaFondo" class="form-label">Valor</label>
+                <div class="input-group">
+                    <span class="input-group-text">$</span>
+                    <input
+                        type="number"
+                        id="valorEntradaFondo"
+                        class="form-control"
+                        min="0.01"
+                        step="0.01"
+                        placeholder="Valor en COP"
+                        required
+                    >
+                </div>
+            </div>
+        </div>
+        <button
+            type="button"
+            id="registrarEntradaFondo"
+            class="btn btn-success mt-4"
+            onclick="confirmarEntradaFondo()"
+        >
+            Registrar entrada
         </button>
     </div>
 </div>
@@ -364,7 +436,7 @@
                 <h4 class="mb-1">Historial financiero unificado</h4>
 
                 <small class="text-muted">
-                    Ventas, gastos de caja, compras, salidas, transferencias y conciliaciones.
+                    Ventas, entradas, gastos de caja, compras, salidas, transferencias y conciliaciones.
                 </small>
 
             </div>
@@ -624,6 +696,11 @@ async function cargarResumenFondo() {
             resultado.salidas_periodo
         );
 
+    document.getElementById("entradasPeriodoFondo").textContent =
+        formatoDinero(resultado.entradas_periodo);
+    document.getElementById("entradasHistoricasFondo").textContent =
+        formatoDinero(resultado.entradas_historicas);
+
     document.getElementById(
         "salidasHistoricasFondo"
     ).textContent =
@@ -763,6 +840,81 @@ async function confirmarSalidaFondo() {
     } finally {
         boton.disabled = false;
         boton.textContent = "Registrar salida";
+    }
+}
+
+
+async function confirmarEntradaFondo() {
+
+    const concepto = document.getElementById(
+        "conceptoEntradaFondo"
+    ).value.trim();
+    const categoria = document.getElementById(
+        "categoriaEntradaFondo"
+    ).value;
+    const valor = Number(
+        document.getElementById("valorEntradaFondo").value
+    );
+    const destinoFondo = document.getElementById(
+        "destinoEntradaFondo"
+    ).value;
+
+    if (
+        !concepto ||
+        !Number.isFinite(valor) ||
+        valor <= 0
+    ) {
+        mostrarMensajeFondo("Completa el concepto y un valor mayor que cero.");
+        return;
+    }
+
+    const confirmacion = await confirmarAccion(
+        `¿Registrar la entrada de ${formatoDinero(valor)} en ${destinoFondo}?\n\n` +
+        `Concepto: ${concepto}\nCategoría: ${categoria}`
+    );
+    if (!confirmacion) {
+        return;
+    }
+
+    const boton = document.getElementById("registrarEntradaFondo");
+    boton.disabled = true;
+    boton.textContent = "Registrando...";
+    try {
+        const response = await fetch(
+            "/api/fondo/entradas",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    concepto,
+                    categoria,
+                    valor,
+                    destino_fondo: destinoFondo
+                })
+            }
+        );
+        const resultado = await response.json();
+        if (!response.ok || !resultado.ok) {
+            mostrarMensajeFondo(
+                resultado.mensaje || "No se pudo registrar la entrada."
+            );
+            return;
+        }
+
+        mostrarMensajeFondo(resultado.mensaje, "success");
+        document.getElementById("conceptoEntradaFondo").value = "";
+        document.getElementById("valorEntradaFondo").value = "";
+        await Promise.all([
+            cargarResumenFondo(),
+            cargarMovimientosFondo(1)
+        ]);
+    } catch (error) {
+        mostrarMensajeFondo("No se pudo conectar para registrar la entrada.");
+    } finally {
+        boton.disabled = false;
+        boton.textContent = "Registrar entrada";
     }
 }
 

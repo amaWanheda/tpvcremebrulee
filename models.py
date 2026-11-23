@@ -664,6 +664,46 @@ class MovimientoFondo(db.Model):
     )
 
 
+class EntradaFondo(db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    fecha = db.Column(
+        db.DateTime,
+        default=datetime.now,
+        nullable=False
+    )
+
+    concepto = db.Column(
+        db.String(200),
+        nullable=False
+    )
+
+    categoria = db.Column(
+        db.String(50),
+        nullable=False
+    )
+
+    valor = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    destino_fondo = db.Column(
+        db.String(20),
+        nullable=False
+    )
+
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=False
+    )
+
+
 class TransferenciaFondo(db.Model):
 
     id = db.Column(

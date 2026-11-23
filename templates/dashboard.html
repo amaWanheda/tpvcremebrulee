@@ -1105,7 +1105,14 @@
                 ></button>
             </div>
             <div class="modal-body">
-                <p>La cuenta dejará de aparecer en tus cuentas abiertas mientras espera que el otro usuario la acepte.</p>
+                <p class="mb-2">
+                    Al confirmar, <strong>la cuenta desaparecerá de tus cuentas abiertas</strong>
+                    y pasará al otro cajero cuando la acepte.
+                </p>
+                <p class="small text-muted">
+                    Los administradores podrán ver quién la envió, cuándo, si fue recibida
+                    y a qué hora la aceptó el otro cajero.
+                </p>
                 <div id="resumenConfirmacionTransferencia" class="alert alert-warning mb-0"></div>
             </div>
             <div class="modal-footer">
@@ -1388,45 +1395,7 @@
 </section>
 
 
-<!-- ELEMENTOS OCULTOS QUE APP.JS TODAVÍA UTILIZA -->
 
-<div class="d-none">
-
-    <div id="estadoCajaMini">
-    </div>
-
-    <span id="ventasTotal">
-        $0
-    </span>
-
-    <span id="gastosTotal">
-        $0
-    </span>
-
-    <span id="resultado">
-        $0
-    </span>
-
-    <div id="dashboardKPI">
-    </div>
-
-    <div id="ventasLista">
-    </div>
-
-    <div id="gastosLista">
-    </div>
-
-    <input
-        type="text"
-        id="concepto"
-    >
-
-    <input
-        type="number"
-        id="valor"
-    >
-
-</div>
 
 
 <script

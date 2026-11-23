@@ -63,7 +63,7 @@
         Crear SuperAdmin
     </h1>
     <p class="text-muted mb-4">
-        Usuario: <strong>juanrod.02</strong>
+        Crea la primera cuenta con todos los permisos.
     </p>
     <div class="text-start mb-3">
         <label for="setup_token" class="form-label">Token de configuración inicial</label>
@@ -85,6 +85,18 @@
             placeholder="Nombre del SuperAdmin"
             maxlength="100"
             autocomplete="name"
+            required
+        >
+    </div>
+    <div class="text-start mb-3">
+        <label for="usuario" class="form-label">Usuario para iniciar sesión</label>
+        <input
+            type="text"
+            id="usuario"
+            class="form-control"
+            placeholder="Usuario"
+            maxlength="100"
+            autocomplete="username"
             required
         >
     </div>
@@ -125,6 +137,11 @@ async function crear(){
             "nombre"
         ).value.trim();
 
+    const usuario =
+        document.getElementById(
+            "usuario"
+        ).value.trim();
+
     const password =
         document.getElementById(
             "password"
@@ -146,6 +163,18 @@ async function crear(){
             tipo: "advertencia",
             titulo: "Atención",
             mensaje: "Escribe el nombre del SuperAdmin",
+            textoBoton: "Entendido"
+        });
+
+        return;
+    }
+
+    if(!usuario){
+
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: "Escribe el usuario con el que iniciarás sesión",
             textoBoton: "Entendido"
         });
 
@@ -179,6 +208,7 @@ async function crear(){
 
                 body:JSON.stringify({
                     nombre,
+                    usuario,
                     password
                 })
             }

@@ -4,3 +4,8 @@ __pycache__/
 .pytest_cache/
 node_modules/
 .vscode/
+# Bases de datos locales (producción usa Supabase)
+instance/
+*.db
+*.db-wal
+*.db-shm

@@ -12,14 +12,80 @@
             Consulta las cajas, cuentas cobradas y productos vendidos.
         </p>
     </div>
-    <button
-        type="button"
-        class="btn btn-primary"
-        data-bs-toggle="modal"
-        data-bs-target="#modalArqueoDiario"
-    >
-        📊 Arqueo diario
-    </button>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <button
+            type="button"
+            class="btn btn-primary"
+            data-bs-toggle="modal"
+            data-bs-target="#modalArqueoDiario"
+        >
+            📊 Arqueo diario
+        </button>
+        <button
+            type="button"
+            class="btn btn-outline-primary position-relative"
+            id="abrirHistorialTransferencias"
+            data-bs-toggle="offcanvas"
+            data-bs-target="#historialTransferencias"
+            aria-controls="historialTransferencias"
+            aria-label="Cuentas transferidas entre cajeros"
+            title="Cuentas transferidas entre cajeros"
+        >
+            <span aria-hidden="true">📥</span>
+            <span
+                id="contadorTransferenciasPendientes"
+                class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
+            >0</span>
+        </button>
+    </div>
+</div>
+
+<div
+    class="offcanvas offcanvas-end"
+    tabindex="-1"
+    id="historialTransferencias"
+    aria-labelledby="historialTransferenciasTitulo"
+>
+    <div class="offcanvas-header">
+        <div>
+            <h2 class="offcanvas-title fs-5" id="historialTransferenciasTitulo">
+                📥 Cuentas transferidas
+            </h2>
+            <small class="text-muted">
+                Historial de cuentas enviadas entre cajeros.
+            </small>
+        </div>
+        <button
+            type="button"
+            class="btn-close"
+            data-bs-dismiss="offcanvas"
+            aria-label="Cerrar historial"
+        ></button>
+    </div>
+    <div class="offcanvas-body">
+        <select id="filtroEstadoTransferencias" class="form-select mb-3" aria-label="Filtrar por estado">
+            <option value="">Todas</option>
+            <option value="pendiente">Pendientes de aceptar</option>
+            <option value="aceptada">Recibidas</option>
+        </select>
+        <div id="listaHistorialTransferencias">
+            <div class="text-center text-muted py-4">
+                Cargando transferencias...
+            </div>
+        </div>
+        <div
+            id="paginacionHistorialTransferencias"
+            class="d-flex justify-content-between align-items-center mt-3 d-none"
+        >
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="anteriorHistorialTransferencias">
+                Anterior
+            </button>
+            <small class="text-muted" id="paginaHistorialTransferencias"></small>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="siguienteHistorialTransferencias">
+                Siguiente
+            </button>
+        </div>
+    </div>
 </div>
 
 <div class="card card-kpi mb-4">
@@ -1794,9 +1860,153 @@ function configurarArqueoDiario() {
 }
 
 
+let paginaHistorialTransferencias = 1;
+
+function actualizarContadorTransferencias(pendientes) {
+
+    const contador = document.getElementById(
+        "contadorTransferenciasPendientes"
+    );
+    contador.textContent = pendientes;
+    contador.classList.toggle("d-none", pendientes === 0);
+    document.getElementById("abrirHistorialTransferencias").title =
+        pendientes > 0
+            ? `${pendientes} cuenta(s) pendiente(s) de aceptar`
+            : "Cuentas transferidas entre cajeros";
+}
+
+function crearTarjetaTransferencia(transferencia) {
+
+    const pendiente = transferencia.estado === "pendiente";
+    const tarjeta = document.createElement("div");
+    tarjeta.className =
+        "card mb-2 border-start border-4 " +
+        (pendiente ? "border-warning" : "border-success");
+
+    const cuerpo = document.createElement("div");
+    cuerpo.className = "card-body py-2";
+
+    const cabecera = document.createElement("div");
+    cabecera.className = "d-flex justify-content-between align-items-start gap-2";
+    const titulo = document.createElement("strong");
+    titulo.textContent = transferencia.cuenta;
+    const estado = document.createElement("span");
+    estado.className =
+        "badge " + (pendiente ? "bg-warning text-dark" : "bg-success");
+    estado.textContent = pendiente ? "Pendiente" : "Recibida";
+    cabecera.append(titulo, estado);
+    cuerpo.appendChild(cabecera);
+
+    const agregarLinea = texto => {
+        const linea = document.createElement("div");
+        linea.className = "small text-muted";
+        linea.textContent = texto;
+        cuerpo.appendChild(linea);
+    };
+
+    agregarLinea(
+        `De ${transferencia.remitente} → para ${transferencia.destinatario}`
+    );
+    agregarLinea(`Total: ${formatoDinero(transferencia.total)}`);
+    agregarLinea(`Enviada: ${transferencia.fecha_envio}`);
+    agregarLinea(
+        transferencia.fecha_recepcion
+            ? `Recibida: ${transferencia.fecha_recepcion}`
+            : "Recibida: aún no ha sido aceptada"
+    );
+
+    tarjeta.appendChild(cuerpo);
+    return tarjeta;
+}
+
+async function cargarHistorialTransferencias(
+    pagina = paginaHistorialTransferencias
+) {
+
+    const lista = document.getElementById("listaHistorialTransferencias");
+    const paginacion = document.getElementById(
+        "paginacionHistorialTransferencias"
+    );
+    const parametros = new URLSearchParams({
+        pagina,
+        estado: document.getElementById("filtroEstadoTransferencias").value
+    });
+
+    try {
+        const response = await fetch(
+            `/api/supervision/transferencias-cuentas?${parametros.toString()}`
+        );
+        const resultado = await response.json();
+        if (!response.ok || !resultado.ok) {
+            throw new Error(
+                resultado.mensaje || "No se pudo cargar el historial."
+            );
+        }
+
+        actualizarContadorTransferencias(resultado.pendientes);
+        paginaHistorialTransferencias =
+            resultado.paginacion.pagina_actual;
+
+        lista.replaceChildren();
+        if (resultado.transferencias.length === 0) {
+            const vacio = document.createElement("div");
+            vacio.className = "text-center text-muted py-4";
+            vacio.textContent = "No hay cuentas transferidas.";
+            lista.appendChild(vacio);
+        } else {
+            resultado.transferencias.forEach(transferencia => {
+                lista.appendChild(crearTarjetaTransferencia(transferencia));
+            });
+        }
+
+        const paginas = resultado.paginacion;
+        paginacion.classList.toggle("d-none", paginas.total_paginas <= 1);
+        document.getElementById("paginaHistorialTransferencias").textContent =
+            `Página ${paginas.pagina_actual} de ${paginas.total_paginas}`;
+        document.getElementById("anteriorHistorialTransferencias").disabled =
+            !paginas.tiene_anterior;
+        document.getElementById("siguienteHistorialTransferencias").disabled =
+            !paginas.tiene_siguiente;
+    } catch (error) {
+        lista.replaceChildren();
+        const aviso = document.createElement("div");
+        aviso.className = "text-center text-danger py-4";
+        aviso.textContent = error.message ||
+            "No se pudo cargar el historial. Revisa tu conexión.";
+        lista.appendChild(aviso);
+    }
+}
+
+function configurarHistorialTransferencias() {
+
+    document.getElementById("historialTransferencias").addEventListener(
+        "shown.bs.offcanvas",
+        () => cargarHistorialTransferencias()
+    );
+    document.getElementById("filtroEstadoTransferencias").addEventListener(
+        "change",
+        () => cargarHistorialTransferencias(1)
+    );
+    document.getElementById("anteriorHistorialTransferencias").addEventListener(
+        "click",
+        () => cargarHistorialTransferencias(paginaHistorialTransferencias - 1)
+    );
+    document.getElementById("siguienteHistorialTransferencias").addEventListener(
+        "click",
+        () => cargarHistorialTransferencias(paginaHistorialTransferencias + 1)
+    );
+    cargarHistorialTransferencias(1);
+    window.setInterval(
+        () => cargarHistorialTransferencias(),
+        30000
+    );
+}
+
+
 async function iniciarSupervision() {
 
     configurarArqueoDiario();
+    configurarHistorialTransferencias();
     await cargarUsuarios();
 
     await cargarCajas();

@@ -1,5 +1,4 @@
-let ventas = 0;
-let gastos = 0;
+const MAXIMO_UNIDADES_LINEA = 999;
 let productosDisponibles = [];
 let cuentaSeleccionadaParaProductos = null;
 let nombreCuentaSeleccionadaParaProductos = "";
@@ -17,30 +16,6 @@ function formato(numero) {
         "es-CO",
         { maximumFractionDigits: 0 }
     );
-}
-
-async function cargarResumen() {
-
-    const response = await fetch("/api/resumen");
-
-    const data = await response.json();
-
-    ventas = data.ventas;
-    gastos = data.gastos;
-
-    actualizarTotales();
-}
-
-function actualizarTotales() {
-
-    document.getElementById("ventasTotal").innerText =
-        formato(ventas);
-
-    document.getElementById("gastosTotal").innerText =
-        formato(gastos);
-
-    document.getElementById("resultado").innerText =
-        formato(ventas - gastos);
 }
 
 async function mostrarModalNuevaCuenta() {
@@ -242,6 +217,10 @@ function renderizarCuenta(cuenta) {
         );
 
         const sumar = crearBotonNota("+", "Añadir una unidad");
+        if (item.cantidad >= MAXIMO_UNIDADES_LINEA) {
+            sumar.disabled = true;
+            sumar.title = `Máximo ${MAXIMO_UNIDADES_LINEA} unidades por producto`;
+        }
         sumar.addEventListener("click", () =>
             cambiarCantidadCuenta(
                 cuenta.id,
@@ -1449,13 +1428,7 @@ async function completarCobroCuenta(resultado) {
 
     await cargarCuentas();
 
-    await cargarResumen();
-
-    await cargarDashboard();
-
     await cargarCaja();
-
-    await cargarVentas();
 }
 
 async function cargarProductos() {
@@ -1479,37 +1452,6 @@ async function cargarProductos() {
     productosDisponibles = data;
 }
 
-async function cargarVentas() {
-
-    const response =
-        await fetch("/api/ventas");
-
-    const ventas =
-        await response.json();
-
-    const lista =
-        document.getElementById(
-            "ventasLista"
-        );
-
-    lista.innerHTML = "";
-
-    ventas.forEach(v => {
-
-        const item =
-            document.createElement("div");
-
-        item.className = "item";
-
-        item.innerHTML =
-            v.producto +
-            " - " +
-            formato(v.precio);
-
-        lista.appendChild(item);
-    });
-}
-
 async function iniciar() {
 
     document.getElementById(
@@ -1525,11 +1467,7 @@ async function iniciar() {
         confirmarTransferenciaCuenta
     );
 
-    await cargarResumen();
-
     await cargarCaja();
-
-    await cargarDashboard();
 
     await cargarProductos();
 
@@ -2039,8 +1977,6 @@ async function confirmarRegistroGastoCaja() {
     ).hide();
 
     await cargarCaja();
-    await cargarResumen();
-    await cargarDashboard();
 }
 
 function volverEditarGastoCaja() {
@@ -2208,8 +2144,6 @@ async function confirmarCierreCaja() {
         );
 
         await cargarCaja();
-        await cargarResumen();
-        await cargarDashboard();
     } catch (error) {
         console.error("Error al cerrar la caja:", error);
         await mostrarAviso({
@@ -2221,48 +2155,6 @@ async function confirmarCierreCaja() {
     } finally {
         boton.disabled = false;
     }
-}
-
-async function cargarDashboard() {
-
-    const response =
-        await fetch(
-            "/api/dashboard"
-        );
-
-    const data =
-        await response.json();
-
-    document.getElementById(
-        "dashboardKPI"
-    ).innerHTML = `
-
-        <p>
-            📈 Ventas:
-            ${formato(data.ventas)}
-        </p>
-
-        <p>
-            💸 Gastos:
-            ${formato(data.gastos)}
-        </p>
-
-        <p>
-            💰 Beneficio:
-            ${formato(data.beneficio)}
-        </p>
-
-        <p>
-            🧾 Ventas realizadas:
-            ${data.numero_ventas}
-        </p>
-
-        <p>
-            🥇 Producto estrella:
-            ${data.producto_top}
-        </p>
-
-    `;
 }
 
 iniciar();

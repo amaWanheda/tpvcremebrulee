@@ -20,6 +20,7 @@ from models import (
     Consumo,
     Cuenta,
     DetalleCuenta,
+    EntradaFondo,
     Gasto,
     Inventario,
     MovimientoFondo,
@@ -77,7 +78,16 @@ CATEGORIAS_GASTO_CAJA = (
     "Otros"
 )
 
+CATEGORIAS_ENTRADA_FONDO = (
+    "Inversión de capital",
+    "Aporte de socio",
+    "Préstamo",
+    "Otros ingresos"
+)
+
 UBICACIONES_FONDO = ("Efectivo", "Banco")
+MENSAJE_UNICO_SUPERADMIN = "Solo puede existir un SuperAdmin"
+MAXIMO_UNIDADES_LINEA_CUENTA = 999
 METODOS_VENTA_FONDO = ("Efectivo", "Transferencia", "Tarjeta")
 CENTAVOS = Decimal("0.01")
 
@@ -453,6 +463,26 @@ def componentes_fondo(desde=None, hasta_exclusivo=None):
         if origen in salidas_manuales:
             salidas_manuales[origen] += decimal_fondo(importe)
 
+    entradas_query = db.session.query(
+        EntradaFondo.destino_fondo,
+        EntradaFondo.valor
+    )
+    if desde is not None:
+        entradas_query = entradas_query.filter(
+            EntradaFondo.fecha >= desde
+        )
+    if hasta_exclusivo is not None:
+        entradas_query = entradas_query.filter(
+            EntradaFondo.fecha < hasta_exclusivo
+        )
+    entradas_manuales = {
+        "Efectivo": Decimal("0.00"),
+        "Banco": Decimal("0.00")
+    }
+    for destino, importe in entradas_query.all():
+        if destino in entradas_manuales:
+            entradas_manuales[destino] += decimal_fondo(importe)
+
     compras_query = db.session.query(
         Compra.metodo_pago,
         Compra.precio
@@ -503,13 +533,15 @@ def componentes_fondo(desde=None, hasta_exclusivo=None):
         compras["Banco"]
     )
     efectivo = (
-        ventas_efectivo -
+        ventas_efectivo +
+        entradas_manuales["Efectivo"] -
         salidas_efectivo -
         transferencias["Efectivo"]["salida"] +
         transferencias["Efectivo"]["entrada"]
     )
     banco = (
-        ventas_banco -
+        ventas_banco +
+        entradas_manuales["Banco"] -
         salidas_banco -
         transferencias["Banco"]["salida"] +
         transferencias["Banco"]["entrada"]
@@ -521,6 +553,11 @@ def componentes_fondo(desde=None, hasta_exclusivo=None):
         "ventas_sin_clasificar": ventas_sin_clasificar,
         "gastos_caja": gastos_caja,
         "salidas_manuales": salidas_manuales,
+        "entradas_manuales": entradas_manuales,
+        "entradas": (
+            entradas_manuales["Efectivo"] +
+            entradas_manuales["Banco"]
+        ),
         "compras": compras,
         "transferencias": transferencias,
         "salidas_efectivo": salidas_efectivo,
@@ -542,6 +579,28 @@ def bloquear_operacion_fondo():
         )
     elif dialecto == "sqlite":
         db.session.execute(text("BEGIN IMMEDIATE"))
+
+
+def saldo_insuficiente_fondo(ubicacion, valor):
+    """Devuelve un mensaje si `ubicacion` no cubre `valor`; None si alcanza.
+
+    Debe llamarse después de bloquear_operacion_fondo().
+    """
+
+    saldo = componentes_fondo()[ubicacion.lower()]
+    if decimal_fondo(valor) <= saldo:
+        return None
+
+    disponible = formato_dinero(saldo)
+    if ubicacion == "Efectivo":
+        return (
+            "No hay suficiente efectivo en el Fondo para esta operación "
+            f"(disponible: {disponible})."
+        )
+    return (
+        "No hay suficiente saldo en banco para esta operación "
+        f"(disponible: {disponible})."
+    )
 
 
 def obtener_rango_fondo(parametros):
@@ -1256,86 +1315,6 @@ def usuarios():
         "usuarios.html"
     )
 
-@app.route("/api/venta", methods=["POST"])
-def crear_venta():
-
-    if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador",
-        "Cajero"
-    ]:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
-    caja = Caja.query.filter_by(
-        usuario_id=session["usuario_id"],
-        abierta=True
-    ).first()
-
-    if not caja:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Debes abrir tu caja antes de vender"
-        }), 400
-
-    data = obtener_json_dict()
-
-    if data is None:
-        return jsonify({
-            "ok": False,
-            "mensaje": "Los datos de la venta no son válidos"
-        }), 400
-
-    nombre_producto = str(data.get("producto", "")).strip()
-
-    if not nombre_producto:
-        return jsonify({
-            "ok": False,
-            "mensaje": "El nombre del producto es obligatorio"
-        }), 400
-
-    try:
-        precio = parsear_float(data.get("precio"), "El precio", minimo=0)
-    except ValueError as exc:
-        return jsonify({
-            "ok": False,
-            "mensaje": str(exc)
-        }), 400
-
-    metodo_pago = data.get("metodo_pago", "Efectivo")
-
-    if metodo_pago not in ("Efectivo", "Transferencia", "Tarjeta"):
-        return jsonify({
-            "ok": False,
-            "mensaje": "El método de pago no es válido"
-        }), 400
-
-    nueva_venta = Venta(
-        producto=nombre_producto,
-        precio=precio,
-        metodo_pago=metodo_pago,
-        usuario_id=session["usuario_id"],
-        caja_id=caja.id
-    )
-
-    db.session.add(nueva_venta)
-    db.session.commit()
-
-    return jsonify({
-        "ok": True
-    })
-
 @app.route("/api/gasto", methods=["POST"])
 def crear_gasto():
 
@@ -1469,44 +1448,6 @@ def crear_gasto():
 
     return jsonify({
         "ok": True
-    })
-
-@app.route("/api/resumen")
-def resumen():
-
-    if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    hoy = date.today()
-
-    ventas_usuario = Venta.query.filter_by(
-        usuario_id=session["usuario_id"]
-    ).all()
-
-    gastos_usuario = Gasto.query.filter_by(
-        usuario_id=session["usuario_id"]
-    ).all()
-
-    total_ventas = sum(
-        venta.precio
-        for venta in ventas_usuario
-        if venta.fecha.date() == hoy
-    )
-
-    total_gastos = sum(
-        gasto.valor
-        for gasto in gastos_usuario
-        if gasto.fecha.date() == hoy
-    )
-
-    return jsonify({
-        "ventas": total_ventas,
-        "gastos": total_gastos,
-        "resultado": total_ventas - total_gastos
     })
 
 @app.route("/api/productos")
@@ -1723,6 +1664,7 @@ def usuario_tiene_historial(usuario):
         AjusteInventario,
         Cuenta,
         MovimientoFondo,
+        EntradaFondo,
         TransferenciaFondo,
         ConciliacionFondo
     )
@@ -2022,60 +1964,6 @@ def eliminar_inventario_superadmin(inventario_id):
         "ok": True,
         "mensaje": "Artículo de inventario eliminado"
     })
-
-@app.route("/api/ventas")
-def ventas():
-
-    if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False
-        }), 401
-
-    ventas_usuario = Venta.query.filter_by(
-        usuario_id=session["usuario_id"]
-    ).order_by(
-        Venta.fecha.desc()
-    ).all()
-
-    return jsonify([
-        {
-            "producto": venta.producto,
-            "precio": venta.precio,
-            "fecha": venta.fecha.strftime(
-                "%d/%m/%Y %H:%M"
-            )
-        }
-
-        for venta in ventas_usuario
-    ])
-
-@app.route("/api/gastos")
-def gastos():
-
-    if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False
-        }), 401
-
-    gastos_usuario = Gasto.query.filter_by(
-        usuario_id=session["usuario_id"]
-    ).order_by(
-        Gasto.fecha.desc()
-    ).all()
-
-    return jsonify([
-        {
-            "concepto": gasto.concepto,
-            "valor": gasto.valor,
-            "fecha": gasto.fecha.strftime(
-                "%d/%m/%Y %H:%M"
-            )
-        }
-
-        for gasto in gastos_usuario
-    ])
 
 @app.route("/productos")
 def pantalla_productos():
@@ -2744,81 +2632,6 @@ def pantalla_cajas():
         "/dashboard"
     )
 
-@app.route("/api/dashboard")
-def dashboard_data():
-
-    if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    hoy = date.today()
-
-    ventas_hoy = [
-        venta
-        for venta in Venta.query.filter_by(
-            usuario_id=session["usuario_id"]
-        ).all()
-        if venta.fecha.date() == hoy
-    ]
-
-    gastos_hoy = [
-        gasto
-        for gasto in Gasto.query.filter_by(
-            usuario_id=session["usuario_id"]
-        ).all()
-        if gasto.fecha.date() == hoy
-    ]
-
-    total_ventas = sum(
-        venta.precio
-        for venta in ventas_hoy
-    )
-
-    total_gastos = sum(
-        gasto.valor
-        for gasto in gastos_hoy
-    )
-
-    numero_ventas = len(
-        ventas_hoy
-    )
-
-    contador_productos = {}
-
-    for venta in ventas_hoy:
-
-        contador_productos[
-            venta.producto
-        ] = (
-            contador_productos.get(
-                venta.producto,
-                0
-            ) + 1
-        )
-
-    producto_top = "-"
-
-    if contador_productos:
-
-        producto_top = max(
-            contador_productos,
-            key=contador_productos.get
-        )
-
-    return jsonify({
-        "ventas": total_ventas,
-        "gastos": total_gastos,
-        "beneficio": (
-            total_ventas -
-            total_gastos
-        ),
-        "numero_ventas": numero_ventas,
-        "producto_top": producto_top
-    })
-
 @app.route("/api/inventario")
 def listar_inventario():
 
@@ -3064,23 +2877,6 @@ def pantalla_consumos():
 @roles_required("SuperAdmin", "Administrador")
 def crear_item_inventario():
 
-    if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
     data = request.get_json()
 
     if not isinstance(data, dict):
@@ -3247,293 +3043,6 @@ def crear_item_inventario():
     })
 
 @app.route(
-    "/api/compras",
-    methods=["POST"]
-)
-def registrar_compra():
-
-    if "usuario_id" not in session:
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
-    data = obtener_json_dict()
-
-    if data is None:
-        return jsonify({
-            "ok": False,
-            "mensaje": "Los datos de la compra no son válidos"
-        }), 400
-
-    nombre = str(data.get("nombre", "")).strip()
-    unidad = str(data.get("unidad", "")).strip()
-
-    if not nombre:
-        return jsonify({
-            "ok": False,
-            "mensaje": "El nombre del producto es obligatorio"
-        }), 400
-
-    if not unidad:
-        return jsonify({
-            "ok": False,
-            "mensaje": "La unidad es obligatoria"
-        }), 400
-
-    try:
-        cantidad = parsear_float(data.get("cantidad"), "La cantidad", minimo=0)
-        precio = parsear_float(data.get("precio"), "El precio", minimo=0)
-    except ValueError as exc:
-        return jsonify({
-            "ok": False,
-            "mensaje": str(exc)
-        }), 400
-
-    if cantidad <= 0 or precio <= 0:
-        return jsonify({
-            "ok": False,
-            "mensaje": "La cantidad y el precio deben ser mayores que cero"
-        }), 400
-
-    metodo_pago = str(data.get("metodo_pago", "")).strip()
-    if metodo_pago not in UBICACIONES_FONDO:
-        return jsonify({
-            "ok": False,
-            "mensaje": "Selecciona si la compra se paga en efectivo o banco"
-        }), 400
-
-    categoria = normalizar_categoria_inventario(data.get("categoria")) or "Otros"
-    bloquear_operacion_fondo()
-
-    producto_existente = Inventario.query.filter_by(
-        nombre=nombre
-    ).first()
-
-    if producto_existente:
-        stock_anterior = producto_existente.stock
-        stock_nuevo = stock_anterior + cantidad
-        producto_existente.stock += cantidad
-        producto_existente.precio_unitario = (
-            (
-                stock_anterior * producto_existente.precio_unitario +
-                precio
-            ) / stock_nuevo
-            if stock_nuevo > 0
-            else 0
-        )
-        producto_existente.precio_compra = precio
-        producto_existente.unidad = unidad
-        producto_existente.categoria = normalizar_categoria_inventario(
-            producto_existente.categoria
-        ) or categoria
-        unidad_final = producto_existente.unidad
-    else:
-        producto_existente = Inventario(
-            nombre=nombre,
-            stock=cantidad,
-            categoria=categoria,
-            unidad=unidad,
-            precio_compra=precio,
-            precio_unitario=precio / cantidad
-        )
-        db.session.add(producto_existente)
-        unidad_final = unidad
-
-    compra = Compra(
-        producto=nombre,
-        cantidad=cantidad,
-        unidad=unidad_final,
-        precio=precio,
-        metodo_pago=metodo_pago,
-        usuario_id=session["usuario_id"]
-    )
-
-    db.session.add(compra)
-    try:
-        db.session.commit()
-    except SQLAlchemyError:
-        db.session.rollback()
-        raise
-
-    return jsonify({
-        "ok": True
-    })
-
-@app.route("/api/compras")
-def listar_compras():
-
-    if "usuario" not in session:
-
-        return jsonify({
-            "ok": False
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-
-        return jsonify({
-            "ok": False
-        }), 403
-
-    compras = Compra.query.order_by(
-        Compra.fecha.desc()
-    ).all()
-
-    return jsonify([
-        {
-            "fecha": compra.fecha.strftime(
-                "%d/%m/%Y %H:%M"
-            ),
-
-            "producto": compra.producto,
-
-            "cantidad": compra.cantidad,
-
-            "unidad": compra.unidad,
-            "precio": compra.precio,
-            "metodo_pago": compra.metodo_pago
-        }
-
-        for compra in compras
-    ])
-
-@app.route(
-    "/api/consumos",
-    methods=["POST"]
-)
-def registrar_consumo():
-
-    if "usuario_id" not in session:
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
-    data = obtener_json_dict()
-
-    if data is None:
-        return jsonify({
-            "ok": False,
-            "mensaje": "Los datos del consumo no son válidos"
-        }), 400
-
-    producto = str(data.get("producto", "")).strip()
-    motivo = str(data.get("motivo", "")).strip()
-
-    if not producto:
-        return jsonify({
-            "ok": False,
-            "mensaje": "El producto es obligatorio"
-        }), 400
-
-    if not motivo:
-        return jsonify({
-            "ok": False,
-            "mensaje": "El motivo es obligatorio"
-        }), 400
-
-    try:
-        cantidad = parsear_float(data.get("cantidad"), "La cantidad", minimo=0)
-    except ValueError as exc:
-        return jsonify({
-            "ok": False,
-            "mensaje": str(exc)
-        }), 400
-
-    item = Inventario.query.filter_by(
-        nombre=producto
-    ).first()
-
-    if not item:
-        return jsonify({
-            "ok": False,
-            "mensaje": "Producto no encontrado en inventario"
-        }), 404
-
-    if cantidad > item.stock:
-        return jsonify({
-            "ok": False,
-            "mensaje": "La cantidad consumida supera el stock disponible"
-        }), 400
-
-    item.stock -= cantidad
-
-    consumo = Consumo(
-        producto=item.nombre,
-        cantidad=cantidad,
-        unidad=item.unidad,
-        motivo=motivo
-    )
-
-    db.session.add(consumo)
-    db.session.commit()
-
-    return jsonify({
-        "ok": True
-    })
-
-@app.route("/api/consumos")
-def listar_consumos():
-
-    if "usuario" not in session:
-
-        return jsonify({
-            "ok": False
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-
-        return jsonify({
-            "ok": False
-        }), 403
-
-    consumos = Consumo.query.order_by(
-        Consumo.fecha.desc()
-    ).all()
-
-    return jsonify([
-        {
-            "fecha": consumo.fecha.strftime(
-                "%d/%m/%Y %H:%M"
-            ),
-
-            "producto": consumo.producto,
-
-            "cantidad": consumo.cantidad,
-
-            "unidad": consumo.unidad,
-
-            "motivo": consumo.motivo
-        }
-
-        for consumo in consumos
-    ])
-
-@app.route(
     "/setup",
     methods=["POST"]
 )
@@ -3584,6 +3093,17 @@ def crear_superadmin():
             "mensaje": "El nombre es obligatorio y no puede superar 100 caracteres"
         }), 400
 
+    usuario_login = data.get("usuario")
+    if (
+        not isinstance(usuario_login, str)
+        or not usuario_login.strip()
+        or len(usuario_login.strip()) > 100
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": "El usuario es obligatorio y no puede superar 100 caracteres"
+        }), 400
+
     password = data.get("password")
 
     if not isinstance(password, str) or len(password) < 6:
@@ -3596,7 +3116,7 @@ def crear_superadmin():
 
     usuario = Usuario(
         nombre=nombre.strip(),
-        usuario="juanrod.02",
+        usuario=usuario_login.strip(),
         password_hash=password_hash,
         rol="SuperAdmin"
     )
@@ -3730,6 +3250,13 @@ def validar_usuario_activo():
     return redirect("/login")
 
 
+@app.teardown_request
+def descartar_transaccion_pendiente(_exc):
+    # Si una petición sale con error después de bloquear el Fondo
+    # (BEGIN IMMEDIATE en SQLite), no dejamos la transacción abierta.
+    db.session.rollback()
+
+
 @app.route("/logout")
 def logout():
 
@@ -3742,21 +3269,6 @@ def logout():
 @app.route("/api/usuarios")
 @roles_required("SuperAdmin", "Administrador")
 def listar_usuarios():
-
-    if "usuario" not in session:
-
-        return jsonify({
-            "ok": False
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-
-        return jsonify({
-            "ok": False
-        }), 403
 
     usuarios = Usuario.query.order_by(
         Usuario.usuario
@@ -3812,23 +3324,6 @@ def listar_usuarios():
 @roles_required("SuperAdmin", "Administrador")
 def crear_usuario():
 
-    if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
     data = obtener_json_dict()
     if data is None:
         return jsonify({
@@ -3854,6 +3349,12 @@ def crear_usuario():
             "ok": False,
             "mensaje": "Selecciona un rol válido"
         }), 400
+
+    if rol_nuevo == "SuperAdmin":
+        return jsonify({
+            "ok": False,
+            "mensaje": MENSAJE_UNICO_SUPERADMIN
+        }), 409
 
     if (
         session.get("rol") == "Administrador"
@@ -3946,18 +3447,6 @@ def crear_usuario():
 @roles_required("SuperAdmin", "Administrador")
 def actualizar_nombre_usuario(usuario_id):
 
-    if "usuario_id" not in session:
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in ["SuperAdmin", "Administrador"]:
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
     usuario = db.session.get(Usuario, usuario_id)
     if not usuario:
         return jsonify({
@@ -4034,21 +3523,6 @@ def actualizar_nombre_usuario(usuario_id):
 @roles_required("SuperAdmin", "Administrador")
 def cambiar_password_usuario(usuario_id):
 
-    if "usuario_id" not in session:
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
     usuario = db.session.get(Usuario, usuario_id)
     if not usuario:
         return jsonify({
@@ -4110,23 +3584,6 @@ def cambiar_password_usuario(usuario_id):
 @roles_required("SuperAdmin", "Administrador")
 def cambiar_estado_usuario(usuario_id):
 
-    if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
     data = request.get_json() or {}
     activo = data.get("activo")
 
@@ -4169,18 +3626,10 @@ def cambiar_estado_usuario(usuario_id):
             )
         }), 403
 
-    if (
-        usuario.rol == "SuperAdmin"
-        and usuario.activo
-        and not activo
-        and Usuario.query.filter_by(
-            rol="SuperAdmin",
-            activo=True
-        ).count() <= 1
-    ):
+    if usuario.rol == "SuperAdmin" and not activo:
         return jsonify({
             "ok": False,
-            "mensaje": "No se puede desactivar al último SuperAdmin activo"
+            "mensaje": "El SuperAdmin no se puede desactivar"
         }), 409
 
     anterior = {
@@ -4236,23 +3685,6 @@ def cambiar_estado_usuario(usuario_id):
 @roles_required("SuperAdmin")
 def eliminar_usuario(usuario_id):
 
-    if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
     usuario = db.session.get(
         Usuario,
         usuario_id
@@ -4281,7 +3713,10 @@ def eliminar_usuario(usuario_id):
         ("compras", Compra),
         ("ajustes de inventario", AjusteInventario),
         ("cuentas", Cuenta),
-        ("movimientos de fondo", MovimientoFondo)
+        ("movimientos de fondo", MovimientoFondo),
+        ("entradas de fondo", EntradaFondo),
+        ("transferencias de fondo", TransferenciaFondo),
+        ("conciliaciones de fondo", ConciliacionFondo)
     ]
 
     referencias_existentes = [
@@ -4317,17 +3752,10 @@ def eliminar_usuario(usuario_id):
             "mensaje": "No puedes eliminar tu propia cuenta mientras estás conectado"
         }), 409
 
-    if (
-        usuario.rol == "SuperAdmin"
-        and usuario.activo
-        and Usuario.query.filter_by(
-            rol="SuperAdmin",
-            activo=True
-        ).count() <= 1
-    ):
+    if usuario.rol == "SuperAdmin":
         return jsonify({
             "ok": False,
-            "mensaje": "No se puede eliminar al último SuperAdmin activo"
+            "mensaje": "El SuperAdmin no se puede eliminar"
         }), 409
 
     if usuario_tiene_historial(usuario):
@@ -4455,6 +3883,12 @@ def editar_usuario_superadmin(usuario_id):
                 "ok": False,
                 "mensaje": "Selecciona un rol válido"
             }), 400
+        if rol == "SuperAdmin" and usuario.rol != "SuperAdmin":
+            db.session.rollback()
+            return jsonify({
+                "ok": False,
+                "mensaje": MENSAJE_UNICO_SUPERADMIN
+            }), 409
         usuario.rol = rol
 
     if "activo" in data:
@@ -4482,20 +3916,16 @@ def editar_usuario_superadmin(usuario_id):
     )
     if (
         anterior["rol"] == "SuperAdmin"
-        and anterior["activo"]
         and (
             usuario.rol != "SuperAdmin"
             or not usuario.activo
+            or usuario.archivado
         )
-        and Usuario.query.filter_by(
-            rol="SuperAdmin",
-            activo=True
-        ).count() <= 1
     ):
         db.session.rollback()
         return jsonify({
             "ok": False,
-            "mensaje": "No se puede desactivar ni cambiar el rol del último SuperAdmin activo"
+            "mensaje": "El SuperAdmin no se puede desactivar, archivar ni cambiar de rol"
         }), 409
 
     password = data.get("password")
@@ -5201,6 +4631,112 @@ def api_usuarios_supervision():
 
             for usuario in usuarios
         ]
+    })
+
+@app.route("/api/supervision/transferencias-cuentas")
+@roles_required("SuperAdmin", "Administrador")
+def api_supervision_transferencias_cuentas():
+
+    estado = request.args.get("estado", default="", type=str).strip()
+    if estado and estado not in ("pendiente", "aceptada"):
+        return jsonify({
+            "ok": False,
+            "mensaje": "El filtro de estado no es válido"
+        }), 400
+
+    pagina = max(1, request.args.get("pagina", default=1, type=int))
+    por_pagina = 20
+
+    pendientes = TransferenciaCuenta.query.filter_by(
+        estado="pendiente"
+    ).count()
+
+    consulta = TransferenciaCuenta.query
+    if estado:
+        consulta = consulta.filter_by(estado=estado)
+
+    total_registros = consulta.count()
+    total_paginas = max(
+        1,
+        (total_registros + por_pagina - 1) // por_pagina
+    )
+    pagina = min(pagina, total_paginas)
+
+    transferencias = consulta.order_by(
+        # Las pendientes primero, luego las más recientes.
+        case((TransferenciaCuenta.estado == "pendiente", 0), else_=1),
+        TransferenciaCuenta.fecha_solicitud.desc(),
+        TransferenciaCuenta.id.desc()
+    ).offset(
+        (pagina - 1) * por_pagina
+    ).limit(por_pagina).all()
+
+    cuenta_ids = {t.cuenta_id for t in transferencias}
+    usuario_ids = {
+        usuario_id
+        for t in transferencias
+        for usuario_id in (t.remitente_id, t.destinatario_id)
+    }
+    cuentas = {
+        cuenta.id: cuenta
+        for cuenta in Cuenta.query.filter(Cuenta.id.in_(cuenta_ids)).all()
+    } if cuenta_ids else {}
+    usuarios = {
+        usuario.id: usuario.nombre or usuario.usuario
+        for usuario in Usuario.query.filter(
+            Usuario.id.in_(usuario_ids)
+        ).all()
+    } if usuario_ids else {}
+    totales = dict(
+        db.session.query(
+            DetalleCuenta.cuenta_id,
+            func.coalesce(
+                func.sum(DetalleCuenta.precio_unitario * DetalleCuenta.cantidad),
+                0
+            )
+        ).filter(
+            DetalleCuenta.cuenta_id.in_(cuenta_ids)
+        ).group_by(DetalleCuenta.cuenta_id).all()
+    ) if cuenta_ids else {}
+
+    formato_fecha = "%d/%m/%Y %H:%M"
+    resultado = []
+    for transferencia in transferencias:
+        cuenta = cuentas.get(transferencia.cuenta_id)
+        resultado.append({
+            "id": transferencia.id,
+            "cuenta_id": transferencia.cuenta_id,
+            "cuenta": cuenta.nombre if cuenta else "Cuenta no disponible",
+            "estado_cuenta": cuenta.estado if cuenta else None,
+            "total": float(totales.get(transferencia.cuenta_id, 0) or 0),
+            "remitente": usuarios.get(
+                transferencia.remitente_id,
+                "Usuario no disponible"
+            ),
+            "destinatario": usuarios.get(
+                transferencia.destinatario_id,
+                "Usuario no disponible"
+            ),
+            "estado": transferencia.estado,
+            "fecha_envio": transferencia.fecha_solicitud.strftime(formato_fecha),
+            "fecha_recepcion": (
+                transferencia.fecha_respuesta.strftime(formato_fecha)
+                if transferencia.fecha_respuesta
+                else None
+            )
+        })
+
+    return jsonify({
+        "ok": True,
+        "pendientes": pendientes,
+        "transferencias": resultado,
+        "paginacion": {
+            "pagina_actual": pagina,
+            "total_registros": total_registros,
+            "total_paginas": total_paginas,
+            "tiene_anterior": pagina > 1,
+            "tiene_siguiente": pagina < total_paginas
+        }
     })
 
 @app.route("/api/supervision/arqueo-diario")
@@ -5959,6 +5495,15 @@ def agregar_producto_cuenta(cuenta_id):
 
     if detalle:
 
+        if detalle.cantidad >= MAXIMO_UNIDADES_LINEA_CUENTA:
+            return jsonify({
+                "ok": False,
+                "mensaje": (
+                    "No se pueden agregar más de "
+                    f"{MAXIMO_UNIDADES_LINEA_CUENTA} unidades del mismo producto"
+                )
+            }), 400
+
         detalle.cantidad += 1
 
     else:
@@ -6035,6 +5580,16 @@ def cambiar_cantidad_cuenta(
         return jsonify({
             "ok": False,
             "mensaje": "Cantidad no válida"
+        }), 400
+
+    if cantidad > MAXIMO_UNIDADES_LINEA_CUENTA:
+
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "La cantidad máxima por producto es "
+                f"{MAXIMO_UNIDADES_LINEA_CUENTA}"
+            )
         }), 400
 
     if cantidad <= 0:
@@ -6590,6 +6145,12 @@ def registrar_compra_inventario():
         }), 400
 
     bloquear_operacion_fondo()
+    mensaje_saldo = saldo_insuficiente_fondo(metodo_pago, precio_decimal)
+    if mensaje_saldo:
+        return jsonify({
+            "ok": False,
+            "mensaje": mensaje_saldo
+        }), 400
 
     if tipo_producto == "existente":
 
@@ -6978,10 +6539,13 @@ def historial_inventario():
     ]:
         movimiento_actual = ""
 
-    pagina = request.args.get(
-        "pagina",
-        default=1,
-        type=int
+    pagina = max(
+        1,
+        request.args.get(
+            "pagina",
+            default=1,
+            type=int
+        )
     )
 
     por_pagina = 10
@@ -7262,14 +6826,17 @@ def resumen_fondo():
             saldos_actuales["ventas_sin_clasificar"]
         ),
         "salidas_historicas": valor_json_fondo(saldos_actuales["salidas"]),
+        "entradas_historicas": valor_json_fondo(saldos_actuales["entradas"]),
         "saldo_historico": valor_json_fondo(saldos_actuales["total"]),
         "ventas_periodo": valor_json_fondo(movimientos_periodo["ventas"]),
         "ventas_sin_clasificar_periodo": valor_json_fondo(
             movimientos_periodo["ventas_sin_clasificar"]
         ),
         "salidas_periodo": valor_json_fondo(movimientos_periodo["salidas"]),
+        "entradas_periodo": valor_json_fondo(movimientos_periodo["entradas"]),
         "saldo_periodo": valor_json_fondo(
-            movimientos_periodo["ventas"] -
+            movimientos_periodo["ventas"] +
+            movimientos_periodo["entradas"] -
             movimientos_periodo["salidas"]
         ),
         "efectivo_periodo": valor_json_fondo(saldos_al_cierre["efectivo"]),
@@ -7406,6 +6973,83 @@ def registrar_movimiento_fondo():
         "mensaje": "Salida registrada correctamente"
     })
 
+@app.route(
+    "/api/fondo/entradas",
+    methods=["POST"]
+)
+@roles_required("SuperAdmin", "Administrador")
+def registrar_entrada_fondo():
+
+    data = obtener_json_dict()
+    if data is None:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los datos de la entrada no son válidos"
+        }), 400
+
+    concepto = str(data.get("concepto", "")).strip()
+    categoria = str(data.get("categoria", "")).strip()
+    destino_fondo = str(data.get("destino_fondo", "")).strip()
+
+    if destino_fondo not in UBICACIONES_FONDO:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Selecciona Efectivo o Banco como destino de la entrada"
+        }), 400
+
+    try:
+        valor = parsear_decimal_fondo(
+            data.get("valor"),
+            "El valor",
+            minimo=CENTAVOS
+        )
+    except ValueError as exc:
+        return jsonify({
+            "ok": False,
+            "mensaje": str(exc)
+        }), 400
+
+    if not concepto:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Escribe el concepto de la entrada"
+        }), 400
+    if len(concepto) > 200:
+        return jsonify({
+            "ok": False,
+            "mensaje": "El concepto no puede superar 200 caracteres"
+        }), 400
+
+    if categoria not in CATEGORIAS_ENTRADA_FONDO:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Selecciona una categoría válida"
+        }), 400
+
+    bloquear_operacion_fondo()
+    db.session.add(EntradaFondo(
+        concepto=concepto,
+        categoria=categoria,
+        valor=float(valor),
+        destino_fondo=destino_fondo,
+        usuario_id=session["usuario_id"]
+    ))
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo registrar la entrada del Fondo")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo registrar la entrada. Inténtalo nuevamente."
+        }), 500
+
+    return jsonify({
+        "ok": True,
+        "mensaje": "Entrada registrada correctamente"
+    })
+
+
 @app.route("/api/fondo/movimientos")
 def listar_movimientos_fondo():
 
@@ -7450,6 +7094,7 @@ def listar_movimientos_fondo():
     ).strip()
     tipos_validos = (
         "Venta",
+        "Entrada manual",
         "Gasto de caja",
         "Salida manual",
         "Compra de inventario",
@@ -7623,6 +7268,20 @@ def listar_movimientos_fondo():
             literal(None, type_=db.Integer),
             literal(0.0),
             MovimientoFondo.valor,
+            literal("")
+        ),
+        consulta_movimiento(
+            EntradaFondo.id,
+            EntradaFondo.fecha,
+            literal("Entrada manual"),
+            EntradaFondo.concepto,
+            EntradaFondo.categoria,
+            literal("Aporte externo"),
+            EntradaFondo.destino_fondo,
+            EntradaFondo.usuario_id,
+            literal(None, type_=db.Integer),
+            EntradaFondo.valor,
+            literal(0.0),
             literal("")
         ),
         consulta_movimiento(
@@ -7807,6 +7466,7 @@ def listar_movimientos_fondo():
         "ok": True,
         "movimientos": resultado,
         "categorias": tuple(dict.fromkeys(
+            CATEGORIAS_ENTRADA_FONDO +
             CATEGORIAS_FONDO +
             CATEGORIAS_GASTO_CAJA +
             ("Ventas", "Inventario", "Transferencia", "Conciliación")
