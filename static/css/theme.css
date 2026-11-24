@@ -972,12 +972,24 @@ textarea.form-control {
     justify-content: flex-end;
 }
 
-.dashboard-caja-acciones [data-dashboard-new-account] {
+.dashboard-caja-acciones .dashboard-caja-principal {
     box-shadow: 0 4px 12px rgba(103, 8, 25, .16);
 }
 
-.dashboard-caja-acciones #botonAccionCaja {
+.dashboard-caja-acciones #botonCerrarCaja {
     min-width: 132px;
+}
+
+/* Caja cerrada: "Abrir caja" es la única acción, a todo el ancho. */
+.dashboard-caja-status[data-estado-caja="cerrada"] .dashboard-caja-acciones {
+    width: 100%;
+}
+
+.dashboard-caja-status[data-estado-caja="cerrada"] #botonAbrirCaja {
+    width: 100%;
+    min-height: 48px;
+    font-size: 1.05rem;
+    font-weight: 700;
 }
 
 .dashboard-caja-body #mensajeSinCuenta {

@@ -1992,31 +1992,65 @@ async function iniciar() {
     }
 }
 
+const TEXTO_SIN_CUENTA_POR_ESTADO = {
+    abierta: "Pulsa «Nueva cuenta» para empezar un pedido.",
+    cerrada: "Abre la caja para empezar a registrar cuentas.",
+    desconocida: "Abre la caja para empezar a registrar cuentas."
+};
+
+// Única fuente de verdad de las acciones de la caja. estado: "abierta",
+// "cerrada" o "desconocida" (no se pudo consultar). Cada botón declara en
+// data-acciones-caja el estado en el que se muestra; el resto se oculta.
+function aplicarEstadoCaja(estado) {
+
+    const estadoValido = Object.prototype.hasOwnProperty.call(
+        TEXTO_SIN_CUENTA_POR_ESTADO,
+        estado
+    )
+        ? estado
+        : "desconocida";
+
+    cajaAbierta = estadoValido === "abierta";
+
+    document.getElementById(
+        "estadoCajaPanel"
+    ).dataset.estadoCaja = estadoValido;
+
+    document.querySelectorAll("[data-acciones-caja]").forEach(boton => {
+        boton.hidden = boton.dataset.accionesCaja !== estadoValido;
+    });
+
+    document.getElementById(
+        "textoSinCuenta"
+    ).textContent = TEXTO_SIN_CUENTA_POR_ESTADO[estadoValido];
+}
+
 async function cargarCaja() {
-
-    const response =
-        await fetch(
-            "/api/caja"
-        );
-
-    const data =
-        await response.json();
 
     const contenedor =
         document.getElementById(
             "cajaContainer"
         );
 
-    const boton =
-        document.getElementById(
-            "botonAccionCaja"
+    let response;
+    let data;
+
+    try {
+        response = await fetch(
+            "/api/caja"
         );
+        data = await response.json();
+    } catch (error) {
+        console.error("No se pudo consultar la caja:", error);
+        response = { ok: false };
+        data = {};
+    }
 
     if (
         !response.ok ||
         data.ok === false
     ) {
-        cajaAbierta = false;
+        aplicarEstadoCaja("desconocida");
 
         contenedor.innerHTML = `
 
@@ -2028,16 +2062,12 @@ async function cargarCaja() {
 
         `;
 
-        boton.classList.add(
-            "d-none"
-        );
-
         return;
     }
 
-    cajaAbierta = Boolean(data.abierta);
-
     if (!data.abierta) {
+
+        aplicarEstadoCaja("cerrada");
 
         contenedor.innerHTML = `
 
@@ -2056,24 +2086,10 @@ async function cargarCaja() {
 
         `;
 
-        boton.classList.remove(
-            "d-none",
-            "btn-danger"
-        );
-
-        boton.classList.add(
-            "btn-success"
-        );
-
-        boton.textContent =
-            "Abrir caja";
-
-        boton.onclick =
-            mostrarModalAperturaCaja;
-
         return;
     }
 
+    aplicarEstadoCaja("abierta");
 
     contenedor.innerHTML = `
 
@@ -2102,22 +2118,6 @@ async function cargarCaja() {
         </div>
 
     `;
-
-    boton.classList.remove(
-        "d-none",
-        "btn-success"
-    );
-
-    boton.classList.add(
-        "btn-danger"
-    );
-
-    boton.textContent =
-        "Cerrar caja";
-
-    boton.onclick =
-        mostrarModalCierreCaja;
-
 }
 
 function mostrarModalAperturaCaja() {

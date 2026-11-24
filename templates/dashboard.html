@@ -1429,7 +1429,11 @@
 
     <div class="dashboard-caja-body">
 
-        <section class="card card-kpi mb-4 dashboard-caja-status">
+        <section
+            id="estadoCajaPanel"
+            class="card card-kpi mb-4 dashboard-caja-status"
+            data-estado-caja="desconocida"
+        >
 
     <div class="card-body">
 
@@ -1457,33 +1461,52 @@
             </div>
 
 
-            <!-- ACCIONES -->
+            <!-- ACCIONES: visibles según el estado de la caja
+                 (ver aplicarEstadoCaja en app.js). Ocultas hasta saberlo. -->
 
             <div class="d-flex flex-wrap gap-2 dashboard-caja-acciones">
 
                 <button
                     type="button"
-                    id="botonAccionCaja"
-                    class="btn btn-success"
+                    id="botonAbrirCaja"
+                    class="btn btn-dark dashboard-caja-principal"
+                    data-acciones-caja="cerrada"
                     onclick="mostrarModalAperturaCaja()"
+                    hidden
                 >
                     Abrir caja
                 </button>
 
                 <button
                     type="button"
+                    id="botonCerrarCaja"
+                    class="btn btn-danger"
+                    data-acciones-caja="abierta"
+                    onclick="mostrarModalCierreCaja()"
+                    hidden
+                >
+                    Cerrar caja
+                </button>
+
+                <button
+                    type="button"
                     id="botonGastoCaja"
                     class="btn btn-outline-danger"
+                    data-acciones-caja="abierta"
                     onclick="mostrarModalGastoCaja()"
+                    hidden
                 >
                     + Agregar gasto
                 </button>
 
                 <button
                     type="button"
-                    class="btn btn-dark"
+                    id="botonNuevaCuenta"
+                    class="btn btn-dark dashboard-caja-principal"
                     data-dashboard-new-account
+                    data-acciones-caja="abierta"
                     onclick="mostrarModalNuevaCuenta()"
+                    hidden
                 >
                     + Nueva cuenta
                 </button>
@@ -1517,8 +1540,8 @@
                 No hay cuentas abiertas
             </div>
 
-            <small>
-                Pulsa «Nueva cuenta» para empezar un pedido.
+            <small id="textoSinCuenta">
+                Abre la caja para empezar a registrar cuentas.
             </small>
 
         </div>
