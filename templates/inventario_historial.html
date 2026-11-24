@@ -6,6 +6,75 @@
 {{ "${:,.0f}".format(valor or 0).replace(",", "X").replace(".", ",").replace("X", ".") }} COP
 {%- endmacro %}
 
+{# Cantidad sin ".0" cuando es entera y con coma decimal. #}
+{% macro cantidad(valor) -%}
+{%- if valor is none -%}—
+{%- elif valor == valor|int -%}{{ valor|int }}
+{%- else -%}{{ ("%.3f"|format(valor)).rstrip("0").rstrip(".").replace(".", ",") }}
+{%- endif -%}
+{%- endmacro %}
+
+{# Variación de stock con signo y color (precio: sin variación de stock). #}
+{% macro variacion(movimiento) -%}
+{%- if movimiento.movimiento == "precio" -%}
+<span class="registro-variacion registro-variacion-neutra">—</span>
+{%- elif movimiento.variacion > 0 -%}
+<span class="registro-variacion registro-variacion-sube">+{{ cantidad(movimiento.variacion) }} {{ movimiento.unidad }}</span>
+{%- else -%}
+<span class="registro-variacion registro-variacion-baja">−{{ cantidad(-movimiento.variacion) }} {{ movimiento.unidad }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro tipo_movimiento(movimiento) -%}
+{%- set etiqueta = "Compra" if movimiento.tipo == "Entrada" else movimiento.tipo -%}
+{%- if movimiento.movimiento == "precio" -%}
+<span class="badge bg-warning text-dark">↔ {{ etiqueta }}</span>
+{%- elif movimiento.movimiento == "aumento" -%}
+<span class="badge bg-success">↑ {{ etiqueta }}</span>
+{%- else -%}
+<span class="badge bg-danger">↓ {{ etiqueta }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{# Resto de datos del movimiento: solo los que tienen valor. #}
+{% macro detalle_movimiento(movimiento) -%}
+<dl class="registro-datos">
+    {% if movimiento.categoria %}
+    <dt>Categoría</dt>
+    <dd>{{ movimiento.categoria }}</dd>
+    {% endif %}
+    {% if movimiento.stock_anterior is not none and movimiento.stock_nuevo is not none %}
+    <dt>Stock</dt>
+    <dd>
+        <del>{{ cantidad(movimiento.stock_anterior) }} {{ movimiento.unidad }}</del>
+        → <strong>{{ cantidad(movimiento.stock_nuevo) }} {{ movimiento.unidad }}</strong>
+    </dd>
+    {% endif %}
+    {% if movimiento.precio_unitario_anterior is not none and movimiento.precio_unitario_nuevo is not none %}
+    <dt>Precio unitario</dt>
+    <dd>
+        <del class="cb-money">{{ formato_cop(movimiento.precio_unitario_anterior) }}</del>
+        → <strong class="cb-money">{{ formato_cop(movimiento.precio_unitario_nuevo) }}</strong>
+    </dd>
+    {% endif %}
+    {% if movimiento.motivo %}
+    <dt>Motivo</dt>
+    <dd>{{ movimiento.motivo }}</dd>
+    {% endif %}
+</dl>
+{%- endmacro %}
+
+{% macro enlace_pagina(numero) -%}
+{{ url_for(
+    'historial_inventario',
+    pagina=numero,
+    categoria=categoria_actual,
+    movimiento=movimiento_actual
+) }}
+{%- endmacro %}
+
+{% set filtros_activos = (1 if categoria_actual else 0) + (1 if movimiento_actual else 0) %}
+
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>
         <h1 class="mb-1">🕘 Historial de cambios</h1>
@@ -24,12 +93,26 @@
 
 <div class="card card-kpi">
     <div class="card-body">
+        <button
+            type="button"
+            class="btn btn-outline-primary registros-boton-filtros"
+            data-alternar-filtros="panelFiltrosHistorial"
+            aria-expanded="false"
+            aria-controls="panelFiltrosHistorial"
+        >
+            Filtros
+            {% if filtros_activos %}
+            <span class="badge bg-dark ms-1">{{ filtros_activos }}</span>
+            {% endif %}
+        </button>
+
         <form
             method="get"
             action="{{ url_for('historial_inventario') }}"
-            class="row g-3 align-items-end mb-4"
+            id="panelFiltrosHistorial"
+            class="registros-filtros registros-filtros-formulario"
         >
-            <div class="col-12 col-md-5">
+            <div class="registros-filtro">
                 <label for="filtroCategoria" class="form-label">
                     Categoría
                 </label>
@@ -50,7 +133,7 @@
                 </select>
             </div>
 
-            <div class="col-12 col-md-5">
+            <div class="registros-filtro">
                 <label for="filtroMovimiento" class="form-label">
                     Tipo de cambio
                 </label>
@@ -81,7 +164,7 @@
                 </select>
             </div>
 
-            <div class="col-12 col-md-2 d-grid">
+            <div class="registros-filtro registros-filtro-boton">
                 <button type="submit" class="btn btn-dark">
                     Filtrar
                 </button>
@@ -96,81 +179,73 @@
         </div>
 
         {% if movimientos %}
-        <div class="table-responsive">
-            <table class="table table-hover align-middle">
+        <!-- Tablet y PC -->
+        <div class="table-responsive d-none d-md-block">
+            <table class="table table-hover align-middle registros-tabla">
                 <thead>
                     <tr>
                         <th>Fecha</th>
-                        <th>Producto</th>
-                        <th>Categoría</th>
-                        <th>Movimiento</th>
-                        <th class="text-end">Variación</th>
-                        <th>Detalle</th>
                         <th>Usuario</th>
+                        <th>Tipo</th>
+                        <th>Producto</th>
+                        <th class="text-end">Variación</th>
+                        <th class="registros-col-boton"><span class="visually-hidden">Detalle</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for movimiento in movimientos %}
                     <tr>
-                        <td class="text-nowrap">
+                        <td class="registros-col-fecha">
                             {{ movimiento.fecha.strftime("%d/%m/%Y %H:%M") }}
                         </td>
-                        <td><strong>{{ movimiento.producto }}</strong></td>
-                        <td>
-                            <span class="badge bg-light text-dark border">
-                                {{ movimiento.categoria }}
-                            </span>
-                        </td>
-                        <td>
-                            {% if movimiento.movimiento == "precio" %}
-                            <span class="badge bg-warning text-dark">
-                                ↔ {{ movimiento.tipo }}
-                            </span>
-                            {% elif movimiento.movimiento == "aumento" %}
-                            <span class="badge bg-success">
-                                ↑ {{ movimiento.tipo }}
-                            </span>
-                            {% else %}
-                            <span class="badge bg-danger">
-                                ↓ {{ movimiento.tipo }}
-                            </span>
-                            {% endif %}
-                        </td>
-                        <td class="text-end text-nowrap fw-semibold">
-                            {% if movimiento.movimiento == "precio" %}
-                            —
-                            {% else %}
-                                {% if movimiento.variacion > 0 %}+{% endif %}
-                                {{ movimiento.variacion }}
-                                {{ movimiento.unidad }}
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if movimiento.stock_anterior is not none %}
-                            <span class="small text-muted">
-                                {{ movimiento.stock_anterior }}
-                                → {{ movimiento.stock_nuevo }}
-                                {{ movimiento.unidad }}
-                            </span>
-                            <br>
-                            {% endif %}
-                            {% if movimiento.precio_unitario_anterior is not none
-                                and movimiento.precio_unitario_nuevo is not none %}
-                            <span class="small text-muted">
-                                Precio unitario:
-                                <span class="cb-money">{{ formato_cop(movimiento.precio_unitario_anterior) }}</span>
-                                → <span class="cb-money">{{ formato_cop(movimiento.precio_unitario_nuevo) }}</span>
-                            </span>
-                            <br>
-                            {% endif %}
-                            {{ movimiento.motivo }}
-                        </td>
                         <td>{{ movimiento.usuario }}</td>
+                        <td>{{ tipo_movimiento(movimiento) }}</td>
+                        <td class="registros-col-resumen"><strong>{{ movimiento.producto }}</strong></td>
+                        <td class="text-end">{{ variacion(movimiento) }}</td>
+                        <td class="registros-col-boton">
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-primary registro-ver-cambios"
+                                data-desplegar
+                                aria-expanded="false"
+                                aria-controls="historialFila{{ loop.index }}"
+                            >Ver detalle</button>
+                        </td>
+                    </tr>
+                    <tr class="registros-fila-detalle" id="historialFila{{ loop.index }}" hidden>
+                        <td colspan="6">{{ detalle_movimiento(movimiento) }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
+
+        <!-- Móvil -->
+        <ul class="registros-tarjetas d-md-none" aria-label="Movimientos de bodega">
+            {% for movimiento in movimientos %}
+            <li class="registro-tarjeta">
+                <div class="registro-linea">
+                    <strong class="registro-titulo">{{ movimiento.producto }}</strong>
+                    {{ variacion(movimiento) }}
+                </div>
+                <div class="registro-meta">
+                    {{ tipo_movimiento(movimiento) }}
+                    <span>{{ movimiento.fecha.strftime("%d/%m/%Y %H:%M") }}</span>
+                    · <span class="registro-usuario">{{ movimiento.usuario }}</span>
+                </div>
+                <button
+                    type="button"
+                    class="btn btn-sm btn-outline-primary registro-ver-cambios"
+                    data-desplegar
+                    aria-expanded="false"
+                    aria-controls="historialTarjeta{{ loop.index }}"
+                >Ver detalle</button>
+                <div class="registro-detalle" id="historialTarjeta{{ loop.index }}" hidden>
+                    {{ detalle_movimiento(movimiento) }}
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
         {% else %}
         <div class="text-center text-muted py-5">
             <div class="fs-1 mb-3">📋</div>
@@ -179,54 +254,75 @@
         {% endif %}
 
         {% if total_paginas > 1 %}
-        <nav class="mt-4" aria-label="Páginas del historial de cambios">
+        <!-- Tablet y PC: actual ± 2, primera y última -->
+        <nav class="mt-4 paginacion-numeros" aria-label="Páginas del historial de cambios">
             <ul class="pagination justify-content-center flex-wrap mb-2">
                 <li class="page-item {% if pagina_actual == 1 %}disabled{% endif %}">
-                    <a
-                        class="page-link"
-                        href="{{ url_for(
-                            'historial_inventario',
-                            pagina=pagina_actual - 1,
-                            categoria=categoria_actual,
-                            movimiento=movimiento_actual
-                        ) }}"
-                        aria-label="Página anterior"
-                    >«</a>
+                    <a class="page-link" href="{{ enlace_pagina(pagina_actual - 1) }}">‹ Anterior</a>
                 </li>
+                {% set ns = namespace(anterior=0) %}
                 {% for numero in range(1, total_paginas + 1) %}
+                {% if numero == 1 or numero == total_paginas or (numero - pagina_actual)|abs <= 2 %}
+                {% if ns.anterior and numero - ns.anterior > 1 %}
+                <li class="page-item disabled"><span class="page-link">…</span></li>
+                {% endif %}
                 <li class="page-item {% if numero == pagina_actual %}active{% endif %}">
                     <a
                         class="page-link"
-                        href="{{ url_for(
-                            'historial_inventario',
-                            pagina=numero,
-                            categoria=categoria_actual,
-                            movimiento=movimiento_actual
-                        ) }}"
+                        href="{{ enlace_pagina(numero) }}"
+                        {% if numero == pagina_actual %}aria-current="page"{% endif %}
                     >{{ numero }}</a>
                 </li>
+                {% set ns.anterior = numero %}
+                {% endif %}
                 {% endfor %}
                 <li class="page-item {% if pagina_actual == total_paginas %}disabled{% endif %}">
-                    <a
-                        class="page-link"
-                        href="{{ url_for(
-                            'historial_inventario',
-                            pagina=pagina_actual + 1,
-                            categoria=categoria_actual,
-                            movimiento=movimiento_actual
-                        ) }}"
-                        aria-label="Página siguiente"
-                    >»</a>
+                    <a class="page-link" href="{{ enlace_pagina(pagina_actual + 1) }}">Siguiente ›</a>
                 </li>
             </ul>
         </nav>
+
+        <!-- Móvil -->
+        <nav class="mt-4 paginacion-compacta" aria-label="Páginas del historial de cambios">
+            <a
+                class="btn btn-sm btn-outline-primary {% if pagina_actual == 1 %}disabled{% endif %}"
+                {% if pagina_actual == 1 %}aria-disabled="true" tabindex="-1"{% endif %}
+                href="{{ enlace_pagina(pagina_actual - 1) }}"
+            >‹ Anterior</a>
+            <span class="paginacion-compacta-posicion">{{ pagina_actual }} de {{ total_paginas }}</span>
+            <a
+                class="btn btn-sm btn-outline-primary {% if pagina_actual == total_paginas %}disabled{% endif %}"
+                {% if pagina_actual == total_paginas %}aria-disabled="true" tabindex="-1"{% endif %}
+                href="{{ enlace_pagina(pagina_actual + 1) }}"
+            >Siguiente ›</a>
+        </nav>
         {% endif %}
 
-        <p class="text-center text-muted small mb-0">
-            Página {{ pagina_actual }} de {{ total_paginas }}
-            · Máximo 10 cambios por página
+        <p class="text-center text-muted small mb-0 mt-2">
+            Máximo 10 cambios por página
         </p>
     </div>
 </div>
+
+<script>
+document.querySelectorAll("[data-desplegar]").forEach(boton => {
+    boton.addEventListener("click", () => {
+        const panel = document.getElementById(boton.getAttribute("aria-controls"));
+        const abrir = panel.hidden;
+        panel.hidden = !abrir;
+        boton.setAttribute("aria-expanded", String(abrir));
+        boton.textContent = abrir ? "Ocultar detalle" : "Ver detalle";
+    });
+});
+
+document.querySelectorAll("[data-alternar-filtros]").forEach(boton => {
+    boton.addEventListener("click", () => {
+        const panel = document.getElementById(boton.dataset.alternarFiltros);
+        const abrir = !panel.classList.contains("abierto");
+        panel.classList.toggle("abierto", abrir);
+        boton.setAttribute("aria-expanded", String(abrir));
+    });
+});
+</script>
 
 {% endblock %}

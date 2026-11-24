@@ -3100,3 +3100,290 @@ textarea.form-control {
         width: 100%;
     }
 }
+
+/* ---------- Registros: Auditoría e Historial de inventario ---------- */
+
+.registros-boton-filtros {
+    display: none;
+}
+
+.registros-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+    margin-bottom: 18px;
+}
+
+.registros-filtro {
+    min-width: 0;
+    flex: 0 1 18rem;
+}
+
+.registros-filtro .form-label {
+    margin-bottom: 4px;
+    color: var(--brand-muted);
+    font-size: .85rem;
+    font-weight: 600;
+}
+
+.registros-filtro-boton {
+    flex: 0 0 auto;
+}
+
+.registros-filtro-boton .btn,
+.registros-filtro .form-select {
+    min-height: 44px;
+}
+
+/* Tabla: solo columnas principales; el resto al desplegar la fila. */
+.registros-tabla th,
+.registros-tabla td {
+    white-space: normal;
+}
+
+.registros-tabla td .badge,
+.registros-tabla td .registro-variacion,
+.registros-tabla .registro-ver-cambios {
+    white-space: nowrap;
+}
+
+@media (max-width: 1199.98px) {
+    .registros-tabla th,
+    .registros-tabla td {
+        padding-right: .45rem;
+        padding-left: .45rem;
+    }
+}
+
+.registros-tabla td.registros-col-fecha {
+    font-size: .85rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.registros-tabla td.registros-col-resumen {
+    min-width: 10rem;
+    overflow-wrap: break-word;
+}
+
+.registros-tabla td.registros-col-resumen .registro-motivo-texto {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.registros-tabla .registros-col-boton {
+    width: 1%;
+    text-align: right;
+}
+
+.registros-fila-detalle > td {
+    background: #fbf6f4;
+    white-space: normal !important;
+}
+
+.registro-detalle-motivo {
+    margin-bottom: 6px;
+    color: var(--brand-muted);
+    font-size: .9rem;
+    overflow-wrap: anywhere;
+}
+
+/* Comparación "campo: antes → después". */
+.registro-cambios {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    font-size: .9rem;
+    list-style: none;
+    overflow-wrap: anywhere;
+}
+
+.registro-cambio-campo {
+    color: var(--brand-muted);
+    font-weight: 600;
+}
+
+.registro-cambios del,
+.registro-datos del {
+    color: #8c7f7a;
+}
+
+.registro-datos {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 3px 12px;
+    margin: 0;
+    font-size: .9rem;
+}
+
+.registro-datos dt {
+    color: var(--brand-muted);
+    font-weight: 600;
+}
+
+.registro-datos dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.registro-variacion {
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.registro-variacion-sube {
+    color: #146c43;
+}
+
+.registro-variacion-baja {
+    color: #b42332;
+}
+
+.registro-variacion-neutra {
+    color: var(--brand-muted);
+}
+
+/* Tarjetas (móvil). */
+.registros-tarjetas {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.registro-tarjeta {
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--brand-line);
+    border-radius: var(--brand-radius-sm);
+    background: var(--brand-surface);
+}
+
+.registro-linea {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.registro-titulo {
+    min-width: 0;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.registro-fecha {
+    flex-shrink: 0;
+    color: var(--brand-muted);
+    font-size: .8rem;
+    white-space: nowrap;
+}
+
+.registro-meta {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+    margin-top: 3px;
+    color: var(--brand-muted);
+    font-size: .85rem;
+}
+
+.registro-usuario {
+    font-weight: 600;
+}
+
+.registro-motivo {
+    min-width: 0;
+    flex: 1 1 12rem;
+}
+
+.registro-motivo-texto {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+}
+
+.registro-motivo.abierto .registro-motivo-texto {
+    display: block;
+}
+
+.registro-motivo-mas {
+    font-size: .8rem;
+    vertical-align: baseline;
+}
+
+.registro-tarjeta .registro-ver-cambios {
+    min-height: 36px;
+    margin-top: 8px;
+}
+
+.registro-detalle {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--brand-line);
+}
+
+/* Paginación compacta en todos los tamaños (Auditoría). */
+.registros-paginacion {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.registros-paginacion .btn {
+    min-height: 44px;
+}
+
+.registros-paginacion .btn:disabled {
+    border-color: var(--brand-line);
+    color: var(--brand-muted);
+    opacity: .6;
+}
+
+.registros-paginacion-posicion {
+    color: var(--brand-muted);
+    font-size: .9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767.98px) {
+    .registros-boton-filtros {
+        display: inline-flex;
+        min-height: 44px;
+        align-items: center;
+        margin-bottom: 10px;
+    }
+
+    .registros-filtros {
+        display: none;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .registros-filtros.abierto {
+        display: flex;
+    }
+
+    .registros-filtro {
+        flex-basis: auto;
+    }
+
+    .registros-filtro-boton .btn {
+        width: 100%;
+    }
+}

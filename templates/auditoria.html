@@ -13,8 +13,20 @@
 <div class="card card-kpi">
     <div class="card-body">
         <div id="mensajeAuditoria" class="alert d-none" role="alert"></div>
-        <div class="row g-3 align-items-end mb-4">
-            <div class="col-12 col-md-6 col-lg-4">
+
+        <button
+            type="button"
+            class="btn btn-outline-primary registros-boton-filtros"
+            id="botonFiltrosAuditoria"
+            aria-expanded="false"
+            aria-controls="panelFiltrosAuditoria"
+        >
+            Filtros
+            <span id="contadorFiltrosAuditoria" class="badge bg-dark ms-1 d-none">0</span>
+        </button>
+
+        <div id="panelFiltrosAuditoria" class="registros-filtros">
+            <div class="registros-filtro">
                 <label for="filtroAdministrador" class="form-label">
                     Mostrar cambios de
                 </label>
@@ -24,30 +36,36 @@
                 </select>
             </div>
         </div>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle">
+
+        <!-- Tablet y PC -->
+        <div class="table-responsive d-none d-md-block">
+            <table class="table table-hover align-middle registros-tabla">
                 <thead>
                     <tr>
                         <th>Fecha</th>
                         <th>Usuario</th>
-                        <th>Entidad</th>
-                        <th>Registro</th>
                         <th>Acción</th>
-                        <th>Valores anteriores</th>
-                        <th>Valores nuevos</th>
-                        <th>Motivo</th>
+                        <th>Resumen</th>
+                        <th class="registros-col-boton"><span class="visually-hidden">Cambios</span></th>
                     </tr>
                 </thead>
                 <tbody id="tablaAuditoria">
-                    <tr><td colspan="8" class="text-center text-muted">Cargando auditoría...</td></tr>
+                    <tr><td colspan="5" class="text-center text-muted">Cargando auditoría...</td></tr>
                 </tbody>
             </table>
         </div>
-        <nav class="d-flex justify-content-between align-items-center gap-2 mt-3" aria-label="Paginación de auditoría">
-            <button type="button" class="btn btn-outline-secondary" id="auditoriaAnterior">Anterior</button>
-            <span class="small text-muted" id="resumenAuditoria"></span>
-            <button type="button" class="btn btn-outline-secondary" id="auditoriaSiguiente">Siguiente</button>
+
+        <!-- Móvil -->
+        <ul id="tarjetasAuditoria" class="registros-tarjetas d-md-none" aria-label="Cambios auditados">
+            <li class="text-center text-muted py-4">Cargando auditoría...</li>
+        </ul>
+
+        <nav class="registros-paginacion mt-3" aria-label="Paginación de auditoría">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="auditoriaAnterior">‹ Anterior</button>
+            <span class="registros-paginacion-posicion" id="posicionAuditoria"></span>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="auditoriaSiguiente">Siguiente ›</button>
         </nav>
+        <div class="text-center text-muted small mt-2" id="resumenAuditoria"></div>
     </div>
 </div>
 
@@ -55,6 +73,482 @@
 let paginaAuditoria = 1;
 let totalPaginasAuditoria = 1;
 let administradorAuditoria = "all";
+let indiceRegistroAuditoria = 0;
+
+// ---------- Presentación de un registro (funciones puras) ----------
+
+const VERBOS_AUDITORIA = {
+    crear: "Creó",
+    editar: "Editó",
+    eliminar: "Eliminó",
+    activar: "Activó",
+    desactivar: "Desactivó",
+    ajustar: "Ajustó",
+    abrir: "Abrió",
+    cerrar: "Cerró",
+    restablecer_password: "Cambió la contraseña de",
+    anular_cobro: "Anuló",
+    corregir_medios_pago: "Corrigió el pago de"
+};
+
+const ENTIDADES_AUDITORIA = {
+    producto: "producto",
+    inventario: "artículo de inventario",
+    usuario: "usuario",
+    cuenta: "cuenta",
+    caja: "caja"
+};
+
+const ETIQUETAS_CAMPO_AUDITORIA = {
+    nombre: "Nombre",
+    usuario: "Usuario",
+    rol: "Rol",
+    activo: "Activo",
+    archivado: "Archivado",
+    precio: "Precio",
+    categoria: "Categoría",
+    imagen_url: "Imagen",
+    unidad: "Unidad",
+    stock: "Stock",
+    precio_unitario: "Precio unitario",
+    estado: "Estado",
+    total: "Total",
+    caja_id: "Caja",
+    pago_efectivo: "Pago en efectivo",
+    pago_transferencia: "Pago por transferencia",
+    pago_tarjeta: "Pago con tarjeta",
+    metodo_pago: "Método de pago",
+    efectivo_recibido: "Efectivo recibido",
+    cambio_devuelto: "Cambio devuelto",
+    fecha_anulacion: "Fecha de anulación",
+    anulada_por_id: "Anulada por (usuario #)",
+    caja_diferencia: "Diferencia de la caja",
+    password: "Contraseña",
+    desglose_efectivo: "Desglose de efectivo",
+    apertura: "Apertura",
+    cierre_real: "Cierre contado"
+};
+
+const CAMPOS_DINERO_AUDITORIA =
+    /^(precio|precio_unitario|total|valor|monto|importe|apertura|cierre|pago_|efectivo|cambio|diferencia|caja_diferencia|saldo)/;
+
+const FECHA_ISO_AUDITORIA =
+    /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?$/;
+
+
+function formatoPesosAuditoria(valor) {
+    return new Intl.NumberFormat("es-CO", {
+        style: "currency",
+        currency: "COP",
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0
+    }).format(Number(valor));
+}
+
+
+// Las fechas se guardan sin zona horaria (hora del negocio): se leen tal
+// cual, sin convertirlas, y se muestran siempre en español de Colombia.
+function fechaLocalAuditoria(texto) {
+    const partes = FECHA_ISO_AUDITORIA.exec(String(texto || ""));
+    if (!partes) {
+        return null;
+    }
+    const [, anio, mes, dia, hora = "0", minuto = "0", segundo = "0"] = partes;
+    return new Date(
+        Number(anio), Number(mes) - 1, Number(dia),
+        Number(hora), Number(minuto), Number(segundo)
+    );
+}
+
+
+function fechaCompletaAuditoria(texto) {
+    const fecha = fechaLocalAuditoria(texto);
+    if (!fecha) {
+        return String(texto ?? "");
+    }
+    return fecha.toLocaleString("es-CO", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true
+    });
+}
+
+
+// "hace 2 h" si es de hoy; si no, fecha corta ("24 nov 2026").
+function fechaRelativaAuditoria(texto, ahora = new Date()) {
+    const fecha = fechaLocalAuditoria(texto);
+    if (!fecha) {
+        return String(texto ?? "");
+    }
+    const mismoDia =
+        fecha.getFullYear() === ahora.getFullYear() &&
+        fecha.getMonth() === ahora.getMonth() &&
+        fecha.getDate() === ahora.getDate();
+    if (mismoDia) {
+        const minutos = Math.max(0, Math.floor((ahora - fecha) / 60000));
+        if (minutos < 1) {
+            return "hace un momento";
+        }
+        if (minutos < 60) {
+            return `hace ${minutos} min`;
+        }
+        return `hace ${Math.floor(minutos / 60)} h`;
+    }
+    return fecha.toLocaleDateString("es-CO", {
+        day: "numeric",
+        month: "short",
+        year: "numeric"
+    }).replace(/\./g, "").replace(/ de /g, " ");
+}
+
+
+function etiquetaCampoAuditoria(clave) {
+    if (ETIQUETAS_CAMPO_AUDITORIA[clave]) {
+        return ETIQUETAS_CAMPO_AUDITORIA[clave];
+    }
+    const texto = String(clave).replace(/_/g, " ");
+    return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+
+function esDineroAuditoria(clave) {
+    return CAMPOS_DINERO_AUDITORIA.test(String(clave)) &&
+        !/(_id|metodo|recibido_id)$/.test(String(clave));
+}
+
+
+// Valor legible: pesos, Sí/No, fechas en español y objetos (por ejemplo,
+// un desglose de billetes "4 × $100.000") en lugar de JSON crudo.
+function formatearValorAuditoria(clave, valor) {
+    if (valor === null || valor === undefined || valor === "") {
+        return "—";
+    }
+    if (typeof valor === "boolean") {
+        return valor ? "Sí" : "No";
+    }
+    if (Array.isArray(valor)) {
+        return valor.length
+            ? valor.map(item => formatearValorAuditoria(clave, item)).join(", ")
+            : "—";
+    }
+    if (typeof valor === "object") {
+        const entradas = Object.entries(valor);
+        if (!entradas.length) {
+            return "—";
+        }
+        const esDesglose = entradas.every(
+            ([denominacion, cantidad]) =>
+                /^\d+(\.\d+)?$/.test(denominacion) && Number.isFinite(Number(cantidad))
+        );
+        if (esDesglose) {
+            const usadas = entradas
+                .filter(([, cantidad]) => Number(cantidad) > 0)
+                .sort((a, b) => Number(b[0]) - Number(a[0]));
+            if (!usadas.length) {
+                return "Sin billetes ni monedas";
+            }
+            const total = usadas.reduce(
+                (suma, [denominacion, cantidad]) => suma + Number(denominacion) * Number(cantidad),
+                0
+            );
+            return usadas
+                .map(([denominacion, cantidad]) =>
+                    `${cantidad} × ${formatoPesosAuditoria(denominacion)}`)
+                .join(", ") + ` (total ${formatoPesosAuditoria(total)})`;
+        }
+        return entradas
+            .map(([subclave, subvalor]) =>
+                `${etiquetaCampoAuditoria(subclave)}: ${formatearValorAuditoria(subclave, subvalor)}`)
+            .join(" · ");
+    }
+    if (typeof valor === "number" || (typeof valor === "string" && /^-?\d+(\.\d+)?$/.test(valor))) {
+        if (esDineroAuditoria(clave)) {
+            return formatoPesosAuditoria(valor);
+        }
+        return Number(valor).toLocaleString("es-CO", {maximumFractionDigits: 2});
+    }
+    if (typeof valor === "string" && FECHA_ISO_AUDITORIA.test(valor)) {
+        return fechaCompletaAuditoria(valor);
+    }
+    return String(valor);
+}
+
+
+function mismoValorAuditoria(a, b) {
+    return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+
+// Solo lo que cambió. Con valores anteriores y nuevos: los campos que
+// difieren y los que solo existen después. Al crear (sin anteriores) o
+// eliminar (sin nuevos) se muestra todo lo registrado.
+function cambiosAuditoria(anteriores, nuevos) {
+    const antes = anteriores && typeof anteriores === "object" ? anteriores : null;
+    const despues = nuevos && typeof nuevos === "object" ? nuevos : null;
+    const cambios = [];
+
+    if (antes && despues) {
+        Object.keys(despues).forEach(clave => {
+            const existia = Object.prototype.hasOwnProperty.call(antes, clave);
+            if (!existia || !mismoValorAuditoria(antes[clave], despues[clave])) {
+                cambios.push({
+                    clave,
+                    etiqueta: etiquetaCampoAuditoria(clave),
+                    tipo: existia ? "cambio" : "nuevo",
+                    antes: existia ? formatearValorAuditoria(clave, antes[clave]) : null,
+                    despues: formatearValorAuditoria(clave, despues[clave])
+                });
+            }
+        });
+        return cambios;
+    }
+
+    if (despues) {
+        return Object.keys(despues).map(clave => ({
+            clave,
+            etiqueta: etiquetaCampoAuditoria(clave),
+            tipo: "nuevo",
+            antes: null,
+            despues: formatearValorAuditoria(clave, despues[clave])
+        }));
+    }
+
+    if (antes) {
+        return Object.keys(antes).map(clave => ({
+            clave,
+            etiqueta: etiquetaCampoAuditoria(clave),
+            tipo: "eliminado",
+            antes: formatearValorAuditoria(clave, antes[clave]),
+            despues: null
+        }));
+    }
+
+    return cambios;
+}
+
+
+function fraseAuditoria(registro) {
+    const verbo = VERBOS_AUDITORIA[registro.accion];
+    const entidad =
+        ENTIDADES_AUDITORIA[registro.entidad] ||
+        String(registro.entidad || "registro").replace(/_/g, " ");
+    const referencia = registro.entidad_id ? ` #${registro.entidad_id}` : "";
+    if (verbo) {
+        return `${verbo} ${entidad}${referencia}`;
+    }
+    const accion = String(registro.accion || "Cambio").replace(/_/g, " ");
+    return `${accion.charAt(0).toUpperCase()}${accion.slice(1)} ${entidad}${referencia}`;
+}
+
+
+function resumenCambiosAuditoria(cambios) {
+    if (!cambios.length) {
+        return "Sin cambios de valores";
+    }
+    const nombres = cambios.slice(0, 3).map(cambio => cambio.etiqueta.toLowerCase());
+    const resto = cambios.length - nombres.length;
+    return nombres.join(", ") + (resto > 0 ? ` y ${resto} más` : "");
+}
+
+
+// ---------- Pintado: tabla (tablet/PC) y tarjetas (móvil) con los mismos datos ----------
+
+function crearComparacionAuditoria(cambios) {
+    if (!cambios.length) {
+        const vacio = document.createElement("p");
+        vacio.className = "text-muted small mb-0";
+        vacio.textContent = "No se registraron valores para este cambio.";
+        return vacio;
+    }
+    const lista = document.createElement("ul");
+    lista.className = "registro-cambios";
+    cambios.forEach(cambio => {
+        const elemento = document.createElement("li");
+        const campo = document.createElement("span");
+        campo.className = "registro-cambio-campo";
+        campo.textContent = `${cambio.etiqueta}:`;
+        elemento.append(campo, " ");
+        if (cambio.antes !== null) {
+            const antes = document.createElement("del");
+            antes.textContent = cambio.antes;
+            elemento.appendChild(antes);
+        }
+        if (cambio.antes !== null && cambio.despues !== null) {
+            elemento.append(" → ");
+        }
+        if (cambio.despues !== null) {
+            const despues = document.createElement("strong");
+            despues.textContent = cambio.despues;
+            elemento.appendChild(despues);
+        }
+        lista.appendChild(elemento);
+    });
+    return lista;
+}
+
+
+function crearBotonCambiosAuditoria(panel) {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "btn btn-sm btn-outline-primary registro-ver-cambios";
+    boton.textContent = "Ver cambios";
+    boton.setAttribute("aria-expanded", "false");
+    boton.setAttribute("aria-controls", panel.id);
+    boton.addEventListener("click", () => {
+        const abrir = panel.hidden;
+        panel.hidden = !abrir;
+        boton.setAttribute("aria-expanded", String(abrir));
+        boton.textContent = abrir ? "Ocultar cambios" : "Ver cambios";
+    });
+    return boton;
+}
+
+
+function crearMotivoAuditoria(motivo, conBotonVerMas) {
+    const contenedor = document.createElement("span");
+    contenedor.className = "registro-motivo";
+    const texto = document.createElement("span");
+    texto.className = "registro-motivo-texto";
+    texto.textContent = motivo;
+    contenedor.appendChild(texto);
+    if (conBotonVerMas && motivo.length > 80) {
+        const verMas = document.createElement("button");
+        verMas.type = "button";
+        verMas.className = "btn btn-link btn-sm p-0 registro-motivo-mas";
+        verMas.textContent = "Ver más";
+        verMas.setAttribute("aria-expanded", "false");
+        verMas.addEventListener("click", () => {
+            const abierto = contenedor.classList.toggle("abierto");
+            verMas.textContent = abierto ? "Ver menos" : "Ver más";
+            verMas.setAttribute("aria-expanded", String(abierto));
+        });
+        contenedor.appendChild(verMas);
+    }
+    return contenedor;
+}
+
+
+function crearFilasAuditoria(registro, cambios) {
+    const id = `auditoriaDetalleFila${++indiceRegistroAuditoria}`;
+    const fila = document.createElement("tr");
+
+    const fecha = document.createElement("td");
+    fecha.className = "registros-col-fecha";
+    fecha.textContent = fechaCompletaAuditoria(registro.fecha);
+
+    const usuario = document.createElement("td");
+    usuario.textContent = registro.usuario;
+
+    const accion = document.createElement("td");
+    const frase = document.createElement("strong");
+    frase.textContent = fraseAuditoria(registro);
+    accion.appendChild(frase);
+
+    const resumen = document.createElement("td");
+    resumen.className = "registros-col-resumen";
+    if (registro.motivo) {
+        resumen.appendChild(crearMotivoAuditoria(registro.motivo, false));
+    } else {
+        resumen.textContent = resumenCambiosAuditoria(cambios);
+        resumen.classList.add("text-muted");
+    }
+
+    const filaDetalle = document.createElement("tr");
+    filaDetalle.className = "registros-fila-detalle";
+    filaDetalle.id = id;
+    filaDetalle.hidden = true;
+    const detalle = document.createElement("td");
+    detalle.colSpan = 5;
+    if (registro.motivo) {
+        const motivo = document.createElement("p");
+        motivo.className = "registro-detalle-motivo";
+        motivo.textContent = `Motivo: ${registro.motivo}`;
+        detalle.appendChild(motivo);
+    }
+    detalle.appendChild(crearComparacionAuditoria(cambios));
+    filaDetalle.appendChild(detalle);
+
+    const celdaBoton = document.createElement("td");
+    celdaBoton.className = "registros-col-boton";
+    celdaBoton.appendChild(crearBotonCambiosAuditoria(filaDetalle));
+
+    fila.append(fecha, usuario, accion, resumen, celdaBoton);
+    return [fila, filaDetalle];
+}
+
+
+function crearTarjetaAuditoria(registro, cambios, ahora) {
+    const id = `auditoriaDetalleTarjeta${++indiceRegistroAuditoria}`;
+    const tarjeta = document.createElement("li");
+    tarjeta.className = "registro-tarjeta";
+
+    const linea = document.createElement("div");
+    linea.className = "registro-linea";
+    const frase = document.createElement("strong");
+    frase.className = "registro-titulo";
+    frase.textContent = fraseAuditoria(registro);
+    const fecha = document.createElement("time");
+    fecha.className = "registro-fecha";
+    fecha.dateTime = registro.fecha;
+    fecha.title = fechaCompletaAuditoria(registro.fecha);
+    fecha.textContent = fechaRelativaAuditoria(registro.fecha, ahora);
+    linea.append(frase, fecha);
+
+    const meta = document.createElement("div");
+    meta.className = "registro-meta";
+    const usuario = document.createElement("span");
+    usuario.className = "registro-usuario";
+    usuario.textContent = registro.usuario;
+    meta.appendChild(usuario);
+    if (registro.motivo) {
+        meta.append(" · ", crearMotivoAuditoria(registro.motivo, true));
+    }
+
+    const panel = document.createElement("div");
+    panel.className = "registro-detalle";
+    panel.id = id;
+    panel.hidden = true;
+    panel.appendChild(crearComparacionAuditoria(cambios));
+
+    tarjeta.append(linea, meta, crearBotonCambiosAuditoria(panel), panel);
+    return tarjeta;
+}
+
+
+function renderizarAuditoria(registros) {
+    const tabla = document.getElementById("tablaAuditoria");
+    const tarjetas = document.getElementById("tarjetasAuditoria");
+    const ahora = new Date();
+    const filas = [];
+    const elementos = [];
+
+    registros.forEach(registro => {
+        const cambios = cambiosAuditoria(registro.anteriores, registro.nuevos);
+        filas.push(...crearFilasAuditoria(registro, cambios));
+        elementos.push(crearTarjetaAuditoria(registro, cambios, ahora));
+    });
+
+    if (!registros.length) {
+        const fila = document.createElement("tr");
+        const celda = document.createElement("td");
+        celda.colSpan = 5;
+        celda.className = "text-center text-muted";
+        celda.textContent = "Todavía no hay cambios auditados.";
+        fila.appendChild(celda);
+        filas.push(fila);
+        const vacio = document.createElement("li");
+        vacio.className = "text-center text-muted py-4";
+        vacio.textContent = "Todavía no hay cambios auditados.";
+        elementos.push(vacio);
+    }
+
+    tabla.replaceChildren(...filas);
+    tarjetas.replaceChildren(...elementos);
+}
+
 
 function cargarOpcionesAdministradores(administradores) {
     const filtro = document.getElementById("filtroAdministrador");
@@ -74,10 +568,19 @@ function cargarOpcionesAdministradores(administradores) {
     filtro.value = administradorAuditoria;
 }
 
+
+function actualizarContadorFiltrosAuditoria() {
+    const activos = administradorAuditoria === "all" ? 0 : 1;
+    const contador = document.getElementById("contadorFiltrosAuditoria");
+    contador.textContent = String(activos);
+    contador.classList.toggle("d-none", activos === 0);
+}
+
+
 async function cargarAuditoria(pagina) {
     const mensaje = document.getElementById("mensajeAuditoria");
-    const tabla = document.getElementById("tablaAuditoria");
     mensaje.classList.add("d-none");
+    actualizarContadorFiltrosAuditoria();
     try {
         const parametros = new URLSearchParams({
             pagina: String(pagina),
@@ -93,37 +596,10 @@ async function cargarAuditoria(pagina) {
         cargarOpcionesAdministradores(resultado.administradores);
         paginaAuditoria = resultado.paginacion.pagina_actual;
         totalPaginasAuditoria = resultado.paginacion.total_paginas;
-        tabla.replaceChildren();
-        for (const registro of resultado.registros) {
-            const fila = document.createElement("tr");
-            const valores = [
-                new Date(registro.fecha).toLocaleString(),
-                registro.usuario,
-                registro.entidad,
-                registro.entidad_id,
-                registro.accion,
-                JSON.stringify(registro.anteriores ?? {}, null, 2),
-                JSON.stringify(registro.nuevos ?? {}, null, 2),
-                registro.motivo || ""
-            ];
-            for (const valor of valores) {
-                const celda = document.createElement("td");
-                celda.textContent = valor;
-                fila.appendChild(celda);
-            }
-            tabla.appendChild(fila);
-        }
-        if (!resultado.registros.length) {
-            const fila = document.createElement("tr");
-            const celda = document.createElement("td");
-            celda.colSpan = 8;
-            celda.className = "text-center text-muted";
-            celda.textContent = "Todavía no hay cambios auditados.";
-            fila.appendChild(celda);
-            tabla.appendChild(fila);
-        }
+        renderizarAuditoria(resultado.registros);
+        document.getElementById("posicionAuditoria").textContent =
+            `${paginaAuditoria} de ${totalPaginasAuditoria}`;
         document.getElementById("resumenAuditoria").textContent =
-            `Página ${paginaAuditoria} de ${totalPaginasAuditoria} · ` +
             `${resultado.paginacion.total_registros} cambios`;
         document.getElementById("auditoriaAnterior").disabled =
             paginaAuditoria <= 1;
@@ -133,10 +609,20 @@ async function cargarAuditoria(pagina) {
         console.error("No se pudo cargar la auditoría:", error);
         mensaje.textContent = error.message;
         mensaje.classList.remove("d-none");
-        tabla.replaceChildren();
+        document.getElementById("tablaAuditoria").replaceChildren();
+        document.getElementById("tarjetasAuditoria").replaceChildren();
     }
 }
 
+document.getElementById("botonFiltrosAuditoria").addEventListener(
+    "click",
+    evento => {
+        const panel = document.getElementById("panelFiltrosAuditoria");
+        const abrir = !panel.classList.contains("abierto");
+        panel.classList.toggle("abierto", abrir);
+        evento.currentTarget.setAttribute("aria-expanded", String(abrir));
+    }
+);
 document.getElementById("filtroAdministrador").addEventListener(
     "change",
     evento => {
