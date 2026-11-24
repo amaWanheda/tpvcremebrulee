@@ -5,6 +5,78 @@
 {% macro formato_cop(valor) -%}
 {{ "{:,.0f}".format(valor or 0).replace(",", "X").replace(".", ",").replace("X", ".") }} COP
 {%- endmacro %}
+
+{# Menú ⋮ de un artículo: el mismo en la tabla y en las tarjetas. #}
+{% macro menu_acciones_inventario(item) -%}
+<div class="dropdown cb-actions-dropdown">
+    <button
+        type="button"
+        class="btn btn-sm btn-outline-primary cb-actions-toggle"
+        data-bs-toggle="dropdown"
+        data-bs-boundary="viewport"
+        aria-label="Acciones de {{ item.nombre }}"
+        aria-haspopup="true"
+        aria-expanded="false"
+    >⋮</button>
+    <div class="dropdown-menu dropdown-menu-end cb-actions-menu" role="group" aria-label="Acciones disponibles">
+        {% if is_superadmin %}
+        <button
+            type="button"
+            class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
+            data-cb-action-icon="✎"
+            data-editar-inventario
+            data-id="{{ item.id }}"
+            data-nombre="{{ item.nombre }}"
+            data-categoria="{{ item.categoria }}"
+            data-unidad="{{ item.unidad }}"
+            data-precio-unitario="{{ item.precio_unitario }}"
+            data-activo="{{ 'true' if item.activo else 'false' }}"
+            data-archivado="{{ 'true' if item.archivado else 'false' }}"
+        >Editar</button>
+        {% if not item.archivado %}
+        <button
+            type="button"
+            class="btn btn-sm btn-outline-dark dropdown-item cb-action-menu-item"
+            data-cb-action-icon="▣"
+            data-archivar-inventario="{{ item.id }}"
+        >Archivar</button>
+        {% endif %}
+        {% endif %}
+        <button
+            type="button"
+            class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
+            data-cb-action-icon="↕"
+            data-ajuste
+            data-id="{{ item.id }}"
+            data-nombre="{{ item.nombre }}"
+            data-stock="{{ item.stock }}"
+            data-unidad="{{ item.unidad }}"
+            data-precio-unitario="{{ item.precio_unitario }}"
+            data-categoria="{{ item.categoria }}"
+        >
+            Ajustar stock
+        </button>
+        {% if is_superadmin and item.id not in inventario_con_historial %}
+        <div class="dropdown-divider"></div>
+        <button
+            type="button"
+            class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item cb-action-destructive"
+            data-cb-action-icon="⌫"
+            data-eliminar-inventario="{{ item.id }}"
+        >Eliminar</button>
+        {% endif %}
+    </div>
+</div>
+{%- endmacro %}
+
+{% macro nota_categoria_parcial(grupo) -%}
+{% if grupo.parcial %}
+<span class="inventario-grupo-nota">
+    Total de la categoría · {{ grupo.productos_en_pagina }} de {{ grupo.productos_categoria }} productos en esta página
+</span>
+{% endif %}
+{%- endmacro %}
+
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>
         <h1 class="mb-1">📦 Inventario de bodega</h1>
@@ -33,7 +105,7 @@
 
 <div class="card card-kpi">
     <div class="card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div class="inventario-cabecera-stock mb-4">
             <div>
                 <h2 class="h4 mb-1">Stock actual</h2>
                 <span class="text-muted small">
@@ -47,7 +119,7 @@
             <form
                 method="get"
                 action="{{ url_for('pantalla_inventario') }}"
-                class="d-flex flex-wrap align-items-end gap-2"
+                class="inventario-filtros"
             >
                 <div>
                     <label class="form-label mb-1" for="filtroProducto">
@@ -104,26 +176,23 @@
             {% if producto_balance or categoria_actual %}
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-1">
                 <span class="small fw-semibold text-secondary">
-                    {% if producto_balance %}
-                    Valor total de {{ producto_balance.nombre }}
-                    {% else %}
-                    Valor total de {{ categoria_actual }}
-                    {% endif %}
+                    Valor filtrado ·
+                    {% if producto_balance %}{{ producto_balance.nombre }}{% else %}{{ categoria_actual }}{% endif %}
                 </span>
-                <strong class="fs-6 text-secondary cb-money">
-                    {{ formato_cop(balance_inventario) }}
-                </strong>
+                <span class="text-secondary cb-money">
+                    <strong class="fs-6">{{ formato_cop(balance_inventario) }}</strong>
+                    de {{ formato_cop(balance_total_inventario) }}
+                </span>
             </div>
             {% endif %}
         </div>
 
         {% if inventario %}
-        <div class="table-responsive">
-            <table class="table table-hover align-middle">
+        <div class="table-responsive d-none d-md-block">
+            <table class="table table-hover align-middle tabla-inventario">
                 <thead>
                     <tr>
                         <th>Producto</th>
-                        <th>Categoría</th>
                         <th class="text-end">Stock actual</th>
                         <th>Unidad</th>
                         <th class="text-end">Valor unitario</th>
@@ -133,25 +202,28 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% for categoria, productos in inventario|groupby('categoria') %}
+                    {% for grupo in grupos_inventario %}
                     <tr class="table-light">
-                        <th colspan="8" scope="rowgroup">
-                            {{ categoria }}
+                        <th colspan="4" scope="rowgroup">
+                            {{ grupo.categoria }}
+                            {{ nota_categoria_parcial(grupo) }}
                         </th>
+                        <th class="text-end">
+                            <span class="cb-money">{{ formato_cop(grupo.subtotal) }}</span>
+                        </th>
+                        <th colspan="2"></th>
                     </tr>
-                    {% for item in productos %}
+                    {% for fila in grupo.filas %}
+                    {% set item = fila.item %}
                     <tr>
                         <td><strong>{{ item.nombre }}</strong></td>
-                        <td>{{ item.categoria }}</td>
-                        <td class="text-end fw-semibold">
-                            {{ item.stock|int if item.stock == item.stock|int else item.stock }}
-                        </td>
+                        <td class="text-end fw-semibold">{{ fila.stock }}</td>
                         <td>{{ item.unidad }}</td>
                         <td class="text-end">
                             <span class="cb-money">{{ formato_cop(item.precio_unitario) }}</span>
                         </td>
                         <td class="text-end fw-semibold">
-                            <span class="cb-money">{{ formato_cop(item.stock * item.precio_unitario) }}</span>
+                            <span class="cb-money">{{ formato_cop(fila.valor) }}</span>
                         </td>
                         <td>
                             {% if item.archivado %}
@@ -162,72 +234,48 @@
                             <span class="badge bg-secondary">Inactivo</span>
                             {% endif %}
                         </td>
-                        <td>
-                            <div class="dropdown cb-actions-dropdown">
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-primary cb-actions-toggle"
-                                    data-bs-toggle="dropdown"
-                                    data-bs-boundary="viewport"
-                                    aria-label="Acciones"
-                                    aria-haspopup="true"
-                                    aria-expanded="false"
-                                >⋮</button>
-                                <div class="dropdown-menu dropdown-menu-end cb-actions-menu" role="group" aria-label="Acciones disponibles">
-                            {% if is_superadmin %}
-                            <button
-                                type="button"
-                                class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
-                                data-cb-action-icon="✎"
-                                data-editar-inventario
-                                data-id="{{ item.id }}"
-                                data-nombre="{{ item.nombre }}"
-                                data-categoria="{{ item.categoria }}"
-                                data-unidad="{{ item.unidad }}"
-                                data-precio-unitario="{{ item.precio_unitario }}"
-                                data-activo="{{ 'true' if item.activo else 'false' }}"
-                                data-archivado="{{ 'true' if item.archivado else 'false' }}"
-                            >Editar</button>
-                            {% if not item.archivado %}
-                            <button
-                                type="button"
-                                class="btn btn-sm btn-outline-dark dropdown-item cb-action-menu-item"
-                                data-cb-action-icon="▣"
-                                data-archivar-inventario="{{ item.id }}"
-                            >Archivar</button>
-                            {% endif %}
-                            {% endif %}
-                            <button
-                                type="button"
-                                class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
-                                data-cb-action-icon="↕"
-                                data-ajuste
-                                data-id="{{ item.id }}"
-                                data-nombre="{{ item.nombre }}"
-                                data-stock="{{ item.stock }}"
-                                data-unidad="{{ item.unidad }}"
-                                data-precio-unitario="{{ item.precio_unitario }}"
-                                data-categoria="{{ item.categoria }}"
-                            >
-                                Ajustar stock
-                            </button>
-                            {% if is_superadmin and item.id not in inventario_con_historial %}
-                            <div class="dropdown-divider"></div>
-                            <button
-                                type="button"
-                                class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item cb-action-destructive"
-                                data-cb-action-icon="⌫"
-                                data-eliminar-inventario="{{ item.id }}"
-                            >Eliminar</button>
-                            {% endif %}
-                                </div>
-                            </div>
-                        </td>
+                        <td>{{ menu_acciones_inventario(item) }}</td>
                     </tr>
                     {% endfor %}
                     {% endfor %}
                 </tbody>
             </table>
+        </div>
+
+        <div class="inventario-tarjetas d-md-none">
+            {% for grupo in grupos_inventario %}
+            <section class="inventario-grupo" aria-label="{{ grupo.categoria }}">
+                <h3 class="inventario-grupo-cabecera">
+                    <span class="inventario-grupo-nombre">{{ grupo.categoria }}</span>
+                    <span class="inventario-grupo-subtotal cb-money">{{ formato_cop(grupo.subtotal) }}</span>
+                    {{ nota_categoria_parcial(grupo) }}
+                </h3>
+                <ul class="inventario-grupo-lista">
+                    {% for fila in grupo.filas %}
+                    {% set item = fila.item %}
+                    <li class="inventario-tarjeta">
+                        <div class="inventario-tarjeta-cuerpo">
+                            <div class="inventario-tarjeta-linea">
+                                <strong class="inventario-tarjeta-nombre">{{ item.nombre }}</strong>
+                                <span class="inventario-tarjeta-valor cb-money">{{ formato_cop(fila.valor) }}</span>
+                            </div>
+                            <div class="inventario-tarjeta-meta">
+                                <span class="cb-money">{{ fila.stock }} {{ item.unidad }}</span>
+                                ·
+                                <span class="cb-money">{{ formato_cop(item.precio_unitario) }} / {{ item.unidad }}</span>
+                            </div>
+                            {% if item.archivado %}
+                            <span class="badge bg-dark inventario-tarjeta-estado">Archivado</span>
+                            {% elif not item.activo %}
+                            <span class="badge bg-secondary inventario-tarjeta-estado">Inactivo</span>
+                            {% endif %}
+                        </div>
+                        {{ menu_acciones_inventario(item) }}
+                    </li>
+                    {% endfor %}
+                </ul>
+            </section>
+            {% endfor %}
         </div>
         {% else %}
         <div class="text-center text-muted py-5">
@@ -241,7 +289,7 @@
         {% endif %}
 
         {% if total_paginas > 1 %}
-        <nav class="mt-4" aria-label="Páginas del inventario">
+        <nav class="mt-4 paginacion-numeros" aria-label="Páginas del inventario">
             <ul class="pagination justify-content-center flex-wrap mb-2">
                 <li class="page-item {% if pagina_actual == 1 %}disabled{% endif %}">
                     <a
@@ -281,6 +329,29 @@
                     >»</a>
                 </li>
             </ul>
+        </nav>
+        <nav class="mt-4 paginacion-compacta" aria-label="Páginas del inventario">
+            <a
+                class="btn btn-sm btn-outline-primary {% if pagina_actual == 1 %}disabled{% endif %}"
+                {% if pagina_actual == 1 %}aria-disabled="true" tabindex="-1"{% endif %}
+                href="{{ url_for(
+                    'pantalla_inventario',
+                    pagina=pagina_actual - 1,
+                    categoria=categoria_actual,
+                    producto=producto_actual_id
+                ) }}"
+            >‹ Anterior</a>
+            <span class="paginacion-compacta-posicion">{{ pagina_actual }} de {{ total_paginas }}</span>
+            <a
+                class="btn btn-sm btn-outline-primary {% if pagina_actual == total_paginas %}disabled{% endif %}"
+                {% if pagina_actual == total_paginas %}aria-disabled="true" tabindex="-1"{% endif %}
+                href="{{ url_for(
+                    'pantalla_inventario',
+                    pagina=pagina_actual + 1,
+                    categoria=categoria_actual,
+                    producto=producto_actual_id
+                ) }}"
+            >Siguiente ›</a>
         </nav>
         {% endif %}
     </div>

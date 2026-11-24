@@ -2628,7 +2628,8 @@ textarea.form-control {
     min-height: 44px;
 }
 
-.paginacion-compacta .btn:disabled {
+.paginacion-compacta .btn:disabled,
+.paginacion-compacta .btn.disabled {
     border-color: var(--brand-line);
     color: var(--brand-muted);
     opacity: .6;
@@ -2762,5 +2763,166 @@ textarea.form-control {
 
     .paginacion-compacta {
         display: flex;
+    }
+}
+
+/* ---------- Inventario de bodega: stock actual ---------- */
+
+.inventario-cabecera-stock {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.inventario-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.inventario-grupo-nota {
+    display: block;
+    color: var(--brand-muted);
+    font-size: .75rem;
+    font-weight: 500;
+}
+
+.tabla-inventario .table-light th {
+    vertical-align: middle;
+}
+
+/* El nombre y la cabecera de grupo pueden partirse en líneas para que
+   el valor total quepa sin desplazar la tabla. */
+.tabla-inventario td:first-child,
+.tabla-inventario th[scope="rowgroup"] {
+    min-width: 8rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.tabla-inventario thead th {
+    white-space: normal;
+}
+
+@media (max-width: 991.98px) {
+    .tabla-inventario th,
+    .tabla-inventario td {
+        padding-right: .45rem;
+        padding-left: .45rem;
+    }
+}
+
+/* Tarjetas (móvil). */
+.inventario-grupo + .inventario-grupo {
+    margin-top: 18px;
+}
+
+.inventario-grupo-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 12px;
+    margin: 0 0 8px;
+    padding: 8px 12px;
+    border-radius: var(--brand-radius-sm);
+    background: #f8edf0;
+    color: var(--brand-wine);
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.inventario-grupo-nombre {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.inventario-grupo-subtotal {
+    margin-left: auto;
+}
+
+.inventario-grupo-cabecera .inventario-grupo-nota {
+    flex-basis: 100%;
+}
+
+.inventario-grupo-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.inventario-tarjeta {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 8px 10px 12px;
+    border: 1px solid var(--brand-line);
+    border-radius: var(--brand-radius-sm);
+    background: var(--brand-surface);
+}
+
+.inventario-tarjeta-cuerpo {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.inventario-tarjeta-linea {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.inventario-tarjeta-nombre {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.inventario-tarjeta-valor {
+    flex-shrink: 0;
+    color: var(--brand-ink);
+    font-size: 1.15rem;
+    font-weight: 800;
+}
+
+.inventario-tarjeta-meta {
+    margin-top: 4px;
+    color: var(--brand-muted);
+    font-size: .85rem;
+}
+
+.inventario-tarjeta-estado {
+    margin-top: 6px;
+}
+
+.inventario-tarjeta > .cb-actions-dropdown {
+    flex-shrink: 0;
+    align-self: center;
+}
+
+@media (max-width: 767.98px) {
+    .inventario-filtros {
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .inventario-filtros .form-select {
+        min-width: 0;
+        text-overflow: ellipsis;
     }
 }

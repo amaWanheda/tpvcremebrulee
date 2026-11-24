@@ -3073,6 +3073,48 @@ def listar_inventario():
         for i in inventario
     ])
 
+def formatear_stock_inventario(stock):
+    """Stock sin decimales cuando es entero (igual que mostraba la tabla)."""
+    stock = stock or 0
+    return int(stock) if stock == int(stock) else stock
+
+
+def agrupar_inventario_para_vista(inventario, totales_categoria):
+    """Datos de "Stock actual" para la tabla (tablet/PC) y las tarjetas (móvil).
+
+    Ambas vistas salen de aquí para que no se desincronicen. `inventario`
+    viene ordenado por categoría; `totales_categoria` es
+    {categoria: (valor, productos)} sobre el mismo filtro, para que el
+    subtotal sea el de toda la categoría aunque esté repartida en páginas.
+    """
+    grupos = []
+
+    for item in inventario:
+        if not grupos or grupos[-1]["categoria"] != item.categoria:
+            valor_categoria, productos_categoria = totales_categoria.get(
+                item.categoria,
+                (0, 0)
+            )
+            grupos.append({
+                "categoria": item.categoria,
+                "subtotal": valor_categoria or 0,
+                "productos_categoria": productos_categoria or 0,
+                "filas": [],
+            })
+
+        grupos[-1]["filas"].append({
+            "item": item,
+            "stock": formatear_stock_inventario(item.stock),
+            "valor": (item.stock or 0) * (item.precio_unitario or 0),
+        })
+
+    for grupo in grupos:
+        grupo["productos_en_pagina"] = len(grupo["filas"])
+        grupo["parcial"] = grupo["productos_categoria"] > len(grupo["filas"])
+
+    return grupos
+
+
 @app.route("/inventario")
 def pantalla_inventario():
 
@@ -3145,6 +3187,20 @@ def pantalla_inventario():
             id=producto_balance.id
         )
 
+    totales_categoria = {
+        categoria: (valor, productos)
+        for categoria, valor, productos in consulta.with_entities(
+            Inventario.categoria,
+            func.coalesce(
+                func.sum(Inventario.stock * Inventario.precio_unitario),
+                0
+            ),
+            func.count(Inventario.id)
+        ).group_by(
+            Inventario.categoria
+        ).all()
+    }
+
     consulta = consulta.order_by(
         Inventario.categoria,
         Inventario.nombre
@@ -3200,6 +3256,10 @@ def pantalla_inventario():
     return render_template(
         "inventario.html",
         inventario=inventario,
+        grupos_inventario=agrupar_inventario_para_vista(
+            inventario,
+            totales_categoria
+        ),
         categorias=categorias,
         categoria_actual=categoria_actual,
         productos_filtro=Inventario.query.order_by(

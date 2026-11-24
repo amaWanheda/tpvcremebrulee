@@ -478,7 +478,7 @@ def test_inventario_muestra_total_general_y_total_de_categoria():
 
     assert respuesta.status_code == 200
     assert "Valor total de todo el inventario" in html
-    assert "Valor total de Insumos" in html
+    assert "Valor filtrado" in html
     assert "7.500 COP" in html
     assert "3.500 COP" in html
     assert html.index("Valor total de todo el inventario") < html.index(
