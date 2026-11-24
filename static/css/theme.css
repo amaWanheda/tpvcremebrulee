@@ -1389,53 +1389,6 @@ textarea.form-control {
     font-weight: 700;
 }
 
-.selector-categorias-grid,
-.selector-productos-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
-    gap: 12px;
-}
-
-.selector-categoria-btn,
-.selector-producto-btn {
-    display: flex;
-    min-height: 110px;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 18px;
-    border: 1px solid rgba(103, 8, 25, .15);
-    border-radius: var(--brand-radius-sm);
-    background: linear-gradient(145deg, #fff, #fbf4e8);
-    color: var(--brand-wine);
-    text-align: left;
-}
-
-.selector-categoria-btn {
-    align-items: center;
-    justify-content: center;
-    font-size: 1.05rem;
-    font-weight: 700;
-    text-align: center;
-}
-
-.selector-producto-btn span {
-    color: var(--brand-wine);
-    font-weight: 700;
-}
-
-.selector-categoria-btn:hover,
-.selector-producto-btn:hover {
-    border-color: var(--brand-gold);
-    background: var(--brand-gold-soft);
-}
-
-.selector-producto-btn:disabled {
-    cursor: wait;
-    opacity: .65;
-}
-
 /* Buscador y "Más vendidos" del selector de productos (Caja) */
 .buscador-productos-cuenta {
     padding: 12px 16px;
@@ -1731,74 +1684,6 @@ textarea.form-control {
     text-align: center;
 }
 
-/* Tarjeta de producto con imagen de fondo (Caja) */
-.selector-producto-btn.selector-producto-con-imagen {
-    position: relative;
-    height: 150px;
-    min-height: 150px;
-    justify-content: flex-end;
-    gap: 4px;
-    overflow: hidden;
-    border-color: rgba(0, 0, 0, .1);
-    background-color: var(--brand-wine);
-    background-image:
-        linear-gradient(
-            rgba(0, 0, 0, 0.15) 0%,
-            rgba(0, 0, 0, 0.5) 45%,
-            rgba(0, 0, 0, 0.85) 100%
-        ),
-        var(--producto-imagen, url("../img/productos/default.webp"));
-    background-position: center;
-    background-repeat: no-repeat;
-    background-size: cover;
-    color: #fff;
-    touch-action: manipulation;
-    transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
-}
-
-.selector-producto-btn.selector-producto-con-imagen strong {
-    font-size: 1.05rem;
-    line-height: 1.2;
-    color: #fff;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, .75);
-    overflow-wrap: anywhere;
-}
-
-.selector-producto-btn.selector-producto-con-imagen span {
-    color: #fff;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, .75);
-}
-
-.selector-producto-btn.selector-producto-con-imagen span:not(.small) {
-    color: var(--brand-gold);
-    font-size: 1.1rem;
-}
-
-.selector-producto-btn.selector-producto-con-imagen:hover,
-.selector-producto-btn.selector-producto-con-imagen:focus-visible {
-    border-color: var(--brand-gold);
-    background-color: var(--brand-wine);
-    background-image:
-        linear-gradient(
-            rgba(0, 0, 0, 0.15) 0%,
-            rgba(0, 0, 0, 0.5) 45%,
-            rgba(0, 0, 0, 0.85) 100%
-        ),
-        var(--producto-imagen, url("../img/productos/default.webp"));
-    box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
-}
-
-.selector-producto-btn.selector-producto-con-imagen:active {
-    transform: scale(.98);
-}
-
-@media (min-width: 768px) {
-    .selector-producto-btn.selector-producto-con-imagen {
-        height: 170px;
-        min-height: 170px;
-    }
-}
-
 /* Modales desplazables cuyo contenido va envuelto en un <form>
    (Editar producto, Editar usuario). Bootstrap espera que .modal-body
    sea hijo directo de .modal-content; el form debe heredar el flex
@@ -1825,47 +1710,81 @@ textarea.form-control {
     -webkit-overflow-scrolling: touch;
 }
 
-/* Gestión de carta: categorías → productos */
-.carta-categorias-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-    gap: 14px;
+/* ---------- Gestión de carta: categorías → productos ----------
+   Usa las rejillas y la tarjeta .producto-tarjeta del selector "Añadir
+   productos" de la Caja; aquí solo van los ajustes propios de la carta. */
+.carta-cabecera {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
 }
 
-.selector-categoria-btn.carta-categoria-btn {
-    min-height: 140px;
+.carta-volver {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.carta-cabecera-titulo {
+    min-width: 0;
+    flex: 1 1 auto;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.carta-cabecera-contador {
+    flex-shrink: 0;
+}
+
+/* Todas las filas igual de altas: "Nuevo producto" mide lo mismo que las
+   demás tarjetas aunque quede sola en la última fila. */
+.carta-rejilla {
+    grid-auto-rows: 1fr;
+}
+
+/* Tarjeta de categoría compacta: nombre en negrita y debajo el recuento. */
+.cuenta-categoria-btn.carta-categoria-btn {
+    min-height: 76px;
     flex-direction: column;
-    gap: 8px;
-    padding: 22px;
-    font-size: 1.3rem;
-    touch-action: manipulation;
+    gap: 2px;
+}
+
+.carta-categoria-nombre {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
 }
 
 .carta-categoria-detalle {
     color: rgba(103, 8, 25, .7);
-    font-size: .9rem;
+    font-size: .78rem;
     font-weight: 500;
 }
 
+/* "Nuevo producto": una celda más de la rejilla, con la misma altura. */
 .carta-nuevo-btn {
     display: flex;
-    min-height: 140px;
+    min-width: 0;
+    min-height: 76px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 18px;
+    gap: 2px;
+    padding: 8px 10px;
     border: 2px dashed rgba(103, 8, 25, .35);
     border-radius: var(--brand-radius-sm);
     background: rgba(233, 181, 83, .08);
     color: var(--brand-wine);
     font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
     touch-action: manipulation;
     transition: background-color .12s ease, border-color .12s ease;
-}
-
-.selector-productos-grid .carta-nuevo-btn {
-    height: 150px;
 }
 
 .carta-nuevo-btn:hover,
@@ -1874,21 +1793,35 @@ textarea.form-control {
     background: var(--brand-gold-soft);
 }
 
+.carta-nuevo-btn:focus-visible {
+    outline: 3px solid var(--brand-gold);
+    outline-offset: 2px;
+}
+
 .carta-nuevo-signo {
-    font-size: 2.6rem;
+    font-size: 1.6rem;
     font-weight: 400;
     line-height: 1;
 }
 
-.carta-producto-btn.carta-producto-inactivo {
-    filter: grayscale(.9);
-    opacity: .7;
+/* Producto: imagen 4:3 completa (sin el tope de altura de la Caja). */
+.carta-producto-marco {
+    position: relative;
+    display: block;
+}
+
+.carta-producto-tarjeta .producto-tarjeta-imagen {
+    max-height: none;
+}
+
+.carta-producto-tarjeta.carta-producto-inactivo {
+    opacity: .6;
 }
 
 .carta-producto-estado {
     position: absolute;
-    top: 12px;
-    right: 12px;
+    top: 6px;
+    left: 6px;
 }
 
 .carta-opciones-imagen {
@@ -1910,9 +1843,23 @@ textarea.form-control {
     flex: 1 1 auto;
 }
 
-@media (min-width: 768px) {
-    .selector-productos-grid .carta-nuevo-btn {
-        height: 170px;
+@media (max-width: 767.98px) {
+    .carta-cabecera {
+        gap: 8px;
+        margin-bottom: 14px;
+    }
+
+    .carta-cabecera-titulo {
+        font-size: 1.15rem;
+    }
+
+    /* "←" compacto: el texto sigue en el aria-label. */
+    .carta-volver {
+        padding: 4px 12px;
+    }
+
+    .carta-volver-texto {
+        display: none;
     }
 }
 
@@ -2592,9 +2539,20 @@ textarea.form-control {
 .caja-item-importes {
     display: flex;
     min-width: 0;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 4px 8px;
+}
+
+/* "Vendido $609.500" / "Ventas hasta ahora $X" van siempre juntos; si no
+   hay sitio, es la etiqueta de diferencia la que pasa a la línea siguiente
+   (sola en su línea queda alineada a la izquierda). */
+.caja-item-ventas {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .caja-item-meta {

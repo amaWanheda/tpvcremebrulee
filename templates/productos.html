@@ -36,31 +36,33 @@
 
     <div class="card-body">
 
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-            <div class="d-flex align-items-center gap-2">
-                <button
-                    type="button"
-                    class="btn btn-outline-secondary d-none"
-                    id="volverCategoriasCarta"
-                >
-                    ← Categorías
-                </button>
-                <h4 class="mb-0" id="tituloCarta">
-                    Categorías
-                </h4>
-            </div>
-            <span class="badge bg-dark" id="contadorCarta"></span>
+        <!-- Una sola línea también en móvil: "←", nombre (con elipsis) y contador. -->
+        <div class="carta-cabecera">
+            <button
+                type="button"
+                class="btn btn-outline-secondary carta-volver d-none"
+                id="volverCategoriasCarta"
+                aria-label="Volver a Categorías"
+            >
+                <span aria-hidden="true">←</span><span class="carta-volver-texto"> Categorías</span>
+            </button>
+            <h4 class="carta-cabecera-titulo" id="tituloCarta">
+                Categorías
+            </h4>
+            <span class="badge bg-dark carta-cabecera-contador" id="contadorCarta"></span>
         </div>
 
+        <!-- Mismas rejillas que el selector "Añadir productos" de la Caja:
+             2 columnas en móvil, 3 en tablet y 4 en PC. -->
         <div
             id="cartaCategorias"
-            class="carta-categorias-grid"
+            class="cuenta-categorias-rejilla carta-rejilla"
             aria-label="Categorías de la carta"
         ></div>
 
         <div
             id="cartaProductos"
-            class="selector-productos-grid d-none"
+            class="cuenta-productos-rejilla carta-rejilla d-none"
             aria-label="Productos de la categoría"
         ></div>
 
@@ -322,6 +324,9 @@
 const PRODUCTOS_CARTA = {{ productos_carta|tojson }};
 const ES_SUPERADMIN = {{ "true" if is_superadmin else "false" }};
 
+const IMAGEN_CARTA_POR_DEFECTO =
+    "{{ url_for('static', filename='img/productos/default.webp') }}";
+
 const TIPOS_IMAGEN_PERMITIDOS = ["image/jpeg", "image/png", "image/webp"];
 const TAMANO_MAXIMO_IMAGEN = 2 * 1024 * 1024;
 
@@ -369,6 +374,21 @@ function categoriasDeLaCarta() {
     );
 }
 
+function plural(cantidad, singular, plural) {
+    return `${cantidad} ${cantidad === 1 ? singular : plural}`;
+}
+
+// "1 producto", "6 productos", "4 productos · 1 desactivado" y, si todos
+// están desactivados, "2 desactivados".
+function textoCantidadProductos(total, inactivos) {
+    const desactivados = plural(inactivos, "desactivado", "desactivados");
+    if (inactivos > 0 && inactivos === total) {
+        return desactivados;
+    }
+    return plural(total, "producto", "productos") +
+        (inactivos ? ` · ${desactivados}` : "");
+}
+
 function crearTarjetaNuevoProducto(categoria) {
     const boton = document.createElement("button");
     boton.type = "button";
@@ -397,15 +417,15 @@ function mostrarCategorias() {
     categoriasDeLaCarta().forEach(([categoria, datos]) => {
         const boton = document.createElement("button");
         boton.type = "button";
-        boton.className = "selector-categoria-btn carta-categoria-btn";
+        boton.className = "cuenta-categoria-btn carta-categoria-btn";
 
         const nombre = document.createElement("strong");
+        nombre.className = "carta-categoria-nombre";
         nombre.textContent = categoria;
         const detalle = document.createElement("span");
         detalle.className = "carta-categoria-detalle";
         detalle.textContent =
-            `${datos.total} producto(s)` +
-            (datos.inactivos ? ` · ${datos.inactivos} desactivado(s)` : "");
+            textoCantidadProductos(datos.total, datos.inactivos);
         boton.append(nombre, detalle);
         boton.addEventListener("click", () => {
             location.hash = "categoria=" + encodeURIComponent(categoria);
@@ -417,7 +437,7 @@ function mostrarCategorias() {
 
     document.getElementById("tituloCarta").textContent = "Categorías";
     document.getElementById("contadorCarta").textContent =
-        `${PRODUCTOS_CARTA.length} producto(s)`;
+        plural(PRODUCTOS_CARTA.length, "producto", "productos");
     document.getElementById("volverCategoriasCarta").classList.add("d-none");
     document.getElementById("cartaProductos").classList.add("d-none");
     contenedor.classList.remove("d-none");
@@ -426,34 +446,54 @@ function mostrarCategorias() {
 function crearTarjetaProducto(producto) {
     const boton = document.createElement("button");
     boton.type = "button";
+    // Misma tarjeta que el selector "Añadir productos" de la Caja: imagen
+    // arriba y el texto debajo, nunca encima. Toda la tarjeta es el botón.
     boton.className =
-        "selector-producto-btn selector-producto-con-imagen carta-producto-btn" +
+        "producto-tarjeta carta-producto-tarjeta" +
         (producto.activo ? "" : " carta-producto-inactivo");
-    boton.style.setProperty(
-        "--producto-imagen",
-        `url(${JSON.stringify(producto.imagen_url)})`
-    );
+
+    const marco = document.createElement("span");
+    marco.className = "carta-producto-marco";
+
+    const imagen = document.createElement("img");
+    imagen.className = "producto-tarjeta-imagen";
+    imagen.src = producto.imagen_url || IMAGEN_CARTA_POR_DEFECTO;
+    imagen.alt = "";
+    imagen.loading = "lazy";
+    imagen.decoding = "async";
+    imagen.addEventListener("error", () => {
+        if (!imagen.src.endsWith(IMAGEN_CARTA_POR_DEFECTO)) {
+            imagen.src = IMAGEN_CARTA_POR_DEFECTO;
+        }
+    }, { once: true });
+    marco.appendChild(imagen);
 
     if (!producto.activo) {
         const estado = document.createElement("span");
         estado.className = "badge bg-secondary carta-producto-estado";
         estado.textContent = "Desactivado";
-        boton.appendChild(estado);
+        marco.appendChild(estado);
     }
 
-    const nombre = document.createElement("strong");
+    const informacion = document.createElement("span");
+    informacion.className = "producto-tarjeta-info";
+    const nombre = document.createElement("span");
+    nombre.className = "producto-tarjeta-nombre";
     nombre.textContent = producto.nombre;
+    nombre.title = producto.nombre;
+    const pie = document.createElement("span");
+    pie.className = "producto-tarjeta-pie";
     const precio = document.createElement("span");
+    precio.className = "producto-tarjeta-precio";
     precio.textContent = formatoPrecio(producto.precio);
-    const accion = document.createElement("span");
-    accion.className = "small";
-    accion.textContent = "Ver opciones";
-    boton.append(nombre, precio, accion);
+    pie.appendChild(precio);
+    informacion.append(nombre, pie);
+
+    boton.append(marco, informacion);
     boton.setAttribute(
         "aria-label",
-        `${producto.nombre}, ${formatoPrecio(producto.precio)}` +
-        (producto.activo ? "" : ", desactivado") +
-        ". Ver opciones"
+        `Opciones de ${producto.nombre}, ${formatoPrecio(producto.precio)}` +
+        (producto.activo ? "" : ", desactivado")
     );
     boton.addEventListener("click", () => abrirOpcionesProducto(producto));
     return boton;
@@ -478,7 +518,7 @@ function mostrarCategoria(categoria) {
 
     document.getElementById("tituloCarta").textContent = categoria;
     document.getElementById("contadorCarta").textContent =
-        `${productos.length} producto(s)`;
+        plural(productos.length, "producto", "productos");
     document.getElementById("volverCategoriasCarta").classList.remove("d-none");
     document.getElementById("cartaCategorias").classList.add("d-none");
     contenedor.classList.remove("d-none");
