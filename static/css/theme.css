@@ -855,15 +855,6 @@ textarea.form-control {
     opacity: .55;
 }
 
-.cuenta-acciones .cb-actions-dropdown > .cb-actions-toggle {
-    flex: 0 0 44px;
-    margin-left: auto;
-}
-
-.cuenta-acciones .cb-actions-menu .cb-action-menu-item {
-    flex: 0 0 auto;
-}
-
 .list-group-item {
     border-color: #eee5e4;
 }
@@ -1129,17 +1120,65 @@ textarea.form-control {
     line-height: 1;
 }
 
+/* Pie de la tarjeta de cuenta, siempre en una fila: [ + ] [ Cobrar $X ] [ ⋮ ].
+   "+" y ⋮ son cuadrados de 44px; "Cobrar" ocupa el resto. */
 .cuenta-acciones {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
+    flex-wrap: nowrap;
+    align-items: stretch;
     gap: 8px;
+    margin-top: auto;
     padding-top: 10px;
     border-top: 1px solid var(--brand-line);
 }
 
-.cuenta-acciones .btn {
-    flex: 1 1 5.5rem;
+.cuenta-accion {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--brand-radius-sm);
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.cuenta-accion-anadir {
+    flex: 0 0 44px;
+    width: 44px;
+    padding: 0;
+    font-size: 1.4rem;
+}
+
+/* Si "Cobrar $X" no cabe en una línea, el importe pasa debajo, centrado;
+   cada pieza va en nowrap para que el importe nunca se parta. */
+.cuenta-accion-cobrar {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-content: center;
+    column-gap: .3em;
+    padding: 6px 10px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.cuenta-accion-cobrar > span {
+    white-space: nowrap;
+}
+
+.cuenta-accion-cobrar:disabled {
+    opacity: .5;
+}
+
+.cuenta-mas-acciones {
+    flex: 0 0 44px;
+}
+
+.cuenta-mas-acciones > .cb-actions-toggle {
+    width: 44px;
+    height: auto;
+    min-height: 44px;
+    border-radius: var(--brand-radius-sm);
 }
 
 .categoria-btn {
@@ -1779,10 +1818,6 @@ textarea.form-control {
 
     .caja-control-contenido {
         align-items: stretch;
-    }
-
-    .cuenta-acciones .btn {
-        flex: 1 1 0;
     }
 
     .dashboard-header {

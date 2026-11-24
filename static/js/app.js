@@ -236,26 +236,55 @@ function renderizarCuenta(cuenta) {
 
     tarjeta.appendChild(productos);
 
+    // Pie de la tarjeta: las dos acciones frecuentes a la vista y el
+    // resto (transferir, cancelar) en el menú ⋮.
+    const acciones = document.createElement("div");
+    acciones.className = "cuenta-acciones";
+
     const agregar = document.createElement("button");
     agregar.type = "button";
-    agregar.className =
-        "btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item";
-    agregar.dataset.cbActionIcon = "＋";
-    agregar.textContent = "Añadir";
+    agregar.className = "btn btn-outline-primary cuenta-accion cuenta-accion-anadir";
+    agregar.textContent = "+";
+    agregar.setAttribute(
+        "aria-label",
+        `Añadir productos a la cuenta ${cuenta.nombre}`
+    );
+    agregar.title = "Añadir productos";
     agregar.addEventListener("click", () =>
         abrirSelectorProductosCuenta(cuenta.id, cuenta.nombre)
     );
 
-    const acciones = document.createElement("div");
-    acciones.className = "cuenta-acciones dropdown cb-actions-dropdown";
+    const totalCobro = formato(cuenta.total);
+    const cobrar = document.createElement("button");
+    cobrar.type = "button";
+    cobrar.className = "btn btn-success cuenta-accion cuenta-accion-cobrar";
+    // Dos piezas: si no cabe en una línea, el importe pasa debajo de
+    // "Cobrar" en lugar de recortarse.
+    const textoCobrar = document.createElement("span");
+    textoCobrar.textContent = "Cobrar";
+    const importeCobrar = document.createElement("span");
+    importeCobrar.className = "importe";
+    importeCobrar.textContent = totalCobro;
+    cobrar.append(textoCobrar, " ", importeCobrar);
+    cobrar.setAttribute(
+        "aria-label",
+        `Cobrar la cuenta ${cuenta.nombre} por ${totalCobro}`
+    );
+    cobrar.disabled = cuenta.items.length === 0;
+    cobrar.addEventListener("click", () =>
+        mostrarModalCobroCuenta(cuenta.id, cuenta.nombre, cuenta.total)
+    );
+
+    const masAcciones = document.createElement("div");
+    masAcciones.className = "dropdown cb-actions-dropdown cuenta-mas-acciones";
 
     const botonAcciones = document.createElement("button");
     botonAcciones.type = "button";
     botonAcciones.className =
-        "btn btn-sm btn-outline-primary cb-actions-toggle";
+        "btn btn-outline-primary cb-actions-toggle";
     botonAcciones.setAttribute("data-bs-toggle", "dropdown");
     botonAcciones.setAttribute("data-bs-boundary", "viewport");
-    botonAcciones.setAttribute("aria-label", "Acciones");
+    botonAcciones.setAttribute("aria-label", "Más acciones");
     botonAcciones.setAttribute("aria-haspopup", "true");
     botonAcciones.setAttribute("aria-expanded", "false");
     botonAcciones.textContent = "⋮";
@@ -276,17 +305,6 @@ function renderizarCuenta(cuenta) {
         cancelarCuenta(cuenta.id)
     );
 
-    const cobrar = document.createElement("button");
-    cobrar.type = "button";
-    cobrar.className =
-        "btn btn-sm btn-success dropdown-item cb-action-menu-item";
-    cobrar.dataset.cbActionIcon = "✓";
-    cobrar.textContent = "Cobrar";
-    cobrar.disabled = cuenta.items.length === 0;
-    cobrar.addEventListener("click", () =>
-        mostrarModalCobroCuenta(cuenta.id, cuenta.nombre, cuenta.total)
-    );
-
     const transferir = document.createElement("button");
     transferir.type = "button";
     transferir.className =
@@ -305,8 +323,9 @@ function renderizarCuenta(cuenta) {
     const separador = document.createElement("div");
     separador.className = "dropdown-divider";
 
-    menuAcciones.append(agregar, cobrar, transferir, separador, cancelar);
-    acciones.append(botonAcciones, menuAcciones);
+    menuAcciones.append(transferir, separador, cancelar);
+    masAcciones.append(botonAcciones, menuAcciones);
+    acciones.append(agregar, cobrar, masAcciones);
     tarjeta.appendChild(acciones);
 
     return tarjeta;
