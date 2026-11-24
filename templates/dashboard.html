@@ -3,7 +3,7 @@
 
 {% block titulo_barra %}Caja{% endblock %}
 {% block accion_barra %}
-{% if rol in ["SuperAdmin", "Administrador"] %}
+{% if rol in ["SuperAdmin", "Administrador", "Cajero"] %}
 <button
     type="button"
     class="btn btn-sm barra-superior-boton position-relative"
@@ -17,6 +17,13 @@
         data-barra-contador="contadorTransferencias"
     >0</span>
 </button>
+{% endif %}
+{% if rol == "Cajero" %}
+<a
+    class="btn btn-sm barra-superior-boton"
+    href="/logout"
+    data-confirm-navigation="¿Quieres cerrar la sesión?"
+>Salir</a>
 {% endif %}
 {% endblock %}
 

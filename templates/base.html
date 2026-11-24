@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es"{% if rol != "Cajero" %} class="con-barra"{% endif %}>
+<html lang="es" class="con-barra{% if rol == "Cajero" %} con-barra-cajero{% endif %}">
 
 <head>
 
@@ -56,11 +56,12 @@
 
 <body>
 
-{% if rol != "Cajero" %}
-<!-- Barra superior (por debajo de 1366 px; encima la barra lateral es fija).
+<!-- Barra superior. Roles con menú: por debajo de 1366 px (encima, la
+     barra lateral es fija). Cajero: en todos los anchos y sin ☰.
      Las acciones de la barra disparan el botón original de la página
      (data-barra-dispara) y copian su contador (data-barra-contador). -->
-<header class="barra-superior" id="barraSuperior">
+<header class="barra-superior{% if rol == 'Cajero' %} barra-superior-sin-menu{% endif %}" id="barraSuperior">
+    {% if rol != "Cajero" %}
     <button
         type="button"
         class="barra-superior-menu"
@@ -73,10 +74,12 @@
     >
         ☰
     </button>
+    {% endif %}
     <div class="barra-superior-titulo">{% block titulo_barra %}Crème Brûlée{% endblock %}</div>
     <div class="barra-superior-accion">{% block accion_barra %}{% endblock %}</div>
 </header>
 
+{% if rol != "Cajero" %}
 <aside
     class="sidebar offcanvas offcanvas-start"
     id="sidebar"
@@ -270,6 +273,11 @@
             }
         }
     });
+</script>
+{% endif %}
+
+<script>
+    // Barra superior (todos los roles, también Cajero).
 
     // Acciones de la barra: disparan el botón original de la página, que
     // conserva sus handlers (no se duplica lógica).
@@ -307,7 +315,6 @@
     window.addEventListener("scroll", actualizarSombraBarra, {passive: true});
     actualizarSombraBarra();
 </script>
-{% endif %}
 
 </body>
 

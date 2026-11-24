@@ -33,7 +33,7 @@ def html_de(rol, ruta):
 
 
 def barra(html):
-    inicio = html.index('<header class="barra-superior"')
+    inicio = html.index('<header class="barra-superior')
     return html[inicio:html.index("</header>", inicio)]
 
 
@@ -77,12 +77,47 @@ def test_admin_ve_la_bandeja_en_la_barra_de_caja():
     assert 'data-barra-contador="contadorTransferencias"' in contenido
 
 
-def test_cajero_sin_barra_ni_cambios_en_su_cabecera():
+def test_cajero_tiene_barra_sin_menu_con_bandeja_y_salir():
     html = html_de("Cajero", "/dashboard")
-    assert "barra-superior" not in html
-    assert 'class="con-barra"' not in html
-    assert 'id="abrirBandejaTransferencias"' in html
-    assert re.search(r'href="/logout"\s+data-confirm-navigation', html)
+    assert '<html lang="es" class="con-barra con-barra-cajero">' in html
+    contenido = barra(html)
+
+    assert "barra-superior-sin-menu" in contenido
+    assert 'id="mobileNavToggle"' not in html
+    assert 'id="sidebar"' not in html
+    assert re.search(r'barra-superior-titulo">\s*Caja\s*<', contenido)
+    assert 'data-barra-dispara="abrirBandejaTransferencias"' in contenido
+    assert 'data-barra-contador="contadorTransferencias"' in contenido
+    salir = re.search(r"<a[^>]*barra-superior-boton[^>]*>Salir</a>", contenido, re.S)
+    assert salir
+    assert 'href="/logout"' in salir.group(0)
+    assert 'data-confirm-navigation="¿Quieres cerrar la sesión?"' in salir.group(0)
+    assert contenido.index("abrirBandejaTransferencias") < contenido.index(">Salir<")
+
+    # La cabecera antigua sigue en la página (oculta con la barra).
+    assert re.search(r'<h1 class="[^"]*titulo-pagina[^"]*">\s*💵 Caja', html)
+    assert re.search(r'dashboard-header-actions[^"]*oculto-con-barra', html)
+    # Los scripts de la barra se cargan; los del menú, no.
+    assert "data-barra-dispara" in html.split("</header>", 1)[1]
+    assert "setMobileNavOpen" not in html
+
+
+@pytest.mark.parametrize("rol", ["Administrador", "SuperAdmin"])
+def test_roles_con_menu_sin_cambios(rol):
+    html = html_de(rol, "/dashboard")
+    assert '<html lang="es" class="con-barra">' in html
+    contenido = barra(html)
+    assert 'id="mobileNavToggle"' in contenido
+    assert "barra-superior-sin-menu" not in contenido
+    assert ">Salir</a>" not in contenido
+    assert "setMobileNavOpen" in html
+
+
+def test_cajero_ve_la_barra_en_todos_los_anchos():
+    css = (RAIZ / "static" / "css" / "theme.css").read_text(encoding="utf-8")
+    assert "html:not(.con-barra-cajero) .barra-superior" in css
+    assert "html.con-barra-cajero .titulo-pagina" in css
+    assert "html.con-barra-cajero .oculto-con-barra" in css
 
 
 def test_no_queda_el_boton_flotante():
