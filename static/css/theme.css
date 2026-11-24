@@ -1316,9 +1316,13 @@ textarea.form-control {
     font-weight: 700;
 }
 
+/* Fila horizontal: cada tarjeta mide una fracción "no entera" del ancho
+   (2,35 / 3,35 / 4,35 columnas) para que asome la siguiente y se note
+   que se puede deslizar. */
 .mas-vendidos-fila {
+    --mas-vendidos-visibles: 2.35;
     display: flex;
-    gap: 8px;
+    gap: 10px;
     padding-bottom: 6px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
@@ -1326,60 +1330,247 @@ textarea.form-control {
     -webkit-overflow-scrolling: touch;
 }
 
-.mas-vendido-btn {
-    display: flex;
-    flex: 0 0 auto;
-    max-width: 220px;
-    min-height: 52px;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 12px 6px 6px;
-    border: 1px solid rgba(103, 8, 25, .15);
-    border-radius: 999px;
-    background: linear-gradient(145deg, #fff, #fbf4e8);
-    color: var(--brand-wine);
-    text-align: left;
+.mas-vendidos-fila > .producto-tarjeta {
+    flex: 0 0 calc(
+        (100% - 10px * (var(--mas-vendidos-visibles) - 1)) /
+        var(--mas-vendidos-visibles)
+    );
     scroll-snap-align: start;
-    touch-action: manipulation;
 }
 
-.mas-vendido-btn:hover,
-.mas-vendido-btn:focus-visible {
+/* ---------- Selector de productos de la cuenta (Caja) ---------- */
+
+.cuenta-categorias-rejilla,
+.cuenta-productos-rejilla {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (min-width: 576px) {
+    .cuenta-categorias-rejilla,
+    .cuenta-productos-rejilla {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .mas-vendidos-fila {
+        --mas-vendidos-visibles: 3.35;
+    }
+}
+
+@media (min-width: 992px) {
+    .cuenta-categorias-rejilla,
+    .cuenta-productos-rejilla {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .mas-vendidos-fila {
+        --mas-vendidos-visibles: 4.35;
+    }
+}
+
+.cuenta-categoria-btn {
+    display: flex;
+    min-height: 56px;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 10px;
+    border: 1px solid rgba(103, 8, 25, .15);
+    border-radius: var(--brand-radius-sm);
+    background: linear-gradient(145deg, #fff, #fbf4e8);
+    color: var(--brand-wine);
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+    overflow-wrap: anywhere;
+    touch-action: manipulation;
+    transition: transform .1s ease, border-color .12s ease, background .12s ease;
+}
+
+.cuenta-categoria-btn:hover,
+.cuenta-categoria-btn:focus-visible {
     border-color: var(--brand-gold);
     background: var(--brand-gold-soft);
 }
 
-.mas-vendido-btn:disabled {
-    cursor: wait;
-    opacity: .65;
-}
-
-.mas-vendido-imagen {
-    width: 40px;
-    height: 40px;
-    flex: 0 0 40px;
-    border-radius: 50%;
-    object-fit: cover;
-    background: var(--brand-wine);
-}
-
-.mas-vendido-texto {
+.cuenta-categoria-cabecera {
     display: flex;
     min-width: 0;
-    flex-direction: column;
-    line-height: 1.15;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
 }
 
-.mas-vendido-texto strong {
+.cuenta-categoria-cabecera .btn {
+    flex-shrink: 0;
+    min-height: 40px;
+}
+
+.cuenta-categoria-nombre {
+    min-width: 0;
+    margin: 0;
     overflow: hidden;
-    font-size: .9rem;
+    color: var(--brand-wine);
+    font-weight: 700;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.mas-vendido-texto span {
+/* Tarjeta compacta: imagen arriba y texto debajo (nunca encima). Toda la
+   tarjeta es el botón. La imagen es 4:3 con tope de 72px de alto, para que
+   la tarjeta no pase de ~140px aunque la columna sea ancha. */
+.producto-tarjeta {
+    display: flex;
+    min-width: 0;
+    min-height: 44px;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid rgba(103, 8, 25, .15);
+    border-radius: var(--brand-radius-sm);
+    background: #fff;
+    color: var(--brand-ink);
+    text-align: left;
+    touch-action: manipulation;
+    transition: transform .1s ease, border-color .12s ease, box-shadow .12s ease;
+}
+
+.producto-tarjeta-imagen {
+    display: block;
+    width: 100%;
+    max-height: 72px;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    background: var(--brand-wine);
+}
+
+.producto-tarjeta-info {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 6px 8px 8px;
+}
+
+/* Nombre en dos líneas como máximo, con elipsis; reserva siempre las dos
+   para que las filas de la rejilla queden alineadas. */
+.producto-tarjeta-nombre {
+    display: -webkit-box;
+    min-height: calc(2 * 1.2em);
+    overflow: hidden;
+    color: var(--brand-ink);
+    font-size: .82rem;
+    font-weight: 600;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.producto-tarjeta-pie {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.producto-tarjeta-precio {
+    flex-shrink: 0;
+    color: var(--brand-wine);
+    font-size: .9rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.producto-tarjeta-categoria {
+    min-width: 0;
+    overflow: hidden;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--brand-gold-soft);
+    color: var(--brand-wine);
+    font-size: .68rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.producto-tarjeta:hover,
+.producto-tarjeta:focus-visible {
+    border-color: var(--brand-gold);
+    box-shadow: 0 4px 12px rgba(103, 8, 25, .12);
+}
+
+.producto-tarjeta:focus-visible,
+.cuenta-categoria-btn:focus-visible {
+    outline: 3px solid var(--brand-gold);
+    outline-offset: 2px;
+}
+
+/* Confirmación visual del toque. */
+.producto-tarjeta:active,
+.cuenta-categoria-btn:active {
+    border-color: var(--brand-wine);
+    transform: scale(.96);
+}
+
+/* Mientras se añade, solo esa tarjeta queda desactivada. */
+.producto-tarjeta:disabled {
+    cursor: wait;
+    opacity: .55;
+    transform: scale(.97);
+}
+
+/* Franja de confirmación bajo la rejilla: no tapa productos ni buscador.
+   Vacía muestra una indicación; con texto, el aviso de "añadido". */
+.aviso-producto-anadido {
+    display: flex;
+    min-height: 44px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 16px;
+    border-top: 1px solid var(--brand-line);
+    background: #fff;
+    color: var(--brand-muted);
     font-size: .85rem;
+    text-align: center;
+}
+
+.aviso-producto-anadido:empty::before {
+    content: "Toca un producto para añadirlo a la cuenta";
+}
+
+.aviso-producto-anadido.visible {
+    background: #e7f4ec;
+    color: #145a32;
     font-weight: 700;
+    animation: aviso-producto-entrada .18s ease-out;
+}
+
+@keyframes aviso-producto-entrada {
+    from {
+        opacity: .2;
+        transform: translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .producto-tarjeta,
+    .cuenta-categoria-btn,
+    .aviso-producto-anadido.visible {
+        transition: none;
+        animation: none;
+    }
 }
 
 .selector-productos-mensaje {
@@ -2150,22 +2341,4 @@ textarea.form-control {
 
 .cuenta-anulada-info {
     padding: 8px 12px;
-}
-
-/* Categoría del producto en los resultados de búsqueda (Caja) */
-.selector-producto-btn.selector-producto-con-imagen span.selector-producto-categoria {
-    position: absolute;
-    top: 10px;
-    left: 10px;
-    max-width: calc(100% - 20px);
-    overflow: hidden;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: rgba(0, 0, 0, .55);
-    color: #fff;
-    font-size: .75rem;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    text-shadow: none;
-    white-space: nowrap;
 }

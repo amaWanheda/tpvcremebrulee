@@ -10,6 +10,8 @@ let confirmandoCobroCuenta = false;
 let cajaAbierta = false;
 let cuentaSeleccionadaParaTransferir = null;
 let usuarioSeleccionadoParaTransferir = null;
+// Última lista de /api/cuentas (se recarga tras cada cambio en una cuenta).
+let cuentasAbiertasCargadas = [];
 
 function formato(numero) {
     return "$" + numero.toLocaleString(
@@ -140,6 +142,8 @@ async function cargarCuentas() {
     );
 
     contenedor.innerHTML = "";
+    cuentasAbiertasCargadas = resultado.cuentas;
+    actualizarResumenCuentaSelector();
 
     mensajeSinCuenta.classList.toggle(
         "d-none",
@@ -816,7 +820,7 @@ function renderizarCategoriasProductosCuenta(categorias) {
     categorias.forEach(categoria => {
         const boton = document.createElement("button");
         boton.type = "button";
-        boton.className = "selector-categoria-btn";
+        boton.className = "cuenta-categoria-btn";
         boton.textContent = categoria;
         boton.addEventListener("click", () =>
             mostrarProductosCategoriaCuenta(categoria)
@@ -825,14 +829,83 @@ function renderizarCategoriasProductosCuenta(categorias) {
     });
 }
 
+const IMAGEN_PRODUCTO_POR_DEFECTO = "/static/img/productos/default.webp";
+const DURACION_AVISO_PRODUCTO_MS = 2000;
+let temporizadorAvisoProducto = null;
+
+function cuentaDelSelector() {
+
+    return cuentasAbiertasCargadas.find(
+        (cuenta) => cuenta.id === cuentaSeleccionadaParaProductos
+    ) || null;
+}
+
+// Cabecera del modal: "Mesa 4 · $52.500" con el total recién recargado.
+function actualizarResumenCuentaSelector() {
+
+    const subtitulo = document.getElementById("subtituloProductosCuenta");
+    if (!subtitulo || cuentaSeleccionadaParaProductos === null) {
+        return;
+    }
+    const cuenta = cuentaDelSelector();
+    subtitulo.textContent = cuenta
+        ? `${nombreCuentaSeleccionadaParaProductos} · ${formato(cuenta.total)}`
+        : nombreCuentaSeleccionadaParaProductos;
+}
+
+// Unidades de ese producto que hay ahora en la cuenta (por nombre: las
+// líneas de /api/cuentas no traen el id del producto).
+function cantidadProductoEnCuenta(nombreProducto) {
+
+    const cuenta = cuentaDelSelector();
+    if (!cuenta) {
+        return null;
+    }
+    return cuenta.items
+        .filter((item) => item.nombre === nombreProducto)
+        .reduce((suma, item) => suma + item.cantidad, 0);
+}
+
+// Un único aviso que se reutiliza: varios toques seguidos lo actualizan
+// en lugar de apilarse. Al vaciarse vuelve la indicación por defecto.
+function mostrarAvisoProductoAnadido(producto) {
+
+    const aviso = document.getElementById("avisoProductoAnadido");
+    const cantidad = cantidadProductoEnCuenta(producto.nombre);
+    aviso.textContent = `✓ ${producto.nombre} añadido` +
+        (cantidad ? ` · ${cantidad} en la cuenta` : "");
+    aviso.classList.remove("visible");
+    // Reinicia la animación en toques seguidos.
+    void aviso.offsetWidth;
+    aviso.classList.add("visible");
+
+    window.clearTimeout(temporizadorAvisoProducto);
+    temporizadorAvisoProducto = window.setTimeout(
+        ocultarAvisoProductoAnadido,
+        DURACION_AVISO_PRODUCTO_MS
+    );
+}
+
+function ocultarAvisoProductoAnadido() {
+
+    window.clearTimeout(temporizadorAvisoProducto);
+    const aviso = document.getElementById("avisoProductoAnadido");
+    aviso.classList.remove("visible");
+    aviso.textContent = "";
+}
+
 // Añade el producto igual desde categorías, búsqueda o más vendidos.
-async function anadirProductoDesdeSelector(boton, productoId) {
+// Solo se desactiva la tarjeta pulsada, para evitar un doble añadido.
+async function anadirProductoDesdeSelector(boton, producto) {
     boton.disabled = true;
     try {
-        await agregarProductoACuenta(
+        const anadido = await agregarProductoACuenta(
             cuentaSeleccionadaParaProductos,
-            productoId
+            producto.id
         );
+        if (anadido) {
+            mostrarAvisoProductoAnadido(producto);
+        }
     } finally {
         boton.disabled = false;
     }
@@ -842,31 +915,44 @@ function crearBotonProductoCuenta(producto, mostrarCategoria = false) {
 
     const boton = document.createElement("button");
     boton.type = "button";
-    boton.className = "selector-producto-btn selector-producto-con-imagen";
-    if (producto.imagen_url) {
-        // JSON.stringify produce una cadena CSS válida y escapada.
-        boton.style.setProperty(
-            "--producto-imagen",
-            `url(${JSON.stringify(producto.imagen_url)})`
-        );
-    }
+    boton.className = "producto-tarjeta";
+
+    const imagen = document.createElement("img");
+    imagen.className = "producto-tarjeta-imagen";
+    imagen.src = producto.imagen_url || IMAGEN_PRODUCTO_POR_DEFECTO;
+    imagen.alt = "";
+    imagen.loading = "lazy";
+    imagen.decoding = "async";
+    imagen.addEventListener("error", () => {
+        if (!imagen.src.endsWith(IMAGEN_PRODUCTO_POR_DEFECTO)) {
+            imagen.src = IMAGEN_PRODUCTO_POR_DEFECTO;
+        }
+    }, { once: true });
+
+    const informacion = document.createElement("span");
+    informacion.className = "producto-tarjeta-info";
+
+    const nombre = document.createElement("span");
+    nombre.className = "producto-tarjeta-nombre";
+    nombre.textContent = producto.nombre;
+    nombre.title = producto.nombre;
+
+    const pie = document.createElement("span");
+    pie.className = "producto-tarjeta-pie";
+
+    const precio = document.createElement("span");
+    precio.className = "producto-tarjeta-precio";
+    precio.textContent = formato(producto.precio);
+    pie.appendChild(precio);
 
     if (mostrarCategoria && producto.categoria) {
         const categoria = document.createElement("span");
-        categoria.className = "small selector-producto-categoria";
+        categoria.className = "producto-tarjeta-categoria";
         categoria.textContent = producto.categoria;
-        boton.appendChild(categoria);
+        pie.appendChild(categoria);
     }
 
-    const nombre = document.createElement("strong");
-    nombre.textContent = producto.nombre;
-
-    const precio = document.createElement("span");
-    precio.textContent = formato(producto.precio);
-
-    const accion = document.createElement("span");
-    accion.className = "small";
-    accion.textContent = "+ Añadir a la cuenta";
+    informacion.append(nombre, pie);
 
     boton.setAttribute(
         "aria-label",
@@ -876,9 +962,9 @@ function crearBotonProductoCuenta(producto, mostrarCategoria = false) {
             : "") +
         ` a la cuenta por ${formato(producto.precio)}`
     );
-    boton.append(nombre, precio, accion);
+    boton.append(imagen, informacion);
     boton.addEventListener("click", () =>
-        anadirProductoDesdeSelector(boton, producto.id)
+        anadirProductoDesdeSelector(boton, producto)
     );
     return boton;
 }
@@ -903,12 +989,9 @@ function actualizarVistaSelectorProductos() {
     document.getElementById("volverCategoriasProductos")
         .classList.toggle("d-none", !enCategoria);
 
-    document.getElementById("subtituloProductosCuenta").textContent =
-        buscando
-            ? "Buscando en todos los productos"
-            : enCategoria
-                ? `Categoría: ${categoriaProductosCuentaActual}`
-                : `Cuenta: ${nombreCuentaSeleccionadaParaProductos}`;
+    document.getElementById("nombreCategoriaProductosCuenta").textContent =
+        enCategoria ? categoriaProductosCuentaActual : "";
+    actualizarResumenCuentaSelector();
 }
 
 function mostrarProductosCategoriaCuenta(categoria) {
@@ -1049,38 +1132,12 @@ async function cargarMasVendidosCuenta() {
 
 function renderizarMasVendidosCuenta() {
 
-    const fila = document.getElementById("listaMasVendidosCuenta");
-    fila.replaceChildren(...masVendidosCuenta.map((producto) => {
-        const boton = document.createElement("button");
-        boton.type = "button";
-        boton.className = "mas-vendido-btn";
-        boton.setAttribute(
-            "aria-label",
-            `Añadir ${producto.nombre} a la cuenta por ${formato(producto.precio)}`
-        );
-
-        const imagen = document.createElement("img");
-        imagen.className = "mas-vendido-imagen";
-        imagen.src = producto.imagen_url;
-        imagen.alt = "";
-        imagen.loading = "lazy";
-
-        const texto = document.createElement("span");
-        texto.className = "mas-vendido-texto";
-
-        const nombre = document.createElement("strong");
-        nombre.textContent = producto.nombre;
-
-        const precio = document.createElement("span");
-        precio.textContent = formato(producto.precio);
-
-        texto.append(nombre, precio);
-        boton.append(imagen, texto);
-        boton.addEventListener("click", () =>
-            anadirProductoDesdeSelector(boton, producto.id)
-        );
-        return boton;
-    }));
+    // Misma tarjeta que la rejilla; la fila hace scroll horizontal.
+    document.getElementById("listaMasVendidosCuenta").replaceChildren(
+        ...masVendidosCuenta.map((producto) =>
+            crearBotonProductoCuenta(producto)
+        )
+    );
 }
 
 // En móvil el modal ocupa la pantalla; con el teclado abierto se ajusta
@@ -1107,6 +1164,8 @@ function configurarSelectorProductosCuenta() {
 
     const modal = document.getElementById("modalProductosCuenta");
     const buscador = document.getElementById("buscadorProductosCuenta");
+
+    ocultarAvisoProductoAnadido();
 
     buscador.addEventListener("input", programarBusquedaProductosCuenta);
     buscador.addEventListener("keydown", (evento) => {
@@ -1151,6 +1210,7 @@ function configurarSelectorProductosCuenta() {
 
         // Al cerrar se vacía el buscador y vuelve la vista normal.
         reiniciarBuscadorProductosCuenta();
+        ocultarAvisoProductoAnadido();
         categoriaProductosCuentaActual = null;
         actualizarVistaSelectorProductos();
     });

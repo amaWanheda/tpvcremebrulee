@@ -1294,9 +1294,11 @@
                         Añadir productos
                     </h5>
 
+                    <!-- Cuenta y total actualizado: "Mesa 4 · $52.500". -->
                     <div
                         id="subtituloProductosCuenta"
                         class="small text-muted"
+                        aria-live="polite"
                     >
                     </div>
 
@@ -1367,34 +1369,52 @@
 
                 </section>
 
-                <button
-                    type="button"
+                <div
                     id="volverCategoriasProductos"
-                    class="btn btn-sm btn-outline-secondary mb-3 d-none"
-                    onclick="mostrarCategoriasProductosCuenta()"
+                    class="cuenta-categoria-cabecera d-none"
                 >
-                    ← Categorías
-                </button>
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        onclick="mostrarCategoriasProductosCuenta()"
+                    >
+                        ← Categorías
+                    </button>
+                    <h6
+                        id="nombreCategoriaProductosCuenta"
+                        class="cuenta-categoria-nombre"
+                    ></h6>
+                </div>
 
                 <div
                     id="categoriasProductosCuenta"
-                    class="selector-categorias-grid"
+                    class="cuenta-categorias-rejilla"
                 >
                 </div>
 
                 <div
                     id="listaProductosCuenta"
-                    class="selector-productos-grid d-none"
+                    class="cuenta-productos-rejilla d-none"
                 >
                 </div>
 
                 <div
                     id="resultadosBusquedaProductos"
-                    class="selector-productos-grid d-none"
+                    class="cuenta-productos-rejilla d-none"
                     aria-live="polite"
                 >
                 </div>
 
+            </div>
+
+            <!-- Confirmación al añadir: franja propia bajo la rejilla, así no
+                 tapa productos ni el buscador. Se reutiliza en cada toque. -->
+            <div
+                id="avisoProductoAnadido"
+                class="aviso-producto-anadido"
+                role="status"
+                aria-live="polite"
+            >
             </div>
 
         </div>
