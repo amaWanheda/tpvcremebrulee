@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"{% if rol != "Cajero" %} class="con-barra"{% endif %}>
 
 <head>
 
@@ -7,7 +7,7 @@
 
     <meta
         name="viewport"
-        content="width=device-width, initial-scale=1"
+        content="width=device-width, initial-scale=1, viewport-fit=cover"
     >
 
     <title>
@@ -57,18 +57,25 @@
 <body>
 
 {% if rol != "Cajero" %}
-<button
-    type="button"
-    class="mobile-nav-toggle"
-    id="mobileNavToggle"
-    aria-label="Abrir menú de navegación"
-    aria-controls="sidebar"
-    aria-expanded="false"
-    data-bs-toggle="offcanvas"
-    data-bs-target="#sidebar"
->
-    ☰
-</button>
+<!-- Barra superior (por debajo de 1366 px; encima la barra lateral es fija).
+     Las acciones de la barra disparan el botón original de la página
+     (data-barra-dispara) y copian su contador (data-barra-contador). -->
+<header class="barra-superior" id="barraSuperior">
+    <button
+        type="button"
+        class="barra-superior-menu"
+        id="mobileNavToggle"
+        aria-label="Abrir menú de navegación"
+        aria-controls="sidebar"
+        aria-expanded="false"
+        data-bs-toggle="offcanvas"
+        data-bs-target="#sidebar"
+    >
+        ☰
+    </button>
+    <div class="barra-superior-titulo">{% block titulo_barra %}Crème Brûlée{% endblock %}</div>
+    <div class="barra-superior-accion">{% block accion_barra %}{% endblock %}</div>
+</header>
 
 <aside
     class="sidebar offcanvas offcanvas-start"
@@ -251,8 +258,9 @@
         () => setMobileNavOpen(false)
     );
 
+    // A partir de 1366 px la barra lateral es fija: se cierra el offcanvas.
     window.addEventListener("resize", () => {
-        if (window.innerWidth > 991.98) {
+        if (window.innerWidth >= 1366) {
             const instanciaOffcanvas =
                 bootstrap.Offcanvas.getInstance(sidebar);
             if (instanciaOffcanvas && sidebar.classList.contains("show")) {
@@ -262,6 +270,42 @@
             }
         }
     });
+
+    // Acciones de la barra: disparan el botón original de la página, que
+    // conserva sus handlers (no se duplica lógica).
+    document.querySelectorAll("[data-barra-dispara]").forEach(boton => {
+        boton.addEventListener("click", () => {
+            document.getElementById(boton.dataset.barraDispara)?.click();
+        });
+    });
+
+    // Contadores de la barra: copia del contador original (texto y d-none).
+    document.querySelectorAll("[data-barra-contador]").forEach(copia => {
+        const original = document.getElementById(copia.dataset.barraContador);
+        if (!original) {
+            return;
+        }
+        const sincronizar = () => {
+            copia.textContent = original.textContent;
+            copia.classList.toggle("d-none", original.classList.contains("d-none"));
+        };
+        sincronizar();
+        new MutationObserver(sincronizar).observe(original, {
+            attributes: true,
+            attributeFilter: ["class"],
+            childList: true,
+            characterData: true,
+            subtree: true
+        });
+    });
+
+    // Sombra sutil de la barra en cuanto se hace scroll.
+    const barraSuperior = document.getElementById("barraSuperior");
+    const actualizarSombraBarra = () => {
+        barraSuperior.classList.toggle("con-sombra", window.scrollY > 4);
+    };
+    window.addEventListener("scroll", actualizarSombraBarra, {passive: true});
+    actualizarSombraBarra();
 </script>
 {% endif %}
 

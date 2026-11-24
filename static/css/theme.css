@@ -45,7 +45,10 @@ body {
     min-height: 100vh;
     max-width: 100%;
     margin: 0;
-    overflow-x: hidden;
+    /* clip (no hidden): recorta sin crear un contenedor de scroll, para que
+       la barra superior (position: sticky) se quede pegada arriba. El
+       desbordamiento horizontal de la página ya lo recorta html. */
+    overflow-x: clip;
     background: var(--brand-page);
     color: var(--brand-ink);
     font-family: Inter, "Segoe UI", Arial, sans-serif;
@@ -164,22 +167,9 @@ a {
     outline-offset: 2px;
 }
 
-.mobile-nav-toggle {
-    position: fixed;
-    top: 12px;
-    left: 12px;
-    z-index: 1035;
-    display: inline-flex;
-    width: 46px;
-    height: 46px;
-    align-items: center;
-    justify-content: center;
-    border: 0;
-    border-radius: var(--brand-radius-sm);
-    background: var(--brand-wine);
-    color: var(--brand-gold);
-    box-shadow: var(--brand-shadow);
-    font-size: 1.35rem;
+/* Barra superior fija (por debajo de 1366 px, roles con menú). */
+.barra-superior {
+    display: none;
 }
 
 .sidebar-close {
@@ -198,6 +188,11 @@ a {
 
 .sidebar-backdrop {
     display: none !important;
+}
+
+body {
+    padding-right: env(safe-area-inset-right);
+    padding-left: env(safe-area-inset-left);
 }
 
 .contenido {
@@ -889,10 +884,6 @@ textarea.form-control {
     padding: 2.5rem 1rem;
     color: var(--brand-muted);
     text-align: center;
-}
-
-.mobile-nav-toggle {
-    display: none;
 }
 
 .caja-control {
@@ -1949,22 +1940,124 @@ textarea.form-control {
         display: none;
     }
 
-    .mobile-nav-toggle {
-        display: none;
-    }
-
     .contenido {
         margin-left: var(--layout-sidebar-width);
     }
 }
 
 @media (max-width: 1365.98px) {
-    .mobile-nav-toggle {
+    html.con-barra {
+        --altura-barra: calc(56px + env(safe-area-inset-top));
+        /* Anclas y scrollIntoView no quedan debajo de la barra. */
+        scroll-padding-top: calc(var(--altura-barra) + 8px);
+    }
+
+    .barra-superior {
+        position: sticky;
+        z-index: 1030;
+        top: 0;
+        display: flex;
+        min-height: var(--altura-barra);
+        align-items: center;
+        gap: 10px;
+        padding: env(safe-area-inset-top) 12px 0 8px;
+        background: var(--brand-wine);
+        color: #fffdfb;
+        transition: box-shadow .2s ease;
+    }
+
+    .barra-superior.con-sombra {
+        box-shadow: 0 4px 14px rgba(39, 5, 12, .28);
+    }
+
+    .barra-superior-menu {
         display: inline-flex;
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(233, 181, 83, .35);
+        border-radius: var(--brand-radius-sm);
+        background: transparent;
+        color: var(--brand-gold);
+        font-size: 1.35rem;
+    }
+
+    .barra-superior-menu:hover,
+    .barra-superior-menu:focus-visible,
+    .barra-superior-boton:hover,
+    .barra-superior-boton:focus-visible {
+        background: rgba(255, 255, 255, .12);
+    }
+
+    .barra-superior-menu:focus-visible,
+    .barra-superior-boton:focus-visible {
+        outline: 3px solid var(--brand-gold);
+        outline-offset: 2px;
+    }
+
+    .barra-superior-titulo {
+        min-width: 0;
+        flex: 1 1 auto;
+        overflow: hidden;
+        font-size: 1.1rem;
+        font-weight: 700;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .barra-superior-accion {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .barra-superior-accion:empty {
+        display: none;
+    }
+
+    .barra-superior-boton {
+        min-width: 44px;
+        min-height: 40px;
+        border: 1px solid rgba(233, 181, 83, .55);
+        color: var(--brand-gold);
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .barra-superior-boton:hover {
+        color: var(--brand-gold);
+    }
+
+    /* El título grande y los botones movidos a la barra no se repiten.
+       El título sigue disponible para lectores de pantalla. */
+    html.con-barra .titulo-pagina {
+        position: absolute !important;
+        width: 1px !important;
+        height: 1px !important;
+        overflow: hidden !important;
+        clip: rect(0, 0, 0, 0) !important;
+        margin: -1px !important;
+        padding: 0 !important;
+        border: 0 !important;
+        white-space: nowrap !important;
+    }
+
+    html.con-barra .oculto-con-barra {
+        display: none !important;
+    }
+
+    /* Para admin y superadmin, la cabecera de Caja queda vacía (título y
+       bandeja están en la barra). */
+    html.con-barra .dashboard-header {
+        min-height: 0;
+        margin-bottom: 0 !important;
     }
 
     .contenido {
-        padding: 76px 24px 24px;
+        padding: 24px;
     }
 
     .card-kpi:hover {
@@ -1974,7 +2067,7 @@ textarea.form-control {
 
 @media (min-width: 576px) and (max-width: 767.98px) {
     .contenido {
-        padding: 76px 18px 24px;
+        padding: 18px 18px 24px;
     }
 }
 
@@ -1989,7 +2082,7 @@ textarea.form-control {
     }
 
     .contenido {
-        padding: 72px 12px 16px;
+        padding: 16px 12px;
     }
 
     .contenido > h1 {
@@ -2379,9 +2472,9 @@ textarea.form-control {
 
     .supervision-lista {
         position: sticky;
-        top: 16px;
-        max-height: calc(100vh - 32px);
-        max-height: calc(100dvh - 32px);
+        top: calc(var(--altura-barra, 0px) + 16px);
+        max-height: calc(100vh - 32px - var(--altura-barra, 0px));
+        max-height: calc(100dvh - 32px - var(--altura-barra, 0px));
         overflow-y: auto;
         overscroll-behavior: contain;
         border-radius: var(--brand-radius);

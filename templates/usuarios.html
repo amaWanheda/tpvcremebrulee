@@ -1,12 +1,21 @@
 {% extends "base.html" %}
 
+{% block titulo_barra %}Equipo{% endblock %}
+{% block accion_barra %}
+<button
+    type="button"
+    class="btn btn-sm barra-superior-boton"
+    data-barra-dispara="abrirNuevoMiembro"
+>+ Miembro</button>
+{% endblock %}
+
 {% block contenido %}
 
 <div class="equipo-cabecera mb-4">
 
     <div class="min-w-0">
 
-        <h1 class="mb-1">
+        <h1 class="mb-1 titulo-pagina">
             👥 Gestión de Miembros del Equipo
         </h1>
 
@@ -19,7 +28,7 @@
     <button
         type="button"
         id="abrirNuevoMiembro"
-        class="btn btn-primary equipo-nuevo-btn"
+        class="btn btn-primary equipo-nuevo-btn oculto-con-barra"
     >
         + Nuevo miembro
     </button>

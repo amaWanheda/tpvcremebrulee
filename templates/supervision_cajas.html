@@ -1,10 +1,27 @@
 {% extends "base.html" %}
 
+{% block titulo_barra %}Supervisión{% endblock %}
+{% block accion_barra %}
+<button
+    type="button"
+    class="btn btn-sm barra-superior-boton position-relative"
+    data-barra-dispara="abrirHistorialTransferencias"
+    aria-label="Cuentas transferidas entre cajeros"
+    title="Cuentas transferidas entre cajeros"
+>
+    <span aria-hidden="true">📥</span>
+    <span
+        class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
+        data-barra-contador="contadorTransferenciasPendientes"
+    >0</span>
+</button>
+{% endblock %}
+
 {% block contenido %}
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>
-        <h1 class="mb-1">
+        <h1 class="mb-1 titulo-pagina">
             🔎 Supervisión de Cajas
         </h1>
 
@@ -23,7 +40,7 @@
         </button>
         <button
             type="button"
-            class="btn btn-outline-primary position-relative"
+            class="btn btn-outline-primary position-relative oculto-con-barra"
             id="abrirHistorialTransferencias"
             data-bs-toggle="offcanvas"
             data-bs-target="#historialTransferencias"

@@ -1,14 +1,33 @@
 {% extends "base.html" %}
 {% from "_conteo_efectivo.html" import conteo_efectivo %}
 
+{% block titulo_barra %}Caja{% endblock %}
+{% block accion_barra %}
+{% if rol in ["SuperAdmin", "Administrador"] %}
+<button
+    type="button"
+    class="btn btn-sm barra-superior-boton position-relative"
+    data-barra-dispara="abrirBandejaTransferencias"
+    aria-label="Cuentas recibidas"
+    title="Cuentas recibidas"
+>
+    <span aria-hidden="true">📥</span>
+    <span
+        class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
+        data-barra-contador="contadorTransferencias"
+    >0</span>
+</button>
+{% endif %}
+{% endblock %}
+
 {% block contenido %}
 
 <div class="d-flex justify-content-between align-items-center gap-3 mb-4 dashboard-header">
-    <h1 class="mb-0">
+    <h1 class="mb-0 titulo-pagina">
         💵 Caja
     </h1>
     {% if rol in ["SuperAdmin", "Administrador", "Cajero"] %}
-    <div class="dashboard-header-actions d-flex flex-wrap align-items-center gap-2">
+    <div class="dashboard-header-actions d-flex flex-wrap align-items-center gap-2 oculto-con-barra">
     <button
         type="button"
         class="btn btn-outline-primary position-relative"
