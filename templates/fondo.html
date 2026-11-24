@@ -7,57 +7,39 @@
     href="{{ url_for('static', filename='css/fondo.css') }}"
 >
 
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4 fondo-encabezado">
-    <div class="fondo-titulo">
-        <h1 class="mb-1">🏦 Fondo del negocio</h1>
-        <p class="text-muted mb-0">
-            Tesorería separada entre efectivo y banco, con historial auditable.
-        </p>
-    </div>
-    <div class="d-flex flex-wrap gap-2 fondo-acciones">
-        <button
-            type="button"
-            class="btn btn-outline-primary"
-            data-bs-toggle="modal"
-            data-bs-target="#transferenciaFondoModal"
-        >
-            Transferir entre fondos
-        </button>
-        <button
-            type="button"
-            class="btn btn-outline-secondary"
-            data-bs-toggle="modal"
-            data-bs-target="#conciliacionFondoModal"
-            id="abrirConciliacionFondo"
-        >
-            Comprobar saldos
-        </button>
-    </div>
-</div>
+<!-- CABECERA Y PERÍODO -->
 
-<div id="mensajeFondo" class="alert d-none" role="alert"></div>
-
-<div class="card card-kpi mb-4">
-
+<section class="card card-kpi mb-3 fondo-cabecera">
     <div class="card-body">
-
-        <div class="row g-3 align-items-end">
-
-            <div class="col-md-4">
-                <label for="periodoFondo" class="form-label">
-                    Período del resumen y del historial
-                </label>
-                <select id="periodoFondo" class="form-select">
-                    <option value="historico">Todo el histórico</option>
-                    <option value="ultimos_30_dias">Últimos 30 días</option>
-                    <option value="personalizado">Rango de fechas</option>
-                </select>
+        <div class="fondo-cabecera-fila">
+            <div class="fondo-titulo">
+                <h1 class="mb-1">🏦 Fondo del negocio</h1>
+                <p class="text-muted mb-0">
+                    Tesorería separada entre efectivo y banco, con historial auditable.
+                </p>
             </div>
 
-            <div id="rangoFechasFondo" class="col-md-5 d-none">
-                <div class="row g-2">
-                    <div class="col-sm-6">
-                        <label for="fechaDesdeFondo" class="form-label">
+            <div class="fondo-periodo">
+                <label for="periodoFondo" class="form-label mb-1">
+                    Período del resumen y del historial
+                </label>
+                <div class="fondo-periodo-fila">
+                    <select id="periodoFondo" class="form-select">
+                        <option value="historico">Todo el histórico</option>
+                        <option value="ultimos_30_dias">Últimos 30 días</option>
+                        <option value="personalizado">Rango de fechas</option>
+                    </select>
+                    <button
+                        type="button"
+                        id="aplicarPeriodoFondo"
+                        class="btn btn-primary"
+                    >
+                        Aplicar
+                    </button>
+                </div>
+                <div id="rangoFechasFondo" class="fondo-rango d-none">
+                    <div>
+                        <label for="fechaDesdeFondo" class="form-label mb-1">
                             Desde
                         </label>
                         <input
@@ -66,8 +48,8 @@
                             class="form-control"
                         >
                     </div>
-                    <div class="col-sm-6">
-                        <label for="fechaHastaFondo" class="form-label">
+                    <div>
+                        <label for="fechaHastaFondo" class="form-label mb-1">
                             Hasta
                         </label>
                         <input
@@ -78,17 +60,6 @@
                     </div>
                 </div>
             </div>
-
-            <div class="col-md-auto">
-                <button
-                    type="button"
-                    id="aplicarPeriodoFondo"
-                    class="btn btn-primary"
-                >
-                    Aplicar período
-                </button>
-            </div>
-
         </div>
 
         <div
@@ -96,221 +67,288 @@
             class="alert alert-danger mt-3 mb-0 d-none"
             role="alert"
         ></div>
-
     </div>
+</section>
 
+<!-- SALDOS -->
+
+<div class="fondo-saldos mb-3">
+    <article class="card card-kpi fondo-saldo border-start border-4 border-success">
+        <div class="fondo-saldo-etiqueta">Efectivo actual</div>
+        <div id="efectivoActualFondo" class="fondo-saldo-valor cb-money">$0</div>
+        <div class="fondo-saldo-nota">
+            Al cierre del período:
+            <strong id="efectivoPeriodoFondo" class="cb-money">$0</strong>
+        </div>
+    </article>
+    <article class="card card-kpi fondo-saldo border-start border-4 border-primary">
+        <div class="fondo-saldo-etiqueta">Banco actual</div>
+        <div id="bancoActualFondo" class="fondo-saldo-valor cb-money">$0</div>
+        <div class="fondo-saldo-nota">
+            Al cierre del período:
+            <strong id="bancoPeriodoFondo" class="cb-money">$0</strong>
+        </div>
+    </article>
+    <article class="card card-kpi fondo-saldo border-start border-4 border-warning">
+        <div class="fondo-saldo-etiqueta">Fondo total actual</div>
+        <div id="saldoActualFondo" class="fondo-saldo-valor cb-money">$0</div>
+        <div class="fondo-saldo-nota">
+            Al cierre del período:
+            <strong id="saldoFinPeriodoFondo" class="cb-money">$0</strong>
+        </div>
+    </article>
+    <article class="card card-kpi fondo-saldo border-start border-4 border-danger">
+        <div class="fondo-saldo-etiqueta">Salidas del período</div>
+        <div id="salidasPeriodoFondo" class="fondo-saldo-valor cb-money">$0</div>
+        <div class="fondo-saldo-nota">
+            <span id="etiquetaSalidasPeriodoFondo">Todo el histórico</span>.
+            Variación neta:
+            <strong id="variacionPeriodoFondo" class="cb-money">$0</strong>
+        </div>
+    </article>
 </div>
 
-<!-- RESUMEN -->
+<details class="fondo-mas-cifras mb-3">
+    <summary>
+        Ver más cifras
+        <span class="fondo-mas-cifras-periodo">
+            · <span id="etiquetaPeriodoFondo">Todo el histórico</span>
+        </span>
+    </summary>
+    <div class="fondo-mas-cifras-lista">
+        <div class="fila-resumen-caja">
+            <span class="resumen-etiqueta">Ventas del período</span>
+            <span id="ventasPeriodoFondo" class="resumen-valor cb-money">$0</span>
+        </div>
+        <div class="fila-resumen-caja">
+            <span class="resumen-etiqueta">Ventas históricas</span>
+            <span id="ventasHistoricasFondo" class="resumen-valor cb-money">$0</span>
+        </div>
+        <div class="fila-resumen-caja">
+            <span class="resumen-etiqueta">Entradas del período</span>
+            <span id="entradasPeriodoFondo" class="resumen-valor cb-money">$0</span>
+        </div>
+        <div class="fila-resumen-caja">
+            <span class="resumen-etiqueta">Entradas históricas</span>
+            <span id="entradasHistoricasFondo" class="resumen-valor cb-money">$0</span>
+        </div>
+        <div class="fila-resumen-caja">
+            <span class="resumen-etiqueta">Salidas históricas</span>
+            <span id="salidasHistoricasFondo" class="resumen-valor cb-money">$0</span>
+        </div>
+    </div>
+</details>
 
-<div class="row g-3 mb-4 cb-kpi-grid">
-    <div class="col-12 col-md-6 col-xl-3">
-        <div class="card card-kpi h-100 border-start border-4 border-success">
-            <div class="card-body">
-                <div class="text-muted mb-2">Efectivo disponible actual</div>
-                <div id="efectivoActualFondo" class="fs-2 fw-bold fondo-kpi-valor cb-money">$0</div>
-                <small class="text-muted">
-                    Al cierre del período:
-                    <strong id="efectivoPeriodoFondo" class="cb-money">$0</strong>
-                </small>
-            </div>
-        </div>
-    </div>
-    <div class="col-12 col-md-6 col-xl-3">
-        <div class="card card-kpi h-100 border-start border-4 border-primary">
-            <div class="card-body">
-                <div class="text-muted mb-2">Banco disponible actual</div>
-                <div id="bancoActualFondo" class="fs-2 fw-bold fondo-kpi-valor cb-money">$0</div>
-                <small class="text-muted">
-                    Al cierre del período:
-                    <strong id="bancoPeriodoFondo" class="cb-money">$0</strong>
-                </small>
-            </div>
-        </div>
-    </div>
-    <div class="col-12 col-md-6 col-xl-3">
-        <div class="card card-kpi h-100 border-start border-4 border-warning">
-            <div class="card-body">
-                <div class="text-muted mb-2">Fondo total actual</div>
-                <div id="saldoActualFondo" class="fs-2 fw-bold fondo-kpi-valor cb-money">$0</div>
-                <small class="text-muted">
-                    Fondo total al cierre del período:
-                    <strong id="saldoFinPeriodoFondo" class="cb-money">$0</strong>
-                </small>
-            </div>
-        </div>
-    </div>
-    <div class="col-12 col-md-6 col-xl-3">
-        <div class="card card-kpi h-100 border-start border-4 border-danger">
-            <div class="card-body">
-                <div class="text-muted mb-2">Salidas del período</div>
-                <div id="salidasPeriodoFondo" class="fs-2 fw-bold fondo-kpi-valor cb-money">$0</div>
-                <small class="text-muted">
-                    <span id="etiquetaSalidasPeriodoFondo">Todo el histórico</span>.
-                    Variación neta:
-                    <strong id="variacionPeriodoFondo" class="cb-money">$0</strong>
-                </small>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="d-flex flex-wrap gap-3 mb-4 small text-muted fondo-resumen-detalle">
-    <span>
-        Ventas del período:
-        <strong id="ventasPeriodoFondo" class="cb-money">$0</strong>
-    </span>
-    <span>
-        Ventas históricas:
-        <strong id="ventasHistoricasFondo" class="cb-money">$0</strong>
-    </span>
-    <span>
-        Entradas del período:
-        <strong id="entradasPeriodoFondo" class="cb-money">$0</strong>
-    </span>
-    <span>
-        Entradas históricas:
-        <strong id="entradasHistoricasFondo" class="cb-money">$0</strong>
-    </span>
-    <span>
-        Salidas históricas:
-        <strong id="salidasHistoricasFondo" class="cb-money">$0</strong>
-    </span>
-    <span id="etiquetaPeriodoFondo">Todo el histórico</span>
-</div>
 <div id="ventasSinClasificarFondo" class="alert alert-warning d-none" role="status"></div>
 
-<!-- REGISTRAR SALIDA -->
+<!-- ACCIONES -->
 
-<div class="card card-kpi mb-4">
-    <div class="card-body">
-        <h4 class="mb-1">Registrar salida de dinero</h4>
-        <p class="text-muted mb-4">
-            Los gastos pagados desde caja ya se descuentan automáticamente de Efectivo.
-            No los registres nuevamente aquí.
-        </p>
-        <div class="row g-3">
-            <div class="col-12 col-md-6 col-xl-3">
-                <label for="conceptoFondo" class="form-label">Concepto</label>
-                <input
-                    type="text"
-                    id="conceptoFondo"
-                    class="form-control"
-                    maxlength="200"
-                    placeholder="Ejemplo: Pago de alquiler"
-                    required
-                >
+<div class="fondo-acciones-rapidas mb-3">
+    <button
+        type="button"
+        class="btn btn-outline-danger"
+        data-bs-toggle="modal"
+        data-bs-target="#salidaFondoModal"
+        id="abrirSalidaFondo"
+    >
+        − Registrar salida
+    </button>
+    <button
+        type="button"
+        class="btn btn-outline-success"
+        data-bs-toggle="modal"
+        data-bs-target="#entradaFondoModal"
+        id="abrirEntradaFondo"
+    >
+        + Registrar entrada
+    </button>
+    <button
+        type="button"
+        class="btn btn-outline-primary"
+        data-bs-toggle="modal"
+        data-bs-target="#transferenciaFondoModal"
+        id="abrirTransferenciaFondo"
+    >
+        ⇄ Transferir
+    </button>
+    <button
+        type="button"
+        class="btn btn-outline-secondary"
+        data-bs-toggle="modal"
+        data-bs-target="#conciliacionFondoModal"
+        id="abrirConciliacionFondo"
+    >
+        ✓ Comprobar saldos
+    </button>
+</div>
+
+<div id="mensajeFondo" class="alert d-none" role="alert"></div>
+
+<!-- MODAL: REGISTRAR SALIDA -->
+
+<div
+    class="modal fade"
+    id="salidaFondoModal"
+    tabindex="-1"
+    aria-labelledby="salidaFondoModalTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="salidaFondoModalTitulo">Registrar salida de dinero</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
-            <div class="col-12 col-md-6 col-xl-3">
-                <label for="categoriaFondo" class="form-label">Categoría</label>
-                <select id="categoriaFondo" class="form-select">
-                    <option value="Nomina">Nómina</option>
-                    <option value="Alquiler">Alquiler</option>
-                    <option value="Servicios">Servicios</option>
-                    <option value="Proveedores">Proveedores</option>
-                    <option value="Equipos">Equipos</option>
-                    <option value="Retiro de ganancias">Retiro de ganancias</option>
-                    <option value="Impuestos">Impuestos</option>
-                    <option value="Otros">Otros</option>
-                </select>
-            </div>
-            <div class="col-12 col-md-6 col-xl-3">
-                <label for="origenSalidaFondo" class="form-label">Pagar desde</label>
-                <select id="origenSalidaFondo" class="form-select" required>
-                    <option value="Efectivo">Efectivo</option>
-                    <option value="Banco">Banco</option>
-                </select>
-            </div>
-            <div class="col-12 col-md-6 col-xl-3">
-                <label for="valorFondo" class="form-label">Valor</label>
-                <div class="input-group">
-                    <span class="input-group-text">$</span>
+            <div class="modal-body">
+                <p class="text-muted small">
+                    Los gastos pagados desde caja ya se descuentan automáticamente de Efectivo.
+                    No los registres nuevamente aquí.
+                </p>
+                <div id="errorSalidaFondo" class="alert alert-danger d-none" role="alert"></div>
+                <div class="mb-3">
+                    <label for="conceptoFondo" class="form-label">Concepto</label>
                     <input
-                        type="number"
-                        id="valorFondo"
+                        type="text"
+                        id="conceptoFondo"
                         class="form-control"
-                        min="0.01"
-                        step="0.01"
-                        placeholder="Valor en COP"
+                        maxlength="200"
+                        placeholder="Ejemplo: Pago de alquiler"
                         required
                     >
                 </div>
+                <div class="mb-3">
+                    <label for="categoriaFondo" class="form-label">Categoría</label>
+                    <select id="categoriaFondo" class="form-select">
+                        <option value="Nomina">Nómina</option>
+                        <option value="Alquiler">Alquiler</option>
+                        <option value="Servicios">Servicios</option>
+                        <option value="Proveedores">Proveedores</option>
+                        <option value="Equipos">Equipos</option>
+                        <option value="Retiro de ganancias">Retiro de ganancias</option>
+                        <option value="Impuestos">Impuestos</option>
+                        <option value="Otros">Otros</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="origenSalidaFondo" class="form-label">Pagar desde</label>
+                    <select id="origenSalidaFondo" class="form-select" required>
+                        <option value="Efectivo">Efectivo</option>
+                        <option value="Banco">Banco</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="valorFondo" class="form-label">Valor</label>
+                    <div class="input-group">
+                        <span class="input-group-text">$</span>
+                        <input
+                            type="number"
+                            id="valorFondo"
+                            class="form-control"
+                            min="0.01"
+                            step="0.01"
+                            inputmode="numeric"
+                            placeholder="Valor en COP"
+                            required
+                        >
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button
+                    type="button"
+                    id="registrarSalidaFondo"
+                    class="btn btn-danger"
+                    onclick="confirmarSalidaFondo()"
+                >
+                    Registrar salida
+                </button>
             </div>
         </div>
-        <button
-            type="button"
-            id="registrarSalidaFondo"
-            class="btn btn-danger mt-4"
-            onclick="confirmarSalidaFondo()"
-        >
-            Registrar salida
-        </button>
     </div>
 </div>
 
-<!-- REGISTRAR ENTRADA -->
+<!-- MODAL: REGISTRAR ENTRADA -->
 
-<div class="card card-kpi mb-4">
-    <div class="card-body">
-        <h4 class="mb-1">Registrar entrada de dinero</h4>
-        <p class="text-muted mb-4">
-            Úsalo para inversiones de capital, aportes o préstamos que entran al negocio.
-            Las ventas ya se suman automáticamente; no las registres aquí.
-        </p>
-        <div class="row g-3">
-            <div class="col-12 col-md-6 col-xl-3">
-                <label for="conceptoEntradaFondo" class="form-label">Concepto</label>
-                <input
-                    type="text"
-                    id="conceptoEntradaFondo"
-                    class="form-control"
-                    maxlength="200"
-                    placeholder="Ejemplo: Inversión para nuevo horno"
-                    required
-                >
+<div
+    class="modal fade"
+    id="entradaFondoModal"
+    tabindex="-1"
+    aria-labelledby="entradaFondoModalTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="entradaFondoModalTitulo">Registrar entrada de dinero</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
-            <div class="col-12 col-md-6 col-xl-3">
-                <label for="categoriaEntradaFondo" class="form-label">Categoría</label>
-                <select id="categoriaEntradaFondo" class="form-select">
-                    <option value="Inversión de capital">Inversión de capital</option>
-                    <option value="Aporte de socio">Aporte de socio</option>
-                    <option value="Préstamo">Préstamo</option>
-                    <option value="Otros ingresos">Otros ingresos</option>
-                </select>
-            </div>
-            <div class="col-12 col-md-6 col-xl-3">
-                <label for="destinoEntradaFondo" class="form-label">Ingresar en</label>
-                <select id="destinoEntradaFondo" class="form-select" required>
-                    <option value="Efectivo">Efectivo</option>
-                    <option value="Banco">Banco</option>
-                </select>
-            </div>
-            <div class="col-12 col-md-6 col-xl-3">
-                <label for="valorEntradaFondo" class="form-label">Valor</label>
-                <div class="input-group">
-                    <span class="input-group-text">$</span>
+            <div class="modal-body">
+                <p class="text-muted small">
+                    Úsalo para inversiones de capital, aportes o préstamos que entran al negocio.
+                    Las ventas ya se suman automáticamente; no las registres aquí.
+                </p>
+                <div id="errorEntradaFondo" class="alert alert-danger d-none" role="alert"></div>
+                <div class="mb-3">
+                    <label for="conceptoEntradaFondo" class="form-label">Concepto</label>
                     <input
-                        type="number"
-                        id="valorEntradaFondo"
+                        type="text"
+                        id="conceptoEntradaFondo"
                         class="form-control"
-                        min="0.01"
-                        step="0.01"
-                        placeholder="Valor en COP"
+                        maxlength="200"
+                        placeholder="Ejemplo: Inversión para nuevo horno"
                         required
                     >
                 </div>
+                <div class="mb-3">
+                    <label for="categoriaEntradaFondo" class="form-label">Categoría</label>
+                    <select id="categoriaEntradaFondo" class="form-select">
+                        <option value="Inversión de capital">Inversión de capital</option>
+                        <option value="Aporte de socio">Aporte de socio</option>
+                        <option value="Préstamo">Préstamo</option>
+                        <option value="Otros ingresos">Otros ingresos</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="destinoEntradaFondo" class="form-label">Ingresar en</label>
+                    <select id="destinoEntradaFondo" class="form-select" required>
+                        <option value="Efectivo">Efectivo</option>
+                        <option value="Banco">Banco</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="valorEntradaFondo" class="form-label">Valor</label>
+                    <div class="input-group">
+                        <span class="input-group-text">$</span>
+                        <input
+                            type="number"
+                            id="valorEntradaFondo"
+                            class="form-control"
+                            min="0.01"
+                            step="0.01"
+                            inputmode="numeric"
+                            placeholder="Valor en COP"
+                            required
+                        >
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button
+                    type="button"
+                    id="registrarEntradaFondo"
+                    class="btn btn-success"
+                    onclick="confirmarEntradaFondo()"
+                >
+                    Registrar entrada
+                </button>
             </div>
         </div>
-        <button
-            type="button"
-            id="registrarEntradaFondo"
-            class="btn btn-success mt-4"
-            onclick="confirmarEntradaFondo()"
-        >
-            Registrar entrada
-        </button>
     </div>
 </div>
+
+<!-- MODAL: TRANSFERIR -->
 
 <div class="modal fade" id="transferenciaFondoModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -323,6 +361,7 @@
                 <div class="alert alert-info py-2">
                     La transferencia mueve dinero entre ubicaciones, pero no cambia el Fondo total.
                 </div>
+                <div id="errorTransferenciaFondo" class="alert alert-danger d-none" role="alert"></div>
                 <div class="mb-3">
                     <label for="origenTransferenciaFondo" class="form-label">Origen</label>
                     <select id="origenTransferenciaFondo" class="form-select">
@@ -345,6 +384,7 @@
                         class="form-control"
                         min="0.01"
                         step="0.01"
+                        inputmode="numeric"
                     >
                 </div>
                 <div>
@@ -368,6 +408,8 @@
     </div>
 </div>
 
+<!-- MODAL: COMPROBAR SALDOS -->
+
 <div class="modal fade" id="conciliacionFondoModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -379,6 +421,7 @@
                 <p class="text-muted">
                     La comprobación se guarda como auditoría y no modifica los saldos calculados.
                 </p>
+                <div id="errorConciliacionFondo" class="alert alert-danger d-none" role="alert"></div>
                 <div class="row g-3">
                     <div class="col-12 col-sm-6">
                         <label for="efectivoCalculadoFondo" class="form-label">Efectivo calculado</label>
@@ -423,105 +466,98 @@
 
 <!-- HISTORIAL -->
 
-<div class="card card-kpi">
+<section class="card card-kpi">
 
     <div class="card-body">
 
-        <div
-            class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4"
-        >
-
-            <div>
-
-                <h4 class="mb-1">Historial financiero unificado</h4>
-
+        <div class="fondo-historial-cabecera">
+            <div class="min-w-0">
+                <h2 class="h4 mb-1">Historial financiero unificado</h2>
                 <small class="text-muted">
                     Ventas, entradas, gastos de caja, compras, salidas, transferencias y conciliaciones.
                 </small>
-
             </div>
-
-            <div class="fondo-filtros">
-                <div class="fondo-filtro">
-                    <label for="filtroTipoFondo" class="form-label mb-1">Tipo</label>
-                    <select id="filtroTipoFondo" class="form-select">
-                        <option value="">Todos los tipos</option>
-                    </select>
-                </div>
-                <div class="fondo-filtro">
-                    <label for="filtroUbicacionFondo" class="form-label mb-1">Efectivo o Banco</label>
-                    <select id="filtroUbicacionFondo" class="form-select">
-                        <option value="">Todas las ubicaciones</option>
-                        <option value="Efectivo">Efectivo</option>
-                        <option value="Banco">Banco</option>
-                    </select>
-                </div>
-                <div class="fondo-filtro">
-                    <label
-                        for="filtroCategoriaFondo"
-                        class="form-label mb-1"
-                    >
-                        Filtrar por categoría
-                    </label>
-                    <select
-                        id="filtroCategoriaFondo"
-                        class="form-select"
-                    >
-                        <option value="">Todas las categorías</option>
-                    </select>
-                </div>
-                <span
-                    id="contadorMovimientos"
-                    class="badge bg-dark fondo-contador"
-                >
-                    0 movimiento(s)
-                </span>
-            </div>
-
+            <span
+                id="contadorMovimientos"
+                class="badge bg-dark fondo-contador"
+            >
+                0 movimiento(s)
+            </span>
         </div>
 
-        <div class="table-responsive">
+        <button
+            type="button"
+            id="botonFiltrosFondo"
+            class="btn btn-outline-primary fondo-boton-filtros"
+            aria-expanded="false"
+            aria-controls="panelFiltrosFondo"
+        >
+            Filtros
+            <span id="contadorFiltrosFondo" class="badge bg-dark ms-1 d-none">0</span>
+        </button>
+
+        <div id="panelFiltrosFondo" class="fondo-filtros">
+            <div class="fondo-filtro">
+                <label for="filtroTipoFondo" class="form-label mb-1">Tipo</label>
+                <select id="filtroTipoFondo" class="form-select form-select-sm">
+                    <option value="">Todos los tipos</option>
+                </select>
+            </div>
+            <div class="fondo-filtro">
+                <label for="filtroUbicacionFondo" class="form-label mb-1">Efectivo o Banco</label>
+                <select id="filtroUbicacionFondo" class="form-select form-select-sm">
+                    <option value="">Todas las ubicaciones</option>
+                    <option value="Efectivo">Efectivo</option>
+                    <option value="Banco">Banco</option>
+                </select>
+            </div>
+            <div class="fondo-filtro">
+                <label for="filtroCategoriaFondo" class="form-label mb-1">Categoría</label>
+                <select id="filtroCategoriaFondo" class="form-select form-select-sm">
+                    <option value="">Todas las categorías</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Tablet y PC -->
+        <div class="table-responsive d-none d-md-block">
 
             <table class="table table-hover align-middle fondo-tabla">
 
                 <thead>
-
                     <tr>
-
                         <th>Fecha</th>
-
                         <th>Tipo</th>
                         <th>Concepto</th>
-                        <th>Categoría</th>
-                        <th>Origen</th>
-                        <th>Destino</th>
-                        <th>Usuario</th>
-                        <th>Caja</th>
-                        <th class="text-end">Entrada</th>
-                        <th class="text-end">Salida</th>
-
+                        <th>Origen → destino</th>
+                        <th class="fondo-col-secundaria">Categoría</th>
+                        <th class="fondo-col-secundaria">Usuario</th>
+                        <th class="fondo-col-secundaria">Caja</th>
+                        <th class="text-end">Importe</th>
+                        <th class="fondo-col-desplegar"><span class="visually-hidden">Más datos</span></th>
                     </tr>
-
                 </thead>
 
                 <tbody id="tablaMovimientos">
-
                     <tr>
-
-                        <td
-                            colspan="10"
-                            class="text-center text-muted py-4"
-                        >
+                        <td colspan="9" class="text-center text-muted py-4">
                             Cargando movimientos...
                         </td>
-
                     </tr>
-
                 </tbody>
 
             </table>
 
         </div>
+
+        <!-- Móvil -->
+        <ul
+            id="listaMovimientosFondo"
+            class="fondo-movimientos d-md-none"
+            aria-label="Movimientos del fondo"
+        >
+            <li class="text-center text-muted py-4">Cargando movimientos...</li>
+        </ul>
 
         <div
             id="sinMovimientos"
@@ -530,22 +566,11 @@
             No hay movimientos para los filtros seleccionados.
         </div>
 
-        <nav
-            id="navegacionFondo"
-            class="mt-4 d-none"
-        >
-
-            <ul
-                id="paginacionFondo"
-                class="pagination pagination-sm justify-content-center"
-            >
-            </ul>
-
-        </nav>
+        <div id="paginacionFondo" class="paginacion-supervision"></div>
 
     </div>
 
-</div>
+</section>
 
 
 <script>
@@ -571,6 +596,34 @@ function mostrarMensajeFondo(mensaje, tipo = "danger") {
     const alerta = document.getElementById("mensajeFondo");
     alerta.textContent = mensaje;
     alerta.className = `alert alert-${tipo}`;
+}
+
+
+// Errores de los formularios: dentro de su modal, que sigue abierto.
+function mostrarErrorModalFondo(id, mensaje) {
+
+    const alerta = document.getElementById(id);
+    alerta.textContent = mensaje;
+    alerta.classList.remove("d-none");
+}
+
+
+function ocultarErrorModalFondo(id) {
+
+    const alerta = document.getElementById(id);
+    alerta.textContent = "";
+    alerta.classList.add("d-none");
+}
+
+
+function cerrarModalFondo(id) {
+
+    const modal = bootstrap.Modal.getInstance(
+        document.getElementById(id)
+    );
+    if (modal) {
+        modal.hide();
+    }
 }
 
 
@@ -675,38 +728,18 @@ async function cargarResumenFondo() {
         return;
     }
 
-    document.getElementById(
-        "ventasPeriodoFondo"
-    ).textContent =
-        formatoDinero(
-            resultado.ventas_periodo
-        );
-
-    document.getElementById(
-        "ventasHistoricasFondo"
-    ).textContent =
-        formatoDinero(
-            resultado.ventas_historicas
-        );
-
-    document.getElementById(
-        "salidasPeriodoFondo"
-    ).textContent =
-        formatoDinero(
-            resultado.salidas_periodo
-        );
-
+    document.getElementById("ventasPeriodoFondo").textContent =
+        formatoDinero(resultado.ventas_periodo);
+    document.getElementById("ventasHistoricasFondo").textContent =
+        formatoDinero(resultado.ventas_historicas);
+    document.getElementById("salidasPeriodoFondo").textContent =
+        formatoDinero(resultado.salidas_periodo);
     document.getElementById("entradasPeriodoFondo").textContent =
         formatoDinero(resultado.entradas_periodo);
     document.getElementById("entradasHistoricasFondo").textContent =
         formatoDinero(resultado.entradas_historicas);
-
-    document.getElementById(
-        "salidasHistoricasFondo"
-    ).textContent =
-        formatoDinero(
-            resultado.salidas_historicas
-        );
+    document.getElementById("salidasHistoricasFondo").textContent =
+        formatoDinero(resultado.salidas_historicas);
 
     document.getElementById("efectivoActualFondo").textContent =
         formatoDinero(resultado.efectivo_actual);
@@ -730,15 +763,13 @@ async function cargarResumenFondo() {
     );
     actualizarDiferenciasConciliacion();
 
-    document.getElementById(
-        "variacionPeriodoFondo"
-    ).textContent =
+    document.getElementById("variacionPeriodoFondo").textContent =
         formatoDinero(resultado.saldo_periodo);
 
     const etiqueta = etiquetaPeriodoFondo(resultado);
-    document.getElementById(
-        "etiquetaPeriodoFondo"
-    ).textContent = etiqueta;
+    document.getElementById("etiquetaPeriodoFondo").textContent = etiqueta;
+    document.getElementById("etiquetaSalidasPeriodoFondo").textContent = etiqueta;
+
     const ventasSinClasificar = Number(
         resultado.ventas_sin_clasificar_historicas
     );
@@ -757,34 +788,40 @@ async function cargarResumenFondo() {
 }
 
 
+// Tras guardar: recarga saldos e historial y después muestra la
+// confirmación (cargarResumenFondo oculta el mensaje de la página).
+async function recargarFondoConMensaje(mensaje) {
+
+    await Promise.all([
+        cargarResumenFondo(),
+        cargarMovimientosFondo(1)
+    ]);
+    mostrarMensajeFondo(mensaje, "success");
+}
+
+
 async function confirmarSalidaFondo() {
 
     const concepto =
-        document.getElementById(
-            "conceptoFondo"
-        ).value.trim();
-
+        document.getElementById("conceptoFondo").value.trim();
     const categoria =
-        document.getElementById(
-            "categoriaFondo"
-        ).value;
-
+        document.getElementById("categoriaFondo").value;
     const valor =
-        Number(
-            document.getElementById(
-                "valorFondo"
-            ).value
-        );
-    const origenFondo = document.getElementById(
-        "origenSalidaFondo"
-    ).value;
+        Number(document.getElementById("valorFondo").value);
+    const origenFondo =
+        document.getElementById("origenSalidaFondo").value;
+
+    ocultarErrorModalFondo("errorSalidaFondo");
 
     if (
         !concepto ||
         !Number.isFinite(valor) ||
         valor <= 0
     ) {
-        mostrarMensajeFondo("Completa el concepto y un valor mayor que cero.");
+        mostrarErrorModalFondo(
+            "errorSalidaFondo",
+            "Completa el concepto y un valor mayor que cero."
+        );
         return;
     }
 
@@ -806,12 +843,9 @@ async function confirmarSalidaFondo() {
             "/api/fondo/movimientos",
             {
                 method: "POST",
-
                 headers: {
-                    "Content-Type":
-                        "application/json"
+                    "Content-Type": "application/json"
                 },
-
                 body: JSON.stringify({
                     concepto,
                     categoria,
@@ -822,25 +856,35 @@ async function confirmarSalidaFondo() {
         );
         const resultado = await response.json();
         if (!response.ok || !resultado.ok) {
-            mostrarMensajeFondo(
+            mostrarErrorModalFondo(
+                "errorSalidaFondo",
                 resultado.mensaje || "No se pudo registrar la salida."
             );
             return;
         }
 
-        mostrarMensajeFondo(resultado.mensaje, "success");
-        document.getElementById("conceptoFondo").value = "";
-        document.getElementById("valorFondo").value = "";
-        await Promise.all([
-            cargarResumenFondo(),
-            cargarMovimientosFondo(1)
-        ]);
+        cerrarModalFondo("salidaFondoModal");
+        limpiarFormularioSalidaFondo();
+        await recargarFondoConMensaje(resultado.mensaje);
     } catch (error) {
-        mostrarMensajeFondo("No se pudo conectar para registrar la salida.");
+        mostrarErrorModalFondo(
+            "errorSalidaFondo",
+            "No se pudo conectar para registrar la salida."
+        );
     } finally {
         boton.disabled = false;
         boton.textContent = "Registrar salida";
     }
+}
+
+
+function limpiarFormularioSalidaFondo() {
+
+    document.getElementById("conceptoFondo").value = "";
+    document.getElementById("valorFondo").value = "";
+    document.getElementById("categoriaFondo").selectedIndex = 0;
+    document.getElementById("origenSalidaFondo").selectedIndex = 0;
+    ocultarErrorModalFondo("errorSalidaFondo");
 }
 
 
@@ -859,12 +903,17 @@ async function confirmarEntradaFondo() {
         "destinoEntradaFondo"
     ).value;
 
+    ocultarErrorModalFondo("errorEntradaFondo");
+
     if (
         !concepto ||
         !Number.isFinite(valor) ||
         valor <= 0
     ) {
-        mostrarMensajeFondo("Completa el concepto y un valor mayor que cero.");
+        mostrarErrorModalFondo(
+            "errorEntradaFondo",
+            "Completa el concepto y un valor mayor que cero."
+        );
         return;
     }
 
@@ -897,25 +946,339 @@ async function confirmarEntradaFondo() {
         );
         const resultado = await response.json();
         if (!response.ok || !resultado.ok) {
-            mostrarMensajeFondo(
+            mostrarErrorModalFondo(
+                "errorEntradaFondo",
                 resultado.mensaje || "No se pudo registrar la entrada."
             );
             return;
         }
 
-        mostrarMensajeFondo(resultado.mensaje, "success");
-        document.getElementById("conceptoEntradaFondo").value = "";
-        document.getElementById("valorEntradaFondo").value = "";
-        await Promise.all([
-            cargarResumenFondo(),
-            cargarMovimientosFondo(1)
-        ]);
+        cerrarModalFondo("entradaFondoModal");
+        limpiarFormularioEntradaFondo();
+        await recargarFondoConMensaje(resultado.mensaje);
     } catch (error) {
-        mostrarMensajeFondo("No se pudo conectar para registrar la entrada.");
+        mostrarErrorModalFondo(
+            "errorEntradaFondo",
+            "No se pudo conectar para registrar la entrada."
+        );
     } finally {
         boton.disabled = false;
         boton.textContent = "Registrar entrada";
     }
+}
+
+
+function limpiarFormularioEntradaFondo() {
+
+    document.getElementById("conceptoEntradaFondo").value = "";
+    document.getElementById("valorEntradaFondo").value = "";
+    document.getElementById("categoriaEntradaFondo").selectedIndex = 0;
+    document.getElementById("destinoEntradaFondo").selectedIndex = 0;
+    ocultarErrorModalFondo("errorEntradaFondo");
+}
+
+
+// ---------- Historial: una descripción por movimiento para tabla y lista ----------
+
+const ETIQUETAS_TIPO_FONDO = {
+    "Venta": "Venta",
+    "Gasto de caja": "Gasto de caja",
+    "Compra de inventario": "Compra de inventario",
+    "Salida manual": "Salida",
+    "Entrada manual": "Entrada",
+    "Transferencia interna": "Transferencia",
+    "Conciliación": "Conciliación"
+};
+
+const UBICACIONES_FONDO = ["Efectivo", "Banco"];
+
+
+// Cómo se presenta un movimiento: sentido (entra / sale / neutro), signo,
+// importe y la ubicación del fondo afectada (Efectivo, Banco o ambas).
+function describirMovimientoFondo(movimiento) {
+
+    const entrada = Number(movimiento.entrada) || 0;
+    const salida = Number(movimiento.salida) || 0;
+    const origen = movimiento.origen || "";
+    const destino = movimiento.destino || "";
+    const etiquetaTipo =
+        ETIQUETAS_TIPO_FONDO[movimiento.tipo] || movimiento.tipo || "";
+
+    let sentido = "neutro";
+    let signo = "";
+    let importe = 0;
+    let ubicacion = [origen, destino]
+        .filter(valor => UBICACIONES_FONDO.includes(valor))
+        .join(" / ");
+
+    if (movimiento.tipo === "Transferencia interna") {
+        signo = "⇄";
+        importe = entrada || salida;
+        ubicacion = `${origen} → ${destino}`;
+    } else if (entrada > 0) {
+        sentido = "entra";
+        signo = "+";
+        importe = entrada;
+        ubicacion = UBICACIONES_FONDO.includes(destino) ? destino : ubicacion;
+    } else if (salida > 0) {
+        sentido = "sale";
+        signo = "−";
+        importe = salida;
+        ubicacion = UBICACIONES_FONDO.includes(origen) ? origen : ubicacion;
+    }
+
+    return {
+        etiquetaTipo,
+        sentido,
+        importe,
+        importeTexto: importe > 0
+            ? `${signo}${signo === "⇄" ? " " : ""}${formatoDinero(importe)}`
+            : "—",
+        ubicacion,
+        recorrido: [origen, destino]
+            .filter(valor => valor && valor !== "—")
+            .join(" → ") || "—",
+        caja: movimiento.caja ? `#${movimiento.caja}` : "—"
+    };
+}
+
+
+// Datos que la tabla oculta en tablet y la lista muestra al desplegar.
+function datosDesplegablesFondo(movimiento, descripcion) {
+
+    const datos = [
+        ["Categoría", movimiento.categoria || "—"],
+        ["Origen", movimiento.origen || "—"],
+        ["Destino", movimiento.destino || "—"],
+        ["Usuario", movimiento.usuario || "—"],
+        ["Caja", descripcion.caja]
+    ];
+    if (movimiento.detalle) {
+        datos.push(["Detalle", movimiento.detalle]);
+    }
+    return datos;
+}
+
+
+function crearListaDatosFondo(datos) {
+
+    const lista = document.createElement("dl");
+    lista.className = "fondo-datos";
+    datos.forEach(([etiqueta, valor]) => {
+        const termino = document.createElement("dt");
+        termino.textContent = etiqueta;
+        const definicion = document.createElement("dd");
+        definicion.textContent = valor;
+        lista.append(termino, definicion);
+    });
+    return lista;
+}
+
+
+function crearImporteFondo(descripcion) {
+
+    const importe = document.createElement("span");
+    importe.className =
+        `fondo-importe fondo-importe-${descripcion.sentido} cb-money`;
+    importe.textContent = descripcion.importeTexto;
+    return importe;
+}
+
+
+function crearEtiquetaTipoFondo(descripcion) {
+
+    const etiqueta = document.createElement("span");
+    etiqueta.className = "badge bg-light text-dark border fondo-tipo";
+    etiqueta.textContent = descripcion.etiquetaTipo;
+    return etiqueta;
+}
+
+
+let indiceMovimientoFondo = 0;
+
+
+function alternarDesplegableFondo(boton, panel) {
+
+    const abrir = boton.getAttribute("aria-expanded") !== "true";
+    boton.setAttribute("aria-expanded", String(abrir));
+    panel.hidden = !abrir;
+}
+
+
+function crearFilasMovimientoFondo(movimiento, descripcion) {
+
+    const id = `fondoDetalleFila${++indiceMovimientoFondo}`;
+    const fila = document.createElement("tr");
+    fila.className = "fondo-fila";
+
+    const celda = (contenido, clase = "") => {
+        const td = document.createElement("td");
+        td.className = clase;
+        if (contenido instanceof Node) {
+            td.appendChild(contenido);
+        } else {
+            td.textContent = contenido;
+        }
+        fila.appendChild(td);
+        return td;
+    };
+
+    celda(movimiento.fecha, "fondo-col-fecha");
+    celda(crearEtiquetaTipoFondo(descripcion));
+
+    const concepto = celda("", "fondo-col-concepto");
+    const titulo = document.createElement("strong");
+    titulo.textContent = movimiento.concepto;
+    concepto.appendChild(titulo);
+    if (movimiento.detalle) {
+        const detalle = document.createElement("div");
+        detalle.className = "small text-muted mt-1";
+        detalle.textContent = movimiento.detalle;
+        concepto.appendChild(detalle);
+    }
+
+    celda(descripcion.recorrido, "fondo-col-recorrido");
+    celda(movimiento.categoria || "—", "fondo-col-secundaria");
+    celda(movimiento.usuario || "—", "fondo-col-secundaria");
+    celda(descripcion.caja, "fondo-col-secundaria");
+    celda(crearImporteFondo(descripcion), "text-end");
+
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "btn btn-sm btn-outline-secondary fondo-desplegar";
+    boton.setAttribute("aria-expanded", "false");
+    boton.setAttribute("aria-controls", id);
+    boton.setAttribute("aria-label", `Ver más datos de ${movimiento.concepto}`);
+    boton.textContent = "▸";
+    celda(boton, "fondo-col-desplegar");
+
+    const filaDetalle = document.createElement("tr");
+    filaDetalle.className = "fondo-fila-detalle";
+    filaDetalle.id = id;
+    filaDetalle.hidden = true;
+    const detalle = document.createElement("td");
+    detalle.colSpan = 9;
+    detalle.appendChild(crearListaDatosFondo([
+        ["Categoría", movimiento.categoria || "—"],
+        ["Usuario", movimiento.usuario || "—"],
+        ["Caja", descripcion.caja]
+    ]));
+    filaDetalle.appendChild(detalle);
+
+    boton.addEventListener("click", evento => {
+        evento.stopPropagation();
+        alternarDesplegableFondo(boton, filaDetalle);
+    });
+    // En tablet toda la fila despliega; en PC no hay nada oculto.
+    fila.addEventListener("click", evento => {
+        if (
+            getComputedStyle(boton).display !== "none" &&
+            !evento.target.closest("a, button")
+        ) {
+            alternarDesplegableFondo(boton, filaDetalle);
+        }
+    });
+
+    return [fila, filaDetalle];
+}
+
+
+function crearElementoListaMovimientoFondo(movimiento, descripcion) {
+
+    const id = `fondoDetalleLista${++indiceMovimientoFondo}`;
+    const elemento = document.createElement("li");
+    elemento.className = "fondo-mov";
+
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "fondo-mov-cabecera";
+    boton.setAttribute("aria-expanded", "false");
+    boton.setAttribute("aria-controls", id);
+
+    const linea = document.createElement("span");
+    linea.className = "fondo-mov-linea";
+    const concepto = document.createElement("span");
+    concepto.className = "fondo-mov-concepto";
+    concepto.textContent = movimiento.concepto;
+    linea.append(concepto, crearImporteFondo(descripcion));
+
+    const meta = document.createElement("span");
+    meta.className = "fondo-mov-meta";
+    meta.append(movimiento.fecha, " ", crearEtiquetaTipoFondo(descripcion));
+    if (descripcion.ubicacion) {
+        meta.append(" ", descripcion.ubicacion);
+    }
+
+    boton.append(linea, meta);
+
+    const panel = crearListaDatosFondo(
+        datosDesplegablesFondo(movimiento, descripcion)
+    );
+    panel.id = id;
+    panel.hidden = true;
+    panel.classList.add("fondo-mov-detalle");
+
+    boton.addEventListener("click", () => alternarDesplegableFondo(boton, panel));
+
+    elemento.append(boton, panel);
+    return elemento;
+}
+
+
+// Tabla (tablet/PC) y lista (móvil) salen de los mismos movimientos.
+function renderizarMovimientosFondo(movimientos) {
+
+    const tabla = document.getElementById("tablaMovimientos");
+    const lista = document.getElementById("listaMovimientosFondo");
+    const filas = [];
+    const elementos = [];
+
+    movimientos.forEach(movimiento => {
+        const descripcion = describirMovimientoFondo(movimiento);
+        filas.push(...crearFilasMovimientoFondo(movimiento, descripcion));
+        elementos.push(crearElementoListaMovimientoFondo(movimiento, descripcion));
+    });
+
+    tabla.replaceChildren(...filas);
+    lista.replaceChildren(...elementos);
+}
+
+
+function mostrarAvisoHistorialFondo(texto, clase) {
+
+    const tabla = document.getElementById("tablaMovimientos");
+    const lista = document.getElementById("listaMovimientosFondo");
+
+    const fila = document.createElement("tr");
+    const celda = document.createElement("td");
+    celda.colSpan = 9;
+    celda.className = `text-center py-4 ${clase}`;
+    celda.textContent = texto;
+    fila.appendChild(celda);
+    tabla.replaceChildren(fila);
+
+    const elemento = document.createElement("li");
+    elemento.className = `text-center py-4 ${clase}`;
+    elemento.textContent = texto;
+    lista.replaceChildren(elemento);
+}
+
+
+function actualizarContadorFiltrosFondo() {
+
+    const activos = [
+        "filtroTipoFondo",
+        "filtroUbicacionFondo",
+        "filtroCategoriaFondo"
+    ].filter(id => document.getElementById(id).value !== "").length;
+
+    const contador = document.getElementById("contadorFiltrosFondo");
+    contador.textContent = String(activos);
+    contador.classList.toggle("d-none", activos === 0);
+    document.getElementById("botonFiltrosFondo").setAttribute(
+        "aria-label",
+        activos ? `Filtros (${activos} activos)` : "Filtros"
+    );
 }
 
 
@@ -937,9 +1300,9 @@ async function cargarMovimientosFondo(
         document.getElementById("filtroUbicacionFondo").value
     );
 
-    const tabla = document.getElementById("tablaMovimientos");
     const sinMovimientos = document.getElementById("sinMovimientos");
-    tabla.innerHTML = "";
+    sinMovimientos.classList.add("d-none");
+    actualizarContadorFiltrosFondo();
 
     try {
         const response = await fetch(
@@ -967,7 +1330,7 @@ async function cargarMovimientosFondo(
             resultado.tipos.forEach(valor => {
                 const opcion = document.createElement("option");
                 opcion.value = valor;
-                opcion.textContent = valor;
+                opcion.textContent = ETIQUETAS_TIPO_FONDO[valor] || valor;
                 filtroTipo.appendChild(opcion);
             });
         }
@@ -975,75 +1338,18 @@ async function cargarMovimientosFondo(
         document.getElementById("contadorMovimientos").textContent =
             `${resultado.paginacion.total_registros} movimiento(s)`;
         if (resultado.movimientos.length === 0) {
-            sinMovimientos.classList.add("d-none");
-            tabla.innerHTML = `
-                <tr>
-                    <td colspan="10" class="text-center text-muted py-4">
-                        No hay movimientos para los filtros seleccionados.
-                    </td>
-                </tr>
-            `;
+            mostrarAvisoHistorialFondo(
+                "No hay movimientos para los filtros seleccionados.",
+                "text-muted"
+            );
             renderizarPaginacionFondo(null);
             return;
         }
 
-        sinMovimientos.classList.add("d-none");
-        resultado.movimientos.forEach(movimiento => {
-            const fila = document.createElement("tr");
-            const agregarCelda = (valor, clase = "") => {
-                const celda = document.createElement("td");
-                celda.className = clase;
-                celda.textContent = valor;
-                fila.appendChild(celda);
-                return celda;
-            };
-
-            agregarCelda(movimiento.fecha);
-            const tipo = agregarCelda("");
-            const badge = document.createElement("span");
-            badge.className = "badge bg-light text-dark border";
-            badge.textContent = movimiento.tipo;
-            tipo.appendChild(badge);
-
-            const concepto = agregarCelda("");
-            const titulo = document.createElement("strong");
-            titulo.textContent = movimiento.concepto;
-            concepto.appendChild(titulo);
-            if (movimiento.detalle) {
-                const detalle = document.createElement("div");
-                detalle.className = "small text-muted mt-1";
-                detalle.textContent = movimiento.detalle;
-                concepto.appendChild(detalle);
-            }
-
-            agregarCelda(movimiento.categoria);
-            agregarCelda(movimiento.origen);
-            agregarCelda(movimiento.destino);
-            agregarCelda(movimiento.usuario);
-            agregarCelda(movimiento.caja ? `#${movimiento.caja}` : "—");
-            agregarCelda(
-                Number(movimiento.entrada) > 0
-                    ? formatoDinero(movimiento.entrada)
-                    : "—",
-                "text-end text-success"
-            );
-            agregarCelda(
-                Number(movimiento.salida) > 0
-                    ? formatoDinero(movimiento.salida)
-                    : "—",
-                "text-end text-danger"
-            );
-            tabla.appendChild(fila);
-        });
+        renderizarMovimientosFondo(resultado.movimientos);
         renderizarPaginacionFondo(resultado.paginacion);
     } catch (error) {
-        sinMovimientos.classList.add("d-none");
-        tabla.innerHTML = `
-            <tr>
-                <td colspan="10" class="text-center text-danger py-4"></td>
-            </tr>
-        `;
-        tabla.querySelector("td").textContent = error.message;
+        mostrarAvisoHistorialFondo(error.message, "text-danger");
         renderizarPaginacionFondo(null);
     }
 }
@@ -1105,13 +1411,17 @@ async function registrarTransferenciaFondo() {
     const concepto = document.getElementById(
         "conceptoTransferenciaFondo"
     ).value.trim();
+
+    ocultarErrorModalFondo("errorTransferenciaFondo");
+
     if (
         origen === destino ||
         !Number.isFinite(valor) ||
         valor <= 0 ||
         !concepto
     ) {
-        mostrarMensajeFondo(
+        mostrarErrorModalFondo(
+            "errorTransferenciaFondo",
             "Elige fondos diferentes e indica un concepto y un valor válido."
         );
         return;
@@ -1133,27 +1443,22 @@ async function registrarTransferenciaFondo() {
         });
         const resultado = await response.json();
         if (!response.ok || !resultado.ok) {
-            mostrarMensajeFondo(
+            mostrarErrorModalFondo(
+                "errorTransferenciaFondo",
                 resultado.mensaje || "No se pudo registrar la transferencia."
             );
             return;
         }
 
-        mostrarMensajeFondo(resultado.mensaje, "success");
-        const modal = bootstrap.Modal.getInstance(
-            document.getElementById("transferenciaFondoModal")
-        );
-        if (modal) {
-            modal.hide();
-        }
+        cerrarModalFondo("transferenciaFondoModal");
         document.getElementById("valorTransferenciaFondo").value = "";
         document.getElementById("conceptoTransferenciaFondo").value = "";
-        await Promise.all([
-            cargarResumenFondo(),
-            cargarMovimientosFondo(1)
-        ]);
+        await recargarFondoConMensaje(resultado.mensaje);
     } catch (error) {
-        mostrarMensajeFondo("No se pudo conectar para registrar la transferencia.");
+        mostrarErrorModalFondo(
+            "errorTransferenciaFondo",
+            "No se pudo conectar para registrar la transferencia."
+        );
     } finally {
         boton.disabled = false;
         boton.textContent = "Confirmar transferencia";
@@ -1172,6 +1477,9 @@ async function registrarConciliacionFondo() {
     const motivo = document.getElementById(
         "motivoConciliacionFondo"
     ).value.trim();
+
+    ocultarErrorModalFondo("errorConciliacionFondo");
+
     if (
         !Number.isFinite(efectivoReal) ||
         efectivoReal < 0 ||
@@ -1179,7 +1487,8 @@ async function registrarConciliacionFondo() {
         bancoReal < 0 ||
         !motivo
     ) {
-        mostrarMensajeFondo(
+        mostrarErrorModalFondo(
+            "errorConciliacionFondo",
             "Ingresa los saldos reales (cero o mayores) y el motivo."
         );
         return;
@@ -1199,28 +1508,23 @@ async function registrarConciliacionFondo() {
         });
         const resultado = await response.json();
         if (!response.ok || !resultado.ok) {
-            mostrarMensajeFondo(
+            mostrarErrorModalFondo(
+                "errorConciliacionFondo",
                 resultado.mensaje || "No se pudo guardar la conciliación."
             );
             return;
         }
 
-        mostrarMensajeFondo(resultado.mensaje, "success");
-        const modal = bootstrap.Modal.getInstance(
-            document.getElementById("conciliacionFondoModal")
-        );
-        if (modal) {
-            modal.hide();
-        }
+        cerrarModalFondo("conciliacionFondoModal");
         document.getElementById("efectivoRealFondo").value = "";
         document.getElementById("bancoRealFondo").value = "";
         document.getElementById("motivoConciliacionFondo").value = "";
-        await Promise.all([
-            cargarResumenFondo(),
-            cargarMovimientosFondo(1)
-        ]);
+        await recargarFondoConMensaje(resultado.mensaje);
     } catch (error) {
-        mostrarMensajeFondo("No se pudo conectar para guardar la conciliación.");
+        mostrarErrorModalFondo(
+            "errorConciliacionFondo",
+            "No se pudo conectar para guardar la conciliación."
+        );
     } finally {
         boton.disabled = false;
         boton.textContent = "Guardar comprobación";
@@ -1228,93 +1532,104 @@ async function registrarConciliacionFondo() {
 }
 
 
+// ---------- Paginación: compacta en móvil; actual ± 2, primera y última en PC ----------
+
+function paginasVisiblesFondo(actual, total, margen = 2) {
+
+    const paginas = new Set([1, total]);
+    for (let numero = actual - margen; numero <= actual + margen; numero++) {
+        if (numero >= 1 && numero <= total) {
+            paginas.add(numero);
+        }
+    }
+
+    const ordenadas = [...paginas].sort((a, b) => a - b);
+    const resultado = [];
+    ordenadas.forEach((numero, indice) => {
+        if (indice > 0 && numero - ordenadas[indice - 1] > 1) {
+            resultado.push("…");
+        }
+        resultado.push(numero);
+    });
+    return resultado;
+}
+
+
+function crearBotonPaginaFondo(texto, pagina, opciones = {}) {
+
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = opciones.clase || "btn btn-sm btn-outline-primary";
+    boton.textContent = texto;
+    boton.disabled = Boolean(opciones.desactivado);
+    if (opciones.actual) {
+        boton.setAttribute("aria-current", "page");
+    }
+    if (opciones.etiqueta) {
+        boton.setAttribute("aria-label", opciones.etiqueta);
+    }
+    boton.addEventListener("click", () => cargarMovimientosFondo(pagina));
+    return boton;
+}
+
+
 function renderizarPaginacionFondo(
     paginacion
 ) {
 
-    const navegacion =
-        document.getElementById(
-            "navegacionFondo"
-        );
-
-    const lista =
-        document.getElementById(
-            "paginacionFondo"
-        );
-
-    lista.innerHTML = "";
+    const contenedor = document.getElementById("paginacionFondo");
+    contenedor.replaceChildren();
 
     if (
         !paginacion ||
         paginacion.total_paginas <= 1
     ) {
-
-        navegacion.classList.add(
-            "d-none"
-        );
-
         return;
     }
 
-    navegacion.classList.remove(
-        "d-none"
+    const actual = paginacion.pagina_actual;
+    const total = paginacion.total_paginas;
+
+    const numeros = document.createElement("nav");
+    numeros.className = "paginacion-numeros fondo-paginacion-numeros";
+    numeros.setAttribute("aria-label", "Páginas del historial");
+    numeros.appendChild(crearBotonPaginaFondo(
+        "‹ Anterior", actual - 1, {desactivado: !paginacion.tiene_anterior}
+    ));
+    paginasVisiblesFondo(actual, total).forEach(numero => {
+        if (numero === "…") {
+            const hueco = document.createElement("span");
+            hueco.className = "fondo-paginacion-hueco";
+            hueco.textContent = "…";
+            hueco.setAttribute("aria-hidden", "true");
+            numeros.appendChild(hueco);
+            return;
+        }
+        numeros.appendChild(crearBotonPaginaFondo(String(numero), numero, {
+            clase: numero === actual
+                ? "btn btn-sm btn-primary"
+                : "btn btn-sm btn-outline-primary",
+            actual: numero === actual,
+            etiqueta: `Página ${numero}`
+        }));
+    });
+    numeros.appendChild(crearBotonPaginaFondo(
+        "Siguiente ›", actual + 1, {desactivado: !paginacion.tiene_siguiente}
+    ));
+
+    const compacta = document.createElement("nav");
+    compacta.className = "paginacion-compacta";
+    compacta.setAttribute("aria-label", "Páginas del historial");
+    const posicion = document.createElement("span");
+    posicion.className = "paginacion-compacta-posicion";
+    posicion.textContent = `${actual} de ${total}`;
+    compacta.append(
+        crearBotonPaginaFondo("‹ Anterior", actual - 1, {desactivado: !paginacion.tiene_anterior}),
+        posicion,
+        crearBotonPaginaFondo("Siguiente ›", actual + 1, {desactivado: !paginacion.tiene_siguiente})
     );
 
-    for (
-        let numero = 1;
-        numero <= paginacion.total_paginas;
-        numero++
-    ) {
-
-        const elemento =
-            document.createElement(
-                "li"
-            );
-
-        elemento.className =
-            "page-item";
-
-        if (
-            numero ===
-            paginacion.pagina_actual
-        ) {
-
-            elemento.classList.add(
-                "active"
-            );
-        }
-
-        const boton =
-            document.createElement(
-                "button"
-            );
-
-        boton.type =
-            "button";
-
-        boton.className =
-            "page-link";
-
-        boton.textContent =
-            numero;
-
-        boton.addEventListener(
-            "click",
-            () => {
-                cargarMovimientosFondo(
-                    numero
-                );
-            }
-        );
-
-        elemento.appendChild(
-            boton
-        );
-
-        lista.appendChild(
-            elemento
-        );
-    }
+    contenedor.append(numeros, compacta);
 }
 
 
@@ -1361,6 +1676,16 @@ async function iniciarFondo() {
         }
     );
 
+    document.getElementById("botonFiltrosFondo").addEventListener(
+        "click",
+        event => {
+            const panel = document.getElementById("panelFiltrosFondo");
+            const abrir = !panel.classList.contains("abierto");
+            panel.classList.toggle("abierto", abrir);
+            event.currentTarget.setAttribute("aria-expanded", String(abrir));
+        }
+    );
+
     document.getElementById("filtroCategoriaFondo").addEventListener(
         "change",
         () => cargarMovimientosFondo(1)
@@ -1393,6 +1718,18 @@ async function iniciarFondo() {
         "show.bs.modal",
         cargarResumenFondo
     );
+
+    // Al abrir un formulario, sin errores de un intento anterior.
+    [
+        ["salidaFondoModal", "errorSalidaFondo", "conceptoFondo"],
+        ["entradaFondoModal", "errorEntradaFondo", "conceptoEntradaFondo"],
+        ["transferenciaFondoModal", "errorTransferenciaFondo", "valorTransferenciaFondo"],
+        ["conciliacionFondoModal", "errorConciliacionFondo", "efectivoRealFondo"]
+    ].forEach(([modalId, errorId, campoId]) => {
+        const modal = document.getElementById(modalId);
+        modal.addEventListener("show.bs.modal", () => ocultarErrorModalFondo(errorId));
+        modal.addEventListener("shown.bs.modal", () => document.getElementById(campoId).focus());
+    });
 
     await cargarResumenFondo();
 
