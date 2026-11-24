@@ -2,47 +2,201 @@
 
 {% block contenido %}
 
-<div class="mb-4">
+<div class="equipo-cabecera mb-4">
 
-    <h1 class="mb-1">
-        👥 Gestión de Miembros del Equipo
-    </h1>
+    <div class="min-w-0">
 
-    <p class="text-muted mb-0">
-        Crea usuarios y consulta sus roles de acceso.
-    </p>
+        <h1 class="mb-1">
+            👥 Gestión de Miembros del Equipo
+        </h1>
+
+        <p class="text-muted mb-0">
+            Consulta los miembros del equipo, sus roles y su acceso.
+        </p>
+
+    </div>
+
+    <button
+        type="button"
+        id="abrirNuevoMiembro"
+        class="btn btn-primary equipo-nuevo-btn"
+    >
+        + Nuevo miembro
+    </button>
 
 </div>
 
-<!-- CREAR USUARIO -->
+<div
+    id="mensajeUsuario"
+    class="alert d-none"
+    role="alert"
+>
+</div>
 
-<div class="card card-kpi mb-4">
+<!-- LISTA DE MIEMBROS -->
+
+<div class="card card-kpi">
 
     <div class="card-body">
 
-        <h4 class="mb-1">
-            Crear miembro
-        </h4>
-
-        <p class="text-muted mb-4">
-            Registra el nombre, las credenciales y el nivel de acceso.
-        </p>
-
         <div
-            id="mensajeUsuario"
-            class="alert d-none"
-            role="alert"
+            class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3"
         >
+
+            <div>
+
+                <h2 class="h4 mb-1">
+                    Miembros existentes
+                </h2>
+
+                <small class="text-muted">
+                    Usuarios autorizados para acceder a Crème Brûlée.
+                </small>
+
+            </div>
+
+            <span
+                id="contadorUsuarios"
+                class="badge bg-dark"
+            >
+                0 usuario(s)
+            </span>
+
         </div>
 
-        <form
-            id="formularioUsuario"
-            novalidate
+        <div
+            id="buscadorMiembros"
+            class="equipo-buscador mb-3"
+            hidden
+        >
+            <label for="buscarMiembro" class="visually-hidden">
+                Buscar por nombre o usuario
+            </label>
+            <input
+                type="search"
+                id="buscarMiembro"
+                class="form-control"
+                placeholder="Buscar por nombre o usuario"
+                autocomplete="off"
+            >
+        </div>
+
+        <!-- Tablet y PC -->
+        <div class="table-responsive d-none d-md-block">
+
+            <table class="table table-hover align-middle tabla-equipo">
+
+                <thead>
+
+                    <tr>
+
+                        <th>Nombre / usuario</th>
+
+                        <th>Rol</th>
+
+                        <th>Estado</th>
+
+                        <th class="text-end">Acciones</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody id="tablaUsuarios">
+
+                    <tr>
+
+                        <td
+                            colspan="4"
+                            class="text-center text-muted py-4"
+                        >
+                            Cargando usuarios...
+                        </td>
+
+                    </tr>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <!-- Móvil -->
+        <ul
+            id="tarjetasUsuarios"
+            class="equipo-tarjetas d-md-none"
+            aria-label="Miembros del equipo"
+        >
+            <li class="text-center text-muted py-4">Cargando usuarios...</li>
+        </ul>
+
+        <div
+            id="sinResultadosMiembros"
+            class="text-center text-muted py-4 d-none"
+        >
+            Ningún miembro coincide con la búsqueda.
+        </div>
+
+        <div
+            id="sinUsuarios"
+            class="text-center text-muted py-5 d-none"
         >
 
-            <div class="row g-3">
+            <div class="fs-1 mb-3">
+                👤
+            </div>
 
-                <div class="col-12 col-md-3">
+            No hay usuarios registrados.
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- NUEVO MIEMBRO -->
+
+<div
+    class="modal fade"
+    id="modalNuevoMiembro"
+    tabindex="-1"
+    aria-labelledby="modalNuevoMiembroTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <form
+                id="formularioUsuario"
+                novalidate
+            >
+                <div class="modal-header">
+                    <div>
+                        <h2
+                            class="modal-title fs-5"
+                            id="modalNuevoMiembroTitulo"
+                        >
+                            Nuevo miembro
+                        </h2>
+                        <div class="small text-muted">
+                            Registra el nombre, las credenciales y el nivel de acceso.
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Cerrar"
+                    ></button>
+                </div>
+
+                <div class="modal-body">
+
+                    <div
+                        id="mensajeNuevoMiembro"
+                        class="alert d-none"
+                        role="alert"
+                    >
+                    </div>
 
                     <label
                         for="nombreNuevo"
@@ -54,16 +208,12 @@
                     <input
                         type="text"
                         id="nombreNuevo"
-                        class="form-control"
+                        class="form-control mb-3"
                         placeholder="Nombre de la persona"
                         maxlength="100"
                         autocomplete="name"
                         required
                     >
-
-                </div>
-
-                <div class="col-12 col-md-3">
 
                     <label
                         for="usuarioNuevo"
@@ -75,15 +225,11 @@
                     <input
                         type="text"
                         id="usuarioNuevo"
-                        class="form-control"
+                        class="form-control mb-3"
                         placeholder="Ejemplo: cajero1"
                         autocomplete="off"
                         required
                     >
-
-                </div>
-
-                <div class="col-12 col-md-3">
 
                     <label
                         for="passwordNuevo"
@@ -92,7 +238,7 @@
                         Contraseña
                     </label>
 
-                    <div class="input-group">
+                    <div class="input-group mb-3">
 
                         <input
                             type="password"
@@ -112,10 +258,6 @@
                         </button>
 
                     </div>
-
-                </div>
-
-                <div class="col-12 col-md-3">
 
                     <label
                         for="rolNuevo"
@@ -145,108 +287,25 @@
 
                 </div>
 
-            </div>
-
-            <button
-                type="submit"
-                id="botonCrearUsuario"
-                class="btn btn-dark mt-4"
-            >
-                + Crear usuario
-            </button>
-
-        </form>
-
+                <div class="modal-footer">
+                    <button
+                        type="button"
+                        class="btn btn-outline-secondary"
+                        data-bs-dismiss="modal"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="submit"
+                        id="botonCrearUsuario"
+                        class="btn btn-primary"
+                    >
+                        + Crear usuario
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
-
-</div>
-
-
-<!-- LISTA DE USUARIOS -->
-
-<div class="card card-kpi">
-
-    <div class="card-body">
-
-        <div
-            class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"
-        >
-
-            <div>
-
-                <h4 class="mb-1">
-                    Miembros existentes
-                </h4>
-
-                <small class="text-muted">
-                    Usuarios autorizados para acceder a Crème Brûlée.
-                </small>
-
-            </div>
-
-            <span
-                id="contadorUsuarios"
-                class="badge bg-dark"
-            >
-                0 usuario(s)
-            </span>
-
-        </div>
-
-        <div class="table-responsive">
-
-            <table class="table table-hover align-middle">
-
-                <thead>
-
-                    <tr>
-
-                        <th>Nombre / usuario</th>
-
-                        <th>Rol</th>
-
-                        <th>Estado</th>
-
-                        <th>Acciones</th>
-
-                    </tr>
-
-                </thead>
-
-                <tbody id="tablaUsuarios">
-
-                    <tr>
-
-                        <td
-                            colspan="4"
-                            class="text-center text-muted py-4"
-                        >
-                            Cargando usuarios...
-                        </td>
-
-                    </tr>
-
-                </tbody>
-
-            </table>
-
-        </div>
-
-        <div
-            id="sinUsuarios"
-            class="text-center text-muted py-5 d-none"
-        >
-
-            <div class="fs-1 mb-3">
-                👤
-            </div>
-
-            No hay usuarios registrados.
-
-        </div>
-
-    </div>
-
 </div>
 
 <div
@@ -443,6 +502,16 @@ const mensajeUsuario =
         "mensajeUsuario"
     );
 
+const mensajeNuevoMiembro =
+    document.getElementById(
+        "mensajeNuevoMiembro"
+    );
+
+const modalNuevoMiembro =
+    document.getElementById(
+        "modalNuevoMiembro"
+    );
+
 const botonCrearUsuario =
     document.getElementById(
         "botonCrearUsuario"
@@ -493,17 +562,73 @@ document.getElementById(
 );
 
 
+// Mensajes de la página (resultado de acciones sobre la lista).
 function mostrarMensaje(
+    texto,
+    tipo,
+    contenedor = mensajeUsuario
+) {
+
+    contenedor.textContent =
+        texto;
+
+    contenedor.className =
+        `alert alert-${tipo}`;
+}
+
+
+// Mensajes del formulario de alta: se muestran dentro del modal.
+function mostrarMensajeAlta(
     texto,
     tipo
 ) {
 
-    mensajeUsuario.textContent =
-        texto;
-
-    mensajeUsuario.className =
-        `alert alert-${tipo}`;
+    mostrarMensaje(
+        texto,
+        tipo,
+        mensajeNuevoMiembro
+    );
 }
+
+
+function limpiarFormularioAlta() {
+
+    formularioUsuario.reset();
+
+    document.getElementById("rolNuevo").value =
+        "{{ 'Cajero' if is_admin else 'Administrador' }}";
+
+    campoPasswordUsuario.type =
+        "password";
+
+    document.getElementById(
+        "mostrarPasswordUsuario"
+    ).textContent =
+        "Mostrar";
+
+    mensajeNuevoMiembro.className =
+        "alert d-none";
+
+    mensajeNuevoMiembro.textContent =
+        "";
+}
+
+
+document.getElementById(
+    "abrirNuevoMiembro"
+).addEventListener(
+    "click",
+    () => {
+        bootstrap.Modal.getOrCreateInstance(
+            modalNuevoMiembro
+        ).show();
+    }
+);
+
+modalNuevoMiembro.addEventListener(
+    "shown.bs.modal",
+    () => campoNombreUsuario.focus()
+);
 
 
 async function crearUsuario() {
@@ -530,7 +655,7 @@ async function crearUsuario() {
         !password
     ) {
 
-        mostrarMensaje(
+        mostrarMensajeAlta(
             "Completa el nombre, el usuario y la contraseña.",
             "warning"
         );
@@ -540,7 +665,7 @@ async function crearUsuario() {
 
     if (password.length < 6) {
 
-        mostrarMensaje(
+        mostrarMensajeAlta(
             "La contraseña debe tener al menos 6 caracteres.",
             "warning"
         );
@@ -602,7 +727,7 @@ async function crearUsuario() {
             !resultado.ok
         ) {
 
-            mostrarMensaje(
+            mostrarMensajeAlta(
                 resultado.mensaje ||
                 "No se pudo crear el usuario.",
                 "danger"
@@ -611,29 +736,24 @@ async function crearUsuario() {
             return;
         }
 
+        bootstrap.Modal.getOrCreateInstance(
+            modalNuevoMiembro
+        ).hide();
+
+        limpiarFormularioAlta();
+
         mostrarMensaje(
             "Usuario creado correctamente.",
             "success"
         );
 
-        formularioUsuario.reset();
-
-        document.getElementById("rolNuevo").value =
-            "{{ 'Cajero' if is_admin else 'Administrador' }}";
-
-        campoPasswordUsuario.type =
-            "password";
-
-        document.getElementById(
-            "mostrarPasswordUsuario"
-        ).textContent =
-            "Mostrar";
-
         await cargarUsuarios();
+
+        resaltarMiembro(usuario);
 
     } catch (error) {
 
-        mostrarMensaje(
+        mostrarMensajeAlta(
             "No se pudo conectar con el servidor.",
             "danger"
         );
@@ -648,172 +768,87 @@ async function crearUsuario() {
 }
 
 
-async function cargarUsuarios() {
+const ORDEN_ROLES = [
+    "SuperAdmin",
+    "Administrador",
+    "Cajero",
+    "Consulta"
+];
 
-    const response =
-        await fetch(
-            "/api/usuarios"
-        );
+const CLASE_ROL = {
+    SuperAdmin: "rol-superadmin",
+    Administrador: "rol-administrador",
+    Cajero: "rol-cajero",
+    Consulta: "rol-consulta"
+};
 
-    const resultado =
-        await response.json();
+const MIN_MIEMBROS_BUSCADOR = 8;
 
-    const tabla =
-        document.getElementById(
-            "tablaUsuarios"
-        );
+let miembrosCargados = [];
 
-    const sinUsuarios =
-        document.getElementById(
-            "sinUsuarios"
-        );
 
-    tabla.innerHTML = "";
+// Activos primero, por rol y por nombre; inactivos y archivados al final.
+function ordenarMiembros(miembros) {
 
-    if (
-        !response.ok ||
-        !Array.isArray(resultado)
-    ) {
+    const posicionRol = rol => {
+        const indice = ORDEN_ROLES.indexOf(rol);
+        return indice === -1 ? ORDEN_ROLES.length : indice;
+    };
 
-        tabla.innerHTML = `
-
-            <tr>
-
-                <td
-                    colspan="4"
-                    class="text-center text-danger py-4"
-                >
-                    No se pudieron cargar los usuarios.
-                </td>
-
-            </tr>
-
-        `;
-
-        return;
-    }
-
-    document.getElementById(
-        "contadorUsuarios"
-    ).textContent =
-        `${resultado.length} usuario(s)`;
-
-    if (resultado.length === 0) {
-
-        sinUsuarios.classList.remove(
-            "d-none"
-        );
-
-        return;
-    }
-
-    sinUsuarios.classList.add(
-        "d-none"
+    return [...miembros].sort((a, b) =>
+        Number(!a.activo) - Number(!b.activo) ||
+        posicionRol(a.rol) - posicionRol(b.rol) ||
+        (a.nombre || a.usuario).localeCompare(
+            b.nombre || b.usuario,
+            "es",
+            {sensitivity: "base"}
+        )
     );
+}
 
-    resultado.forEach(
-        usuario => {
 
-            const fila =
-                document.createElement(
-                    "tr"
-                );
+function normalizarBusquedaMiembro(texto) {
+    return String(texto || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim();
+}
 
-            let claseRol =
-                "bg-secondary";
 
-            if (
-                usuario.rol ===
-                "SuperAdmin"
-            ) {
+function coincideMiembro(miembro, consulta) {
+    const busqueda = normalizarBusquedaMiembro(consulta);
+    if (!busqueda) {
+        return true;
+    }
+    return normalizarBusquedaMiembro(
+        `${miembro.nombre || ""} ${miembro.usuario || ""}`
+    ).includes(busqueda);
+}
 
-                claseRol =
-                    "bg-dark";
-            }
 
-            if (
-                usuario.rol ===
-                "Administrador"
-            ) {
+function textoEstadoMiembro(miembro) {
+    if (miembro.archivado) {
+        return "Archivado";
+    }
+    return miembro.activo ? "Activo" : "Inactivo";
+}
 
-                claseRol =
-                    "bg-primary";
-            }
 
-            if (
-                usuario.rol ===
-                "Cajero"
-            ) {
+function crearEtiquetaRol(rol) {
+    const etiqueta = document.createElement("span");
+    etiqueta.className = `badge rol-badge ${CLASE_ROL[rol] || "rol-otro"}`;
+    etiqueta.textContent = rol;
+    return etiqueta;
+}
 
-                claseRol =
-                    "bg-warning text-dark";
-            }
 
-            if (
-                usuario.rol ===
-                "Consulta"
-            ) {
+// Menú ⋮ de un miembro: el mismo para la fila de la tabla y la tarjeta.
+function crearMenuAccionesUsuario(usuario) {
 
-                claseRol =
-                    "bg-info text-dark";
-            }
+    const contenedor = document.createElement("div");
 
-            fila.innerHTML = `
-
-                <td>
-
-                    <div class="d-flex align-items-center gap-3">
-
-                        <div
-                            class="rounded-circle bg-light border d-flex align-items-center justify-content-center"
-                            style="
-                                width:42px;
-                                height:42px;
-                                font-size:20px;
-                            "
-                        >
-                            👤
-                        </div>
-
-                        <div class="d-flex flex-column">
-                            <strong data-display-name></strong>
-                            <small class="text-muted" data-login-name></small>
-                        </div>
-
-                    </div>
-
-                </td>
-
-                <td>
-
-                    <span
-                        class="badge ${claseRol}"
-                    >
-                        ${usuario.rol}
-                    </span>
-
-                </td>
-
-                <td>
-
-                    <span
-                        class="badge ${
-                            usuario.activo
-                                ? "bg-success"
-                                : "bg-secondary"
-                        }"
-                    >
-                        ${
-                            usuario.activo
-                                ? "Activo"
-                                : "Inactivo"
-                        }
-                    </span>
-
-                </td>
-
-                <td>
-
+    contenedor.innerHTML = `
                     <div class="dropdown cb-actions-dropdown">
 
                         <button
@@ -821,7 +856,6 @@ async function cargarUsuarios() {
                             class="btn btn-sm btn-outline-primary cb-actions-toggle"
                             data-bs-toggle="dropdown"
                             data-bs-boundary="viewport"
-                            aria-label="Acciones"
                             aria-haspopup="true"
                             aria-expanded="false"
                         >⋮</button>
@@ -894,38 +928,256 @@ async function cargarUsuarios() {
                         </div>
 
                     </div>
+    `;
 
-                </td>
+    const menu = contenedor.firstElementChild;
+    const nombre = usuario.nombre || usuario.usuario;
 
-            `;
-
-            fila.querySelector("[data-display-name]").textContent =
-                usuario.nombre || usuario.usuario;
-            fila.querySelector("[data-login-name]").textContent =
-                usuario.usuario;
-            const botonEditar = fila.querySelector(
-                '[data-accion-usuario="editar"]'
-            );
-            botonEditar.dataset.nombre = usuario.nombre || usuario.usuario;
-            botonEditar.dataset.usuario = usuario.usuario;
-            botonEditar.dataset.rol = usuario.rol;
-            botonEditar.dataset.activo = String(usuario.activo);
-
-            tabla.appendChild(
-                fila
-            );
-        }
+    menu.querySelector(".cb-actions-toggle").setAttribute(
+        "aria-label",
+        `Acciones de ${nombre}`
     );
 
-    tabla.querySelectorAll("[data-accion-usuario]").forEach(
-        boton => {
-            boton.addEventListener(
-                "click",
-                gestionarUsuario
-            );
-        }
+    const botonEditar = menu.querySelector(
+        '[data-accion-usuario="editar"]'
+    );
+    botonEditar.dataset.nombre = nombre;
+    botonEditar.dataset.usuario = usuario.usuario;
+    botonEditar.dataset.rol = usuario.rol;
+    botonEditar.dataset.activo = String(usuario.activo);
+
+    menu.querySelectorAll("[data-accion-usuario]").forEach(
+        boton => boton.addEventListener("click", gestionarUsuario)
+    );
+
+    return menu;
+}
+
+
+// Atributos comunes a la fila y a la tarjeta de un miembro.
+function marcarElementoMiembro(elemento, usuario) {
+    elemento.dataset.usuarioFila = usuario.id;
+    elemento.dataset.usuarioLogin = usuario.usuario;
+    elemento.dataset.rol = usuario.rol;
+    elemento.classList.toggle(
+        "miembro-inactivo",
+        !usuario.activo || Boolean(usuario.archivado)
     );
 }
+
+
+function crearFilaMiembro(usuario) {
+
+    const fila = document.createElement("tr");
+    marcarElementoMiembro(fila, usuario);
+
+    fila.innerHTML = `
+        <td>
+            <div class="d-flex align-items-center gap-3">
+                <div
+                    class="rounded-circle bg-light border d-flex align-items-center justify-content-center flex-shrink-0"
+                    style="width:42px;height:42px;font-size:20px;"
+                    aria-hidden="true"
+                >👤</div>
+                <div class="d-flex flex-column min-w-0">
+                    <strong data-display-name></strong>
+                    <small class="text-muted" data-login-name></small>
+                </div>
+            </div>
+        </td>
+        <td data-rol-celda></td>
+        <td><span class="badge" data-estado></span></td>
+        <td class="text-end" data-acciones></td>
+    `;
+
+    fila.querySelector("[data-display-name]").textContent =
+        usuario.nombre || usuario.usuario;
+    fila.querySelector("[data-login-name]").textContent =
+        usuario.usuario;
+    fila.querySelector("[data-rol-celda]").appendChild(
+        crearEtiquetaRol(usuario.rol)
+    );
+
+    const estado = fila.querySelector("[data-estado]");
+    estado.textContent = textoEstadoMiembro(usuario);
+    estado.classList.add(
+        usuario.archivado
+            ? "bg-dark"
+            : usuario.activo ? "bg-success" : "bg-secondary"
+    );
+
+    fila.querySelector("[data-acciones]").appendChild(
+        crearMenuAccionesUsuario(usuario)
+    );
+
+    return fila;
+}
+
+
+function crearTarjetaMiembro(usuario) {
+
+    const tarjeta = document.createElement("li");
+    tarjeta.className = "equipo-tarjeta";
+    marcarElementoMiembro(tarjeta, usuario);
+
+    tarjeta.innerHTML = `
+        <div class="equipo-tarjeta-cuerpo">
+            <div class="equipo-tarjeta-linea">
+                <strong class="equipo-tarjeta-nombre" data-display-name></strong>
+            </div>
+            <div class="equipo-tarjeta-meta">
+                <span data-login-name></span>
+            </div>
+        </div>
+    `;
+
+    tarjeta.querySelector("[data-display-name]").textContent =
+        usuario.nombre || usuario.usuario;
+    tarjeta.querySelector("[data-login-name]").textContent =
+        `@${usuario.usuario}`;
+    tarjeta.querySelector(".equipo-tarjeta-linea").appendChild(
+        crearEtiquetaRol(usuario.rol)
+    );
+
+    if (!usuario.activo || usuario.archivado) {
+        const estado = document.createElement("span");
+        estado.className = "equipo-tarjeta-estado";
+        estado.textContent = textoEstadoMiembro(usuario);
+        tarjeta.querySelector(".equipo-tarjeta-meta").append(" · ", estado);
+    }
+
+    tarjeta.appendChild(
+        crearMenuAccionesUsuario(usuario)
+    );
+
+    return tarjeta;
+}
+
+
+// Tabla (tablet/PC) y tarjetas (móvil) salen de la misma lista filtrada.
+function renderizarMiembros() {
+
+    const tabla = document.getElementById("tablaUsuarios");
+    const tarjetas = document.getElementById("tarjetasUsuarios");
+    const buscador = document.getElementById("buscadorMiembros");
+    const campoBusqueda = document.getElementById("buscarMiembro");
+    const sinResultados = document.getElementById("sinResultadosMiembros");
+
+    const conBuscador = miembrosCargados.length > MIN_MIEMBROS_BUSCADOR;
+    buscador.hidden = !conBuscador;
+    if (!conBuscador) {
+        campoBusqueda.value = "";
+    }
+
+    const visibles = ordenarMiembros(miembrosCargados).filter(
+        miembro => coincideMiembro(miembro, campoBusqueda.value)
+    );
+
+    tabla.replaceChildren(...visibles.map(crearFilaMiembro));
+    tarjetas.replaceChildren(...visibles.map(crearTarjetaMiembro));
+
+    sinResultados.classList.toggle(
+        "d-none",
+        visibles.length > 0 || miembrosCargados.length === 0
+    );
+}
+
+
+function resaltarMiembro(login) {
+
+    const elementos = [
+        ...document.querySelectorAll("[data-usuario-login]")
+    ].filter(elemento => elemento.dataset.usuarioLogin === login);
+
+    elementos.forEach(elemento => {
+        elemento.classList.remove("miembro-nuevo");
+        void elemento.offsetWidth;
+        elemento.classList.add("miembro-nuevo");
+        setTimeout(
+            () => elemento.classList.remove("miembro-nuevo"),
+            2600
+        );
+    });
+
+    const visible = elementos.find(
+        elemento => elemento.getClientRects().length > 0
+    );
+    visible?.scrollIntoView({block: "nearest", behavior: "smooth"});
+}
+
+
+async function cargarUsuarios() {
+
+    const response =
+        await fetch(
+            "/api/usuarios"
+        );
+
+    const resultado =
+        await response.json();
+
+    const tabla =
+        document.getElementById(
+            "tablaUsuarios"
+        );
+
+    const tarjetas =
+        document.getElementById(
+            "tarjetasUsuarios"
+        );
+
+    const sinUsuarios =
+        document.getElementById(
+            "sinUsuarios"
+        );
+
+    if (
+        !response.ok ||
+        !Array.isArray(resultado)
+    ) {
+
+        tabla.innerHTML = `
+            <tr>
+                <td
+                    colspan="4"
+                    class="text-center text-danger py-4"
+                >
+                    No se pudieron cargar los usuarios.
+                </td>
+            </tr>
+        `;
+
+        tarjetas.innerHTML = `
+            <li class="text-center text-danger py-4">
+                No se pudieron cargar los usuarios.
+            </li>
+        `;
+
+        return;
+    }
+
+    miembrosCargados = resultado;
+
+    document.getElementById(
+        "contadorUsuarios"
+    ).textContent =
+        `${resultado.length} usuario(s)`;
+
+    sinUsuarios.classList.toggle(
+        "d-none",
+        resultado.length > 0
+    );
+
+    renderizarMiembros();
+}
+
+
+document.getElementById(
+    "buscarMiembro"
+).addEventListener(
+    "input",
+    renderizarMiembros
+);
 
 async function gestionarUsuario(evento) {
 
@@ -958,7 +1210,7 @@ async function gestionarUsuario(evento) {
     if (accion === "nombre") {
         document.getElementById("usuarioNombreId").value = usuarioId;
         document.getElementById("nombreUsuarioEditar").value =
-            boton.closest("tr").querySelector("[data-display-name]").textContent;
+            boton.closest("[data-usuario-fila]").querySelector("[data-display-name]").textContent;
         document.getElementById("errorNombreUsuario").classList.add("d-none");
         bootstrap.Modal.getOrCreateInstance(
             document.getElementById("modalNombreUsuario")
@@ -969,7 +1221,7 @@ async function gestionarUsuario(evento) {
     if (accion === "password") {
         document.getElementById("usuarioPasswordId").value = usuarioId;
         document.getElementById("nombreUsuarioPassword").textContent =
-            boton.closest("tr").querySelector("strong").textContent;
+            boton.closest("[data-usuario-fila]").querySelector("[data-display-name]").textContent;
         document.getElementById("nuevaPasswordUsuario").value = "";
         document.getElementById("errorPasswordUsuario").classList.add("d-none");
         bootstrap.Modal.getOrCreateInstance(
@@ -1219,16 +1471,13 @@ document.getElementById("formularioEditarUsuario").addEventListener(
             rol: document.getElementById("editarUsuarioRol").value,
             activo: document.getElementById("editarUsuarioActivo").checked
         };
-        const fila = [...document.querySelectorAll("#tablaUsuarios tr")]
-            .find(item => item.querySelector(
-                `[data-accion-usuario="editar"][data-usuario-id="${usuarioId}"]`
-            ));
+        const fila = document.querySelector(
+            `[data-usuario-fila="${usuarioId}"]`
+        );
         const estadoAnterior = fila?.querySelector(
             '[data-accion-usuario="estado"]'
         )?.dataset.activo === "false";
-        const eraSuperAdmin =
-            fila?.querySelector("td:nth-child(2)")?.textContent.trim() ===
-            "SuperAdmin";
+        const eraSuperAdmin = fila?.dataset.rol === "SuperAdmin";
         if (
             (estadoAnterior && !payload.activo) ||
             (eraSuperAdmin && payload.rol !== "SuperAdmin")

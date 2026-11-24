@@ -2926,3 +2926,165 @@ textarea.form-control {
         text-overflow: ellipsis;
     }
 }
+
+/* ---------- Gestión de miembros del equipo ---------- */
+
+.equipo-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+}
+
+.equipo-cabecera .min-w-0 {
+    min-width: 0;
+}
+
+.equipo-nuevo-btn {
+    min-height: 44px;
+    flex-shrink: 0;
+    font-weight: 700;
+}
+
+/* Etiqueta de rol: un color por rol. */
+.rol-badge {
+    flex-shrink: 0;
+    border: 1px solid transparent;
+}
+
+.badge.rol-superadmin {
+    background: var(--brand-wine) !important;
+    color: #fff !important;
+}
+
+.badge.rol-administrador {
+    border-color: #b9cdf0;
+    background: #e3ecfb !important;
+    color: #1c4f9c !important;
+}
+
+.badge.rol-cajero {
+    border-color: #f1d68c;
+    background: #fff3cd !important;
+    color: #7a5000 !important;
+}
+
+.badge.rol-consulta {
+    border-color: #b4ddd8;
+    background: #e0f3f1 !important;
+    color: #0f625a !important;
+}
+
+.badge.rol-otro {
+    background: #ece7e4 !important;
+    color: var(--brand-ink) !important;
+}
+
+/* Inactivos y archivados al final, atenuados (el menú ⋮ conserva su color). */
+.miembro-inactivo > td:not(:last-child),
+.miembro-inactivo .equipo-tarjeta-cuerpo {
+    opacity: .55;
+}
+
+.tabla-equipo td[data-acciones] .cb-actions-dropdown {
+    justify-content: flex-end;
+}
+
+/* El nombre puede partirse en líneas para que el ⋮ quepa sin desplazar la tabla. */
+.tabla-equipo td:first-child {
+    min-width: 12rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Tarjetas (móvil). */
+.equipo-tarjetas {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.equipo-tarjeta {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 8px 10px 12px;
+    border: 1px solid var(--brand-line);
+    border-radius: var(--brand-radius-sm);
+    background: var(--brand-surface);
+}
+
+.equipo-tarjeta-cuerpo {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.equipo-tarjeta-linea {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.equipo-tarjeta-nombre {
+    min-width: 0;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.equipo-tarjeta-meta {
+    margin-top: 3px;
+    overflow: hidden;
+    color: var(--brand-muted);
+    font-size: .85rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.equipo-tarjeta-estado {
+    font-weight: 700;
+}
+
+.equipo-tarjeta > .cb-actions-dropdown {
+    flex-shrink: 0;
+}
+
+/* Sin acciones permitidas el ⋮ se oculta: se reserva su hueco para que
+   las etiquetas de rol queden alineadas con las demás tarjetas. */
+.equipo-tarjeta:not(:has(.cb-action-menu-item:not([hidden]))) {
+    padding-right: 60px;
+}
+
+/* Resaltado breve del miembro recién creado. */
+@keyframes miembro-nuevo-resaltado {
+    /* Sin fotograma final: vuelve al fondo propio de la fila o tarjeta. */
+    0%,
+    40% {
+        background-color: #fbefc8;
+    }
+}
+
+.equipo-tarjeta.miembro-nuevo,
+.tabla-equipo tr.miembro-nuevo > td {
+    animation: miembro-nuevo-resaltado 2.4s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .equipo-tarjeta.miembro-nuevo,
+    .tabla-equipo tr.miembro-nuevo > td {
+        animation: none;
+        background-color: #fbefc8;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .equipo-nuevo-btn {
+        width: 100%;
+    }
+}
