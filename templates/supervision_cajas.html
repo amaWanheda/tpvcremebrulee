@@ -282,24 +282,25 @@
     </div>
 </div>
 
-<div class="row g-4">
+<!-- Lista de cajas y detalle. Tablet y PC: dos columnas (lista con
+     scroll propio a la izquierda). Móvil: el detalle se abre a pantalla
+     completa por encima de la lista, que conserva página, filtro y scroll. -->
+<div class="supervision-layout">
 
-    <div class="col-lg-5">
+    <section class="supervision-lista" aria-labelledby="tituloListaCajas">
 
         <div class="card card-kpi">
 
             <div class="card-body">
 
-                <h4 class="mb-3">
+                <h4 id="tituloListaCajas" class="mb-3">
                     Cajas registradas
                 </h4>
 
-                <div id="listaCajas">
-
+                <div id="listaCajas" class="lista-cajas">
                     <div class="text-muted">
                         Cargando cajas...
                     </div>
-
                 </div>
 
                 <div
@@ -308,296 +309,198 @@
                 >
                     No existen cajas para el filtro seleccionado.
                 </div>
-                
-                <nav
-    id="navegacionPaginas"
-    class="mt-4 d-none"
-    aria-label="Páginas del histórico de cajas"
->
 
-    <ul
-        id="paginacionCajas"
-        class="pagination pagination-sm justify-content-center mb-0"
-    >
-    </ul>
+                <div id="paginacionCajas" class="paginacion-supervision"></div>
 
-</nav>
-
-<div
-    id="resumenPaginacion"
-    class="text-center text-muted small mt-2"
->
-</div>
             </div>
 
         </div>
 
-    </div>
+    </section>
 
-    <div class="col-lg-7">
+    <section
+        id="panelDetalleCaja"
+        class="supervision-detalle"
+        aria-label="Detalle de la caja"
+        aria-busy="false"
+    >
 
-        <div
-            id="mensajeSeleccionCaja"
-            class="card card-kpi"
-        >
+        <!-- Solo en móvil: barra fija para volver a la lista. -->
+        <div class="detalle-barra-movil">
+            <button
+                type="button"
+                id="volverListaCajas"
+                class="btn btn-sm detalle-barra-volver"
+            >
+                ← Cajas
+            </button>
+            <div id="tituloBarraCaja" class="detalle-barra-titulo"></div>
+            <span id="estadoBarraCaja" class="badge"></span>
+        </div>
+
+        <div class="supervision-detalle-contenido">
 
             <div
-                class="card-body text-center text-muted py-5"
+                id="mensajeSeleccionCaja"
+                class="card card-kpi"
             >
-
-                <div class="fs-1 mb-3">
-                    🧾
+                <div class="card-body text-center text-muted py-5">
+                    <div class="fs-1 mb-3">
+                        🧾
+                    </div>
+                    Selecciona una caja para revisar sus cuentas.
                 </div>
-
-                Selecciona una caja para revisar sus cuentas.
-
             </div>
 
-        </div>
+            <div
+                id="cargandoDetalleCaja"
+                class="detalle-cargando d-none"
+                role="status"
+            >
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <span>Cargando caja...</span>
+            </div>
 
-        <div
-            id="detalleCaja"
-            class="d-none"
-        >
+            <div
+                id="detalleCaja"
+                class="d-none"
+            >
 
-            <div class="card card-kpi mb-4">
+                <div class="card card-kpi mb-4">
 
-                <div class="card-body">
+                    <div class="card-body">
 
-                    <div
-                        class="d-flex justify-content-between align-items-start"
-                    >
+                        <div class="detalle-caja-cabecera">
 
-                        <div>
+                            <div class="min-w-0">
 
-                            <small class="text-muted">
-                                Caja seleccionada
-                            </small>
+                                <small class="text-muted detalle-caja-titulo">
+                                    Caja seleccionada
+                                </small>
 
-                            <h4
-                                id="tituloCaja"
-                                class="mb-1"
-                            >
-                            </h4>
+                                <h4
+                                    id="tituloCaja"
+                                    class="mb-1 detalle-caja-titulo"
+                                >
+                                </h4>
 
-                            <div
-                                id="propietarioCaja"
-                                class="text-muted"
-                            >
+                                <div
+                                    id="propietarioCaja"
+                                    class="text-muted small"
+                                >
+                                </div>
+
                             </div>
 
-                        </div>
-
-                        <span
-                            id="estadoCaja"
-                            class="badge bg-secondary"
-                        >
-                        </span>
-
-                    </div>
-
-                    <div class="row g-3 mt-3">
-
-                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
-
-                            <small class="text-muted">
-                                Base inicial
-                            </small>
-
-                            <div
-                                id="aperturaCaja"
-                                class="fw-bold cb-money"
+                            <span
+                                id="estadoCaja"
+                                class="badge bg-secondary detalle-caja-titulo"
                             >
-                            </div>
-
-                        </div>
-
-                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
-
-                            <small class="text-muted">
-                                Ventas
-                            </small>
-
-                            <div
-                                id="ventasCaja"
-                                class="fw-bold text-success cb-money"
-                            >
-                            </div>
-
-                        </div>
-
-                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
-
-                            <small class="text-muted">
-                                Ventas en efectivo
-                            </small>
-
-                            <div
-                                id="ventasEfectivoCaja"
-                                class="fw-bold text-success cb-money"
-                            >
-                            </div>
-
-                        </div>
-
-                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
-
-                            <small class="text-muted">
-                                Ventas por transferencia
-                            </small>
-
-                            <div
-                                id="ventasTransferenciaCaja"
-                                class="fw-bold text-success cb-money"
-                            >
-                            </div>
-
-                        </div>
-
-                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
-
-                            <small class="text-muted">
-                                Ventas con tarjeta
-                            </small>
-
-                            <div
-                                id="ventasTarjetaCaja"
-                                class="fw-bold text-success cb-money"
-                            >
-                            </div>
-
-                        </div>
-
-                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
-
-                            <small class="text-muted">
-                                Gastos
-                            </small>
-
-                            <div
-                                id="gastosCaja"
-                                class="fw-bold text-danger cb-money"
-                            >
-                            </div>
-
-                        </div>
-
-                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
-
-                            <small class="text-muted">
-                                Caja esperada
-                            </small>
-
-                            <div
-                                id="esperadaCaja"
-                                class="fw-bold cb-money"
-                            >
-                            </div>
-
-                        </div>
-
-                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
-
-                            <small class="text-muted">
-                                Efectivo contado al cierre
-                            </small>
-
-                            <div
-                                id="cierreCaja"
-                                class="fw-bold cb-money"
-                            >
-                            </div>
-
-                        </div>
-
-                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
-
-                            <small class="text-muted">
-                                Transferencias al cierre
-                            </small>
-
-                            <div
-                                id="cierreTransferenciaCaja"
-                                class="fw-bold cb-money"
-                            >
-                            </div>
-
-                        </div>
-
-                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
-
-                            <small class="text-muted">
-                                Tarjetas al cierre
-                            </small>
-
-                            <div
-                                id="cierreTarjetaCaja"
-                                class="fw-bold cb-money"
-                            >
-                            </div>
-
-                        </div>
-
-                        <div class="col-sm-6 col-xl-4 fila-resumen-caja">
-
-                            <small class="text-muted">
-                                Diferencia
-                            </small>
-
-                            <div
-                                id="diferenciaCaja"
-                                class="fw-bold cb-money"
-                            >
-                            </div>
-
-                        </div>
-
-                        <div
-                            id="cajaCuadradaFila"
-                            class="col-sm-6 col-xl-4 fila-resumen-caja d-none"
-                        >
-
-                            <span class="badge rounded-pill text-success-emphasis bg-success-subtle border border-success-subtle caja-cuadrada">
-                                ✓ Caja cuadrada
                             </span>
 
                         </div>
 
-                    </div>
+                        <!-- Cada dato en una línea: "Etiqueta ...... $importe".
+                             Las filas a 0 se ocultan (pintarFilaResumenCaja) y un
+                             grupo sin filas visibles también. -->
+                        <div class="resumen-caja">
 
-                    <div class="row g-3 mt-1">
+                            <div class="grupo-resumen-caja">
+                                <div class="grupo-resumen-titulo">Apertura y ventas</div>
+                        <div class="fila-resumen-caja">
+                            <span class="resumen-etiqueta">Base inicial</span>
+                            <span id="aperturaCaja" class="resumen-valor"></span>
+                        </div>
+                        <div class="fila-resumen-caja">
+                            <span class="resumen-etiqueta">Ventas</span>
+                            <span id="ventasCaja" class="resumen-valor text-success"></span>
+                        </div>
+                        <div class="fila-resumen-caja resumen-subfila">
+                            <span class="resumen-etiqueta">En efectivo</span>
+                            <span id="ventasEfectivoCaja" class="resumen-valor"></span>
+                        </div>
+                        <div class="fila-resumen-caja resumen-subfila">
+                            <span class="resumen-etiqueta">Por transferencia</span>
+                            <span id="ventasTransferenciaCaja" class="resumen-valor"></span>
+                        </div>
+                        <div class="fila-resumen-caja resumen-subfila">
+                            <span class="resumen-etiqueta">Con tarjeta</span>
+                            <span id="ventasTarjetaCaja" class="resumen-valor"></span>
+                        </div>
+                        <div class="fila-resumen-caja">
+                            <span class="resumen-etiqueta">Gastos</span>
+                            <span id="gastosCaja" class="resumen-valor text-danger"></span>
+                        </div>
+                            </div>
 
+                            <div class="grupo-resumen-caja">
+                                <div class="grupo-resumen-titulo">Esperado</div>
+                        <div class="fila-resumen-caja">
+                            <span class="resumen-etiqueta">Caja esperada (efectivo)</span>
+                            <span id="esperadaCaja" class="resumen-valor"></span>
+                        </div>
+                            </div>
+
+                            <div class="grupo-resumen-caja">
+                                <div class="grupo-resumen-titulo">Contado al cierre</div>
+                        <div class="fila-resumen-caja">
+                            <span class="resumen-etiqueta">Efectivo contado</span>
+                            <span id="cierreCaja" class="resumen-valor"></span>
+                        </div>
+                        <div class="fila-resumen-caja">
+                            <span class="resumen-etiqueta">Transferencias</span>
+                            <span id="cierreTransferenciaCaja" class="resumen-valor"></span>
+                        </div>
+                        <div class="fila-resumen-caja">
+                            <span class="resumen-etiqueta">Tarjetas</span>
+                            <span id="cierreTarjetaCaja" class="resumen-valor"></span>
+                        </div>
+                            </div>
+
+                            <div class="grupo-resumen-caja">
+                                <div class="grupo-resumen-titulo">Diferencia</div>
+                        <div class="fila-resumen-caja">
+                            <span class="resumen-etiqueta">Diferencia</span>
+                            <span id="diferenciaCaja" class="resumen-valor"></span>
+                        </div>
                         <div
-                            id="desgloseAperturaCaja"
-                            class="col-md-6 d-none"
+                            id="cajaCuadradaFila"
+                            class="fila-resumen-caja d-none"
                         >
-
-                            <small class="text-muted">
-                                Desglose del efectivo de apertura
-                            </small>
-
-                            <ul
-                                id="listaDesgloseAperturaCaja"
-                                class="list-group list-group-flush desglose-efectivo-lista"
-                            >
-                            </ul>
+                            <span class="badge rounded-pill text-success-emphasis bg-success-subtle border border-success-subtle caja-cuadrada">
+                                ✓ Caja cuadrada
+                            </span>
+                        </div>
+                            </div>
 
                         </div>
 
-                        <div
-                            id="desgloseEfectivoCaja"
-                            class="col-md-6 d-none"
-                        >
+                        <!-- Desgloses de billetes, plegados por defecto. -->
+                        <div class="desgloses-caja">
 
-                            <small class="text-muted">
-                                Desglose del efectivo contado al cierre
-                            </small>
-
-                            <ul
-                                id="listaDesgloseEfectivoCaja"
-                                class="list-group list-group-flush desglose-efectivo-lista"
+                            <details
+                                id="desgloseAperturaCaja"
+                                class="desglose-caja d-none"
                             >
-                            </ul>
+                                <summary id="resumenDesgloseAperturaCaja"></summary>
+                                <ul
+                                    id="listaDesgloseAperturaCaja"
+                                    class="list-group list-group-flush desglose-efectivo-lista"
+                                >
+                                </ul>
+                            </details>
+
+                            <details
+                                id="desgloseEfectivoCaja"
+                                class="desglose-caja d-none"
+                            >
+                                <summary id="resumenDesgloseEfectivoCaja"></summary>
+                                <ul
+                                    id="listaDesgloseEfectivoCaja"
+                                    class="list-group list-group-flush desglose-efectivo-lista"
+                                >
+                                </ul>
+                            </details>
 
                         </div>
 
@@ -605,64 +508,43 @@
 
                 </div>
 
-            </div>
-
-            <div
-                class="d-flex justify-content-between align-items-center mb-3"
-            >
-
-                <h4 class="mb-0">
-                    Cuentas cobradas
-                </h4>
-
-                <span
-                    id="resumenCuentas"
-                    class="badge bg-dark"
+                <div
+                    id="cabeceraCuentasCaja"
+                    class="d-flex justify-content-between align-items-center gap-2 mb-3"
                 >
-                </span>
 
-            </div>
+                    <h4 class="mb-0">
+                        Cuentas cobradas
+                    </h4>
 
-            <div id="cuentasCaja">
+                    <span
+                        id="resumenCuentas"
+                        class="badge bg-dark"
+                    >
+                    </span>
 
-            </div>
+                </div>
 
-            <nav
-    id="navegacionCuentas"
-    class="mt-4 d-none"
-    aria-label="Páginas de cuentas cobradas"
->
+                <div id="cuentasCaja">
 
-    <ul
-        id="paginacionCuentas"
-        class="pagination pagination-sm justify-content-center mb-0"
-    >
-    </ul>
+                </div>
 
-</nav>
-
-<div
-    id="resumenPaginacionCuentas"
-    class="text-center text-muted small mt-2"
->
-</div>
-
-            <div
-                id="sinCuentas"
-                class="card card-kpi d-none"
-            >
+                <div id="paginacionCuentas" class="paginacion-supervision"></div>
 
                 <div
-                    class="card-body text-center text-muted py-4"
+                    id="sinCuentas"
+                    class="card card-kpi d-none"
                 >
-                    Esta caja no tiene cuentas cobradas.
+                    <div class="card-body text-center text-muted py-4">
+                        Esta caja no tiene cuentas cobradas.
+                    </div>
                 </div>
 
             </div>
 
         </div>
 
-    </div>
+    </section>
 
 </div>
 
@@ -1125,6 +1007,18 @@ async function cargarUsuarios() {
 }
 
 
+// ---------- Lista de cajas y navegación lista → detalle ----------
+
+// Móvil: el detalle se abre a pantalla completa sobre la lista.
+const VISTA_MOVIL_SUPERVISION = window.matchMedia("(max-width: 767.98px)");
+// Descarta respuestas de detalle que llegan tarde (clics rápidos).
+let solicitudDetalleCaja = 0;
+
+function esVistaMovilSupervision() {
+
+    return VISTA_MOVIL_SUPERVISION.matches;
+}
+
 async function cargarCajas(
     pagina = 1
 ) {
@@ -1145,11 +1039,14 @@ async function cargarCajas(
             `&usuario_id=${usuarioId}`;
     }
 
-    const response =
-        await fetch(url);
-
-    const resultado =
-        await response.json();
+    let response = null;
+    let resultado = null;
+    try {
+        response = await fetch(url);
+        resultado = await response.json();
+    } catch (error) {
+        console.error("Error al cargar las cajas:", error);
+    }
 
     const contenedor =
         document.getElementById(
@@ -1161,12 +1058,12 @@ async function cargarCajas(
             "sinCajas"
         );
 
-    contenedor.innerHTML = "";
-
-    ocultarDetalleCaja();
+    contenedor.replaceChildren();
 
     if (
+        !response ||
         !response.ok ||
+        !resultado ||
         !resultado.ok ||
         resultado.cajas.length === 0
     ) {
@@ -1175,7 +1072,8 @@ async function cargarCajas(
             "d-none"
         );
 
-        renderizarPaginacion(
+        renderizarPaginacionSupervision(
+            "paginacionCajas",
             null
         );
 
@@ -1187,232 +1085,336 @@ async function cargarCajas(
     );
 
     resultado.cajas.forEach(
-        caja => {
-
-            const boton =
-                document.createElement(
-                    "button"
-                );
-
-            boton.type = "button";
-
-            boton.className =
-                "btn w-100 text-start " +
-                "border rounded-3 p-3 mb-2";
-
-            boton.innerHTML = `
-
-                <div
-                    class="d-flex justify-content-between align-items-center"
-                >
-
-                    <div>
-
-                        <strong>
-                            Caja #${caja.id}
-                        </strong>
-
-                        <div class="small text-muted">
-                            ${escaparHtml(caja.usuario)}
-                        </div>
-
-                        <div class="small text-muted">
-                            ${escaparHtml(caja.fecha_apertura)}
-                        </div>
-
-                    </div>
-
-                    <span
-                        class="badge ${
-                            caja.abierta
-                                ? "bg-success"
-                                : "bg-secondary"
-                        }"
-                    >
-                        ${
-                            caja.abierta
-                                ? "Abierta"
-                                : "Cerrada"
-                        }
-                    </span>
-
-                </div>
-
-            `;
-
-            boton.addEventListener(
-                "click",
-                () => {
-
-                    cargarDetalleCaja(
-                        caja.id
-                    );
-                }
-            );
-
-            contenedor.appendChild(
-                boton
-            );
-        }
+        caja => contenedor.appendChild(
+            crearElementoCaja(caja)
+        )
     );
 
-    renderizarPaginacion(
-        resultado.paginacion
+    renderizarPaginacionSupervision(
+        "paginacionCajas",
+        resultado.paginacion,
+        "caja(s) registradas",
+        cambiarPaginaCajas
     );
+
+    marcarCajaSeleccionada();
 }
 
-function renderizarPaginacion(
-    paginacion
-) {
+async function cambiarPaginaCajas(pagina) {
 
-    const navegacion =
-        document.getElementById(
-            "navegacionPaginas"
-        );
+    await cargarCajas(pagina);
 
-    const lista =
-        document.getElementById(
-            "paginacionCajas"
-        );
+    // Vuelve al principio de la lista (columna con scroll propio en
+    // tablet/PC; la página en móvil).
+    const columna = document.querySelector(".supervision-lista");
+    columna.scrollTop = 0;
+    const titulo = document.getElementById("tituloListaCajas");
+    if (titulo.getBoundingClientRect().top < 0) {
+        titulo.scrollIntoView({ block: "start" });
+    }
+}
 
-    const resumen =
-        document.getElementById(
-            "resumenPaginacion"
-        );
+// "✓ Cuadrada", "+$1.500" (sobrante) o "−$10.000" (faltante).
+function crearChipDiferencia(diferencia) {
 
-    lista.innerHTML = "";
+    const chip = document.createElement("span");
+    chip.className = "diferencia-chip";
 
-    if (
-        !paginacion ||
-        paginacion.total_registros === 0
-    ) {
+    if (esImporteCero(diferencia)) {
+        chip.classList.add("diferencia-cuadrada");
+        chip.textContent = "✓ Cuadrada";
+        return chip;
+    }
 
-        navegacion.classList.add(
-            "d-none"
-        );
+    const valor = Number(diferencia);
+    const sobrante = valor > 0;
+    chip.classList.add(
+        sobrante ? "diferencia-sobrante" : "diferencia-faltante"
+    );
+    chip.textContent =
+        (sobrante ? "+" : "−") +
+        formatoImporteResumen(Math.abs(valor));
+    chip.title = sobrante ? "Sobrante" : "Faltante";
+    return chip;
+}
 
-        resumen.textContent = "";
+function crearElementoCaja(caja) {
 
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "caja-item";
+    boton.dataset.cajaId = caja.id;
+
+    const linea1 = document.createElement("span");
+    linea1.className = "caja-item-linea";
+
+    const titulo = document.createElement("strong");
+    titulo.textContent = `Caja #${caja.id}`;
+
+    const estado = document.createElement("span");
+    estado.className =
+        "badge " + (caja.abierta ? "bg-success" : "bg-secondary");
+    estado.textContent = caja.abierta ? "Abierta" : "Cerrada";
+
+    linea1.append(titulo, estado);
+
+    const linea2 = document.createElement("span");
+    linea2.className = "caja-item-meta";
+    linea2.textContent = `${caja.usuario} · ${caja.fecha_apertura}`;
+
+    const linea3 = document.createElement("span");
+    linea3.className = "caja-item-importes";
+
+    const ventas = document.createElement("span");
+    const etiquetaVentas = document.createElement("span");
+    etiquetaVentas.className = "text-muted";
+    etiquetaVentas.textContent = caja.abierta
+        ? "Ventas hasta ahora "
+        : "Vendido ";
+    const importeVentas = document.createElement("strong");
+    importeVentas.textContent = formatoImporteResumen(caja.total_ventas);
+    ventas.append(etiquetaVentas, importeVentas);
+    linea3.appendChild(ventas);
+
+    if (!caja.abierta && hayImporte(caja.diferencia)) {
+        linea3.appendChild(crearChipDiferencia(caja.diferencia));
+    }
+
+    boton.append(linea1, linea2, linea3);
+    boton.addEventListener("click", () => abrirCaja(caja));
+    return boton;
+}
+
+function marcarCajaSeleccionada() {
+
+    document.querySelectorAll("#listaCajas .caja-item").forEach((item) => {
+        const activa = Number(item.dataset.cajaId) === cajaSeleccionadaId;
+        item.classList.toggle("activa", activa);
+        if (activa) {
+            item.setAttribute("aria-current", "true");
+        } else {
+            item.removeAttribute("aria-current");
+        }
+    });
+}
+
+// Barra superior del detalle en móvil: "Caja #10 · carlos" y estado.
+function pintarBarraDetalle(caja) {
+
+    document.getElementById("tituloBarraCaja").textContent =
+        `Caja #${caja.id} · ${caja.usuario}`;
+    const estado = document.getElementById("estadoBarraCaja");
+    estado.textContent = caja.abierta ? "Abierta" : "Cerrada";
+    estado.className =
+        "badge " + (caja.abierta ? "bg-success" : "bg-secondary");
+}
+
+function abrirCaja(caja) {
+
+    cajaSeleccionadaId = caja.id;
+    marcarCajaSeleccionada();
+    pintarBarraDetalle(caja);
+
+    if (esVistaMovilSupervision()) {
+        abrirDetalleMovil();
+    }
+
+    cargarDetalleCaja(caja.id, 1);
+}
+
+function detalleMovilAbierto() {
+
+    return document.body.classList.contains("supervision-detalle-abierto");
+}
+
+// Abre el detalle a pantalla completa y añade una entrada al historial
+// para que el botón "atrás" del móvil vuelva a la lista.
+function abrirDetalleMovil() {
+
+    const panel = document.getElementById("panelDetalleCaja");
+    panel.scrollTop = 0;
+
+    if (detalleMovilAbierto()) {
         return;
     }
 
-    navegacion.classList.remove(
-        "d-none"
-    );
-
-    resumen.textContent =
-        `${paginacion.total_registros} ` +
-        `caja(s) registradas`;
-
-    crearBotonPagina(
-        lista,
-        "«",
-        paginacion.pagina_actual - 1,
-        !paginacion.tiene_anterior,
-        false
-    );
-
-    for (
-        let numero = 1;
-        numero <= paginacion.total_paginas;
-        numero++
-    ) {
-
-        crearBotonPagina(
-            lista,
-            numero,
-            numero,
-            false,
-            numero ===
-                paginacion.pagina_actual
-        );
-    }
-
-    crearBotonPagina(
-        lista,
-        "»",
-        paginacion.pagina_actual + 1,
-        !paginacion.tiene_siguiente,
-        false
-    );
+    document.body.classList.add("supervision-detalle-abierto");
+    history.pushState({ supervisionCaja: cajaSeleccionadaId }, "");
+    document.getElementById("volverListaCajas").focus({ preventScroll: true });
 }
 
+// Cierra el detalle móvil. La lista sigue debajo intacta (misma página,
+// filtro y scroll); el foco vuelve a la caja que estaba abierta.
+function cerrarDetalleMovil({ desdeHistorial = false } = {}) {
 
-function crearBotonPagina(
-    lista,
-    texto,
-    pagina,
-    desactivado,
-    activo
+    if (!detalleMovilAbierto()) {
+        return;
+    }
+
+    document.body.classList.remove("supervision-detalle-abierto");
+
+    if (
+        !desdeHistorial &&
+        history.state &&
+        history.state.supervisionCaja
+    ) {
+        // Quita la entrada que añadimos al abrir.
+        history.back();
+    }
+
+    const item = document.querySelector("#listaCajas .caja-item.activa");
+    if (item) {
+        item.focus({ preventScroll: true });
+    }
+}
+
+window.addEventListener("popstate", (evento) => {
+
+    if (
+        detalleMovilAbierto() &&
+        !(evento.state && evento.state.supervisionCaja)
+    ) {
+        cerrarDetalleMovil({ desdeHistorial: true });
+    }
+});
+
+
+// Paginación común de cajas y cuentas: números en tablet/PC y formato
+// compacto "‹ Anterior · 2 de 5 · Siguiente ›" en móvil (CSS decide).
+function numerosPaginacion(actual, total) {
+
+    const paginas = new Set([1, total, actual - 1, actual, actual + 1]);
+    const ordenadas = [...paginas]
+        .filter((pagina) => pagina >= 1 && pagina <= total)
+        .sort((a, b) => a - b);
+    const resultado = [];
+    ordenadas.forEach((pagina, indice) => {
+        if (indice > 0 && pagina - ordenadas[indice - 1] > 1) {
+            resultado.push(null);
+        }
+        resultado.push(pagina);
+    });
+    return resultado;
+}
+
+function crearItemPagina(texto, pagina, { desactivado, activo, etiqueta }, alCambiar) {
+
+    const elemento = document.createElement("li");
+    elemento.className = "page-item";
+    elemento.classList.toggle("disabled", Boolean(desactivado));
+    elemento.classList.toggle("active", Boolean(activo));
+
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "page-link";
+    boton.textContent = texto;
+    boton.disabled = Boolean(desactivado);
+    if (etiqueta) {
+        boton.setAttribute("aria-label", etiqueta);
+    }
+    if (activo) {
+        boton.setAttribute("aria-current", "page");
+    }
+    boton.addEventListener("click", () => {
+        if (!desactivado && !activo) {
+            alCambiar(pagina);
+        }
+    });
+
+    elemento.appendChild(boton);
+    return elemento;
+}
+
+function renderizarPaginacionSupervision(
+    contenedorId,
+    paginacion,
+    etiqueta = "",
+    alCambiar = () => {}
 ) {
 
-    const elemento =
-        document.createElement(
-            "li"
-        );
+    const contenedor = document.getElementById(contenedorId);
+    contenedor.replaceChildren();
 
-    elemento.className =
-        "page-item";
-
-    if (desactivado) {
-
-        elemento.classList.add(
-            "disabled"
-        );
+    if (!paginacion || paginacion.total_registros === 0) {
+        return;
     }
 
-    if (activo) {
+    const actual = paginacion.pagina_actual;
+    const total = paginacion.total_paginas;
 
-        elemento.classList.add(
-            "active"
-        );
-    }
+    if (total > 1) {
+        const numeros = document.createElement("nav");
+        numeros.className = "paginacion-numeros";
+        numeros.setAttribute("aria-label", `Páginas de ${etiqueta}`);
 
-    const boton =
-        document.createElement(
-            "button"
-        );
+        const lista = document.createElement("ul");
+        lista.className =
+            "pagination pagination-sm justify-content-center flex-wrap mb-0";
 
-    boton.type = "button";
+        lista.appendChild(crearItemPagina("«", actual - 1, {
+            desactivado: !paginacion.tiene_anterior,
+            etiqueta: "Página anterior"
+        }, alCambiar));
 
-    boton.className =
-        "page-link";
-
-    boton.textContent =
-        texto;
-
-    boton.disabled =
-        desactivado;
-
-    boton.addEventListener(
-        "click",
-        () => {
-
-            if (
-                !desactivado &&
-                !activo
-            ) {
-
-                cargarCajas(
-                    pagina
-                );
+        numerosPaginacion(actual, total).forEach((pagina) => {
+            if (pagina === null) {
+                lista.appendChild(crearItemPagina("…", null, {
+                    desactivado: true
+                }, alCambiar));
+                return;
             }
-        }
-    );
+            lista.appendChild(crearItemPagina(String(pagina), pagina, {
+                activo: pagina === actual,
+                etiqueta: `Página ${pagina}`
+            }, alCambiar));
+        });
 
-    elemento.appendChild(
-        boton
-    );
+        lista.appendChild(crearItemPagina("»", actual + 1, {
+            desactivado: !paginacion.tiene_siguiente,
+            etiqueta: "Página siguiente"
+        }, alCambiar));
 
-    lista.appendChild(
-        elemento
-    );
+        numeros.appendChild(lista);
+
+        const compacta = document.createElement("nav");
+        compacta.className = "paginacion-compacta";
+        compacta.setAttribute("aria-label", `Páginas de ${etiqueta}`);
+
+        const anterior = document.createElement("button");
+        anterior.type = "button";
+        anterior.className = "btn btn-sm btn-outline-primary";
+        anterior.textContent = "‹ Anterior";
+        anterior.disabled = !paginacion.tiene_anterior;
+        anterior.addEventListener("click", () => alCambiar(actual - 1));
+
+        const posicion = document.createElement("span");
+        posicion.className = "paginacion-compacta-posicion";
+        posicion.textContent = `${actual} de ${total}`;
+
+        const siguiente = document.createElement("button");
+        siguiente.type = "button";
+        siguiente.className = "btn btn-sm btn-outline-primary";
+        siguiente.textContent = "Siguiente ›";
+        siguiente.disabled = !paginacion.tiene_siguiente;
+        siguiente.addEventListener("click", () => alCambiar(actual + 1));
+
+        compacta.append(anterior, posicion, siguiente);
+        contenedor.append(numeros, compacta);
+    }
+
+    const resumen = document.createElement("div");
+    resumen.className = "text-center text-muted small mt-2";
+    resumen.textContent = `${paginacion.total_registros} ${etiqueta}`;
+    contenedor.appendChild(resumen);
 }
+
 
 async function cargarDetalleCaja(
     cajaId,
     paginaCuentas = 1
 ) {
+
+    const solicitud = ++solicitudDetalleCaja;
 
     cajaSeleccionadaId =
         cajaId;
@@ -1420,24 +1422,58 @@ async function cargarDetalleCaja(
     paginaCuentasActual =
         paginaCuentas;
 
-    const response =
-        await fetch(
+    const panel = document.getElementById("panelDetalleCaja");
+    const detalle = document.getElementById("detalleCaja");
+    const cargando = document.getElementById("cargandoDetalleCaja");
+    const mensaje = document.getElementById("mensajeSeleccionCaja");
+    const cambiaCaja = detalle.dataset.cajaId !== String(cajaId);
+
+    // Estado de carga en el panel del detalle.
+    panel.setAttribute("aria-busy", "true");
+    mensaje.classList.add("d-none");
+    cargando.classList.remove("d-none");
+    if (cambiaCaja) {
+        detalle.classList.add("d-none");
+    } else {
+        detalle.classList.add("detalle-actualizando");
+    }
+
+    let response = null;
+    let resultado = null;
+    try {
+        response = await fetch(
             `/api/supervision/cajas/${cajaId}/detalle` +
             `?pagina_cuentas=${paginaCuentas}`
         );
+        resultado = await response.json();
+    } catch (error) {
+        console.error("Error al cargar la caja:", error);
+    }
 
-    const resultado =
-        await response.json();
+    // Otra caja se pidió mientras esta cargaba.
+    if (solicitud !== solicitudDetalleCaja) {
+        return;
+    }
+
+    panel.setAttribute("aria-busy", "false");
+    cargando.classList.add("d-none");
+    detalle.classList.remove("detalle-actualizando");
 
     if (
+        !response ||
         !response.ok ||
+        !resultado ||
         !resultado.ok
     ) {
+
+        if (cambiaCaja) {
+            mensaje.classList.remove("d-none");
+        }
 
         await mostrarAviso({
             tipo: "error",
             titulo: "Se produjo un error",
-            mensaje: resultado.mensaje ||
+            mensaje: (resultado && resultado.mensaje) ||
             "No se pudo cargar la caja",
             textoBoton: "Entendido"
         });
@@ -1448,17 +1484,18 @@ async function cargarDetalleCaja(
     const caja =
         resultado.caja;
 
-    document.getElementById(
-        "mensajeSeleccionCaja"
-    ).classList.add(
-        "d-none"
-    );
+    detalle.dataset.cajaId = caja.id;
+    detalle.classList.remove("d-none");
+    pintarBarraDetalle(caja);
 
-    document.getElementById(
-        "detalleCaja"
-    ).classList.remove(
-        "d-none"
-    );
+    // Caja nueva: el panel empieza arriba.
+    if (cambiaCaja) {
+        if (esVistaMovilSupervision()) {
+            panel.scrollTop = 0;
+        } else if (panel.getBoundingClientRect().top < 0) {
+            panel.scrollIntoView({ block: "start" });
+        }
+    }
 
     document.getElementById(
         "tituloCaja"
@@ -1468,7 +1505,7 @@ async function cargarDetalleCaja(
     document.getElementById(
         "propietarioCaja"
     ).textContent =
-        `${caja.usuario} | ` +
+        `${caja.usuario} · ` +
         `${caja.fecha_apertura}`;
 
     const estado =
@@ -1482,9 +1519,8 @@ async function cargarDetalleCaja(
             : "Cerrada";
 
     estado.className =
-        caja.abierta
-            ? "badge bg-success"
-            : "badge bg-secondary";
+        "badge detalle-caja-titulo " +
+        (caja.abierta ? "bg-success" : "bg-secondary");
 
     // Datos de cierre: con la caja abierta todavía no existen (no son 0).
     const cerrada = !caja.abierta;
@@ -1521,11 +1557,16 @@ async function cargarDetalleCaja(
         { disponible: cerrada }
     );
 
+    // Sobrante en ámbar y faltante en rojo, igual que en la lista.
+    diferencia.className = "resumen-valor";
     if (hayDiferencia) {
         const sobrante = Number(caja.diferencia) > 0;
-        diferencia.className =
-            "fw-bold cb-money " +
-            (sobrante ? "text-success" : "text-danger");
+        diferencia.classList.add(
+            sobrante ? "diferencia-sobrante-texto" : "text-danger"
+        );
+        if (sobrante) {
+            diferencia.textContent = "+" + diferencia.textContent;
+        }
         const tipo = document.createElement("small");
         tipo.className = "fw-normal ms-1";
         tipo.textContent = sobrante ? "(sobrante)" : "(faltante)";
@@ -1539,18 +1580,26 @@ async function cargarDetalleCaja(
         !(cerrada && esImporteCero(caja.diferencia))
     );
 
+    actualizarGruposResumenCaja();
+
     renderizarDesgloseEfectivo(
         "desgloseAperturaCaja",
         "listaDesgloseAperturaCaja",
-        caja.apertura_desglose_efectivo
+        "resumenDesgloseAperturaCaja",
+        "de la apertura",
+        caja.apertura_desglose_efectivo,
+        cambiaCaja
     );
 
     renderizarDesgloseEfectivo(
         "desgloseEfectivoCaja",
         "listaDesgloseEfectivoCaja",
+        "resumenDesgloseEfectivoCaja",
+        "del cierre",
         caja.abierta
             ? null
-            : caja.cierre_desglose_efectivo
+            : caja.cierre_desglose_efectivo,
+        cambiaCaja
     );
 
     document.getElementById(
@@ -1565,11 +1614,50 @@ async function cargarDetalleCaja(
         resultado.cuentas
     );
 
-    renderizarPaginacionCuentas(
-        resultado.paginacion_cuentas
+    renderizarPaginacionSupervision(
+        "paginacionCuentas",
+        resultado.paginacion_cuentas,
+        "cuenta(s) cobradas",
+        cambiarPaginaCuentas
     );
 }
 
+async function cambiarPaginaCuentas(pagina) {
+
+    if (cajaSeleccionadaId === null) {
+        return;
+    }
+    await cargarDetalleCaja(cajaSeleccionadaId, pagina);
+    document.getElementById("cabeceraCuentasCaja").scrollIntoView({
+        block: "start"
+    });
+}
+
+// Recarga la línea de la caja en la lista y su detalle sin cerrar nada
+// (tras anular o corregir un cobro).
+async function refrescarCajaSeleccionada() {
+
+    const cajaId = cajaSeleccionadaId;
+    const pagina = paginaCuentasActual;
+    await Promise.all([
+        cargarCajas(paginaActual),
+        cajaId !== null
+            ? cargarDetalleCaja(cajaId, pagina)
+            : Promise.resolve()
+    ]);
+}
+
+// Oculta los grupos del resumen que se quedaron sin filas visibles (p. ej.
+// "Contado al cierre" en una caja abierta).
+function actualizarGruposResumenCaja() {
+
+    document.querySelectorAll(".grupo-resumen-caja").forEach((grupo) => {
+        const visibles = grupo.querySelectorAll(
+            ".fila-resumen-caja:not(.d-none)"
+        );
+        grupo.classList.toggle("d-none", visibles.length === 0);
+    });
+}
 
 // ---------- Resumen de la caja: filas de importe ----------
 
@@ -1634,10 +1722,15 @@ const DENOMINACIONES_EFECTIVO = [
     1000, 500, 200, 100, 50
 ];
 
+// Desglose de billetes plegado: "Ver desglose de billetes de la apertura
+// (total $465.000)". Se vuelve a plegar al cambiar de caja.
 function renderizarDesgloseEfectivo(
     bloqueId,
     listaId,
-    desglose
+    resumenId,
+    momento,
+    desglose,
+    plegar = true
 ) {
 
     const bloque =
@@ -1652,6 +1745,10 @@ function renderizarDesgloseEfectivo(
 
     lista.replaceChildren();
 
+    if (plegar) {
+        bloque.open = false;
+    }
+
     // Cajas antiguas (sin conteo por denominaciones) o cierre aún pendiente.
     if (
         !desglose ||
@@ -1665,6 +1762,14 @@ function renderizarDesgloseEfectivo(
         DENOMINACIONES_EFECTIVO.filter(
             (valor) => Number(desglose[String(valor)]) > 0
         );
+
+    const total = filas.reduce(
+        (suma, valor) => suma + Number(desglose[String(valor)]) * valor,
+        0
+    );
+
+    document.getElementById(resumenId).textContent =
+        `Ver desglose de billetes ${momento} (total ${formatoDinero(total)})`;
 
     if (!filas.length) {
         const vacio = document.createElement("li");
@@ -1692,6 +1797,36 @@ function renderizarDesgloseEfectivo(
     bloque.classList.remove("d-none");
 }
 
+// "Efectivo $8.000 (recibido $10.000, cambio $2.000) · Tarjeta $3.000",
+// sin los métodos a $0.
+function textoPagosCuenta(cuenta) {
+
+    const partes = [];
+    const efectivo = Number(cuenta.pagos.Efectivo || 0);
+    if (efectivo > 0) {
+        let texto = `Efectivo ${formatoDinero(efectivo)}`;
+        if (Number(cuenta.efectivo_recibido) > efectivo) {
+            texto +=
+                ` (recibido ${formatoDinero(cuenta.efectivo_recibido)},` +
+                ` cambio ${formatoDinero(cuenta.cambio_devuelto)})`;
+        }
+        partes.push(texto);
+    }
+    if (Number(cuenta.pagos.Transferencia) > 0) {
+        partes.push(`Transferencia ${formatoDinero(cuenta.pagos.Transferencia)}`);
+    }
+    if (Number(cuenta.pagos.Tarjeta) > 0) {
+        partes.push(`Tarjeta ${formatoDinero(cuenta.pagos.Tarjeta)}`);
+    }
+    return partes.join(" · ");
+}
+
+// "23/11/2026 22:37" -> "22:37" (la fecha completa queda en el title).
+function horaCobro(fecha) {
+
+    const partes = String(fecha || "").split(" ");
+    return partes.length > 1 ? partes[1] : String(fecha || "-");
+}
 
 function renderizarCuentas(
     cuentas
@@ -1734,142 +1869,100 @@ function renderizarCuentas(
                 cuenta.estado === "anulada";
 
             tarjeta.className =
-                "card card-kpi mb-3" +
+                "card card-kpi cuenta-cobrada mb-2" +
                 (anulada ? " cuenta-anulada" : "");
 
             const productosHtml =
                 cuenta.productos.map(
                     producto => `
-
                         <tr>
-
-                            <td>
-                                ${escaparHtml(producto.nombre)}
-                            </td>
-
-                            <td class="text-center">
-                                ${producto.cantidad}
-                            </td>
-
-                            <td class="text-end">
-                                ${formatoDinero(
-                                    producto.precio_unitario
-                                )}
-                            </td>
-
-                            <td class="text-end fw-bold">
-                                ${formatoDinero(
-                                    producto.subtotal
-                                )}
-                            </td>
-
+                            <td>${escaparHtml(producto.nombre)}</td>
+                            <td class="text-center">${producto.cantidad}</td>
+                            <td class="text-end">${formatoDinero(producto.precio_unitario)}</td>
+                            <td class="text-end fw-bold">${formatoDinero(producto.subtotal)}</td>
                         </tr>
-
                     `
                 ).join("");
+
+            const pagos = textoPagosCuenta(cuenta);
 
             tarjeta.innerHTML = `
 
                 <div class="card-body">
 
-                    <div
-                        class="d-flex justify-content-between align-items-center"
-                    >
+                    <div class="cuenta-cobrada-linea">
 
-                        <div>
-
-                            <h5 class="mb-1">
-                                <span class="cuenta-anulada-tachado">${escaparHtml(cuenta.nombre)}</span>
-                                ${anulada
-                                    ? '<span class="badge bg-danger ms-1 align-middle">Anulada</span>'
-                                    : ""}
-                                ${cuenta.correccion_pago
-                                    ? '<span class="badge bg-info text-dark ms-1 align-middle">Pago corregido</span>'
-                                    : ""}
-                            </h5>
-
-                            <small class="text-muted">
-                                Cobrada:
-                                ${escaparHtml(cuenta.fecha_cierre)}
-                                · Cajero: ${escaparHtml(cuenta.cajero)}
-                            </small>
-
-                            <div>
-                                <span class="badge bg-light text-dark border mt-1">
-                                    ${escaparHtml(cuenta.metodo_pago)}
-                                </span>
-                            </div>
-
-                            <small class="d-block text-muted mt-2">
-                                Efectivo: ${formatoDinero(cuenta.pagos.Efectivo)}
-                                · Transferencia: ${formatoDinero(cuenta.pagos.Transferencia)}
-                                · Tarjeta: ${formatoDinero(cuenta.pagos.Tarjeta)}
-                            </small>
-                            ${cuenta.pagos.Efectivo > 0
-                                ? '<small class="d-block text-muted">Efectivo recibido: ' +
-                                    formatoDinero(cuenta.efectivo_recibido) +
-                                    ' · Cambio devuelto: ' +
-                                    formatoDinero(cuenta.cambio_devuelto) +
-                                    '</small>'
+                        <div class="cuenta-cobrada-nombre">
+                            <span class="cuenta-anulada-tachado">${escaparHtml(cuenta.nombre)}</span>
+                            ${anulada
+                                ? '<span class="badge bg-danger align-middle">Anulada</span>'
                                 : ""}
-
+                            ${cuenta.correccion_pago
+                                ? '<span class="badge bg-info text-dark align-middle">Pago corregido</span>'
+                                : ""}
                         </div>
 
-                        <div class="text-end">
+                        <strong
+                            class="cuenta-cobrada-total ${anulada ? "text-muted cuenta-anulada-tachado" : "text-success"}"
+                        >
+                            ${formatoDinero(
+                                cuenta.total
+                            )}
+                        </strong>
 
-                            <strong
-                                class="fs-5 ${anulada ? "text-muted cuenta-anulada-tachado" : "text-success"}"
-                            >
-                                ${formatoDinero(
-                                    cuenta.total
-                                )}
-                            </strong>
-
-                            <div class="dropdown cb-actions-dropdown mt-2">
+                        <div class="dropdown cb-actions-dropdown">
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-primary cb-actions-toggle"
+                                data-bs-toggle="dropdown"
+                                data-bs-boundary="viewport"
+                                aria-label="Acciones de la cuenta ${escaparHtml(cuenta.nombre)}"
+                                aria-haspopup="true"
+                                aria-expanded="false"
+                            >⋮</button>
+                            <div class="dropdown-menu dropdown-menu-end cb-actions-menu" role="group" aria-label="Acciones disponibles">
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-outline-primary cb-actions-toggle"
-                                    data-bs-toggle="dropdown"
-                                    data-bs-boundary="viewport"
-                                    aria-label="Acciones"
-                                    aria-haspopup="true"
-                                    aria-expanded="false"
-                                >⋮</button>
-                                <div class="dropdown-menu dropdown-menu-end cb-actions-menu" role="group" aria-label="Acciones disponibles">
-                                    <button
-                                        type="button"
-                                        class="btn btn-sm btn-outline-dark dropdown-item cb-action-menu-item"
-                                        data-cb-action-icon="▤"
-                                        data-accion="productos"
-                                    >
-                                        Ver productos
-                                    </button>
-                                    ${anulada ? "" : `
-                                    <button
-                                        type="button"
-                                        class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
-                                        data-cb-action-icon="⇄"
-                                        data-accion="corregir-pago"
-                                    >
-                                        Corregir medios de pago
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item text-danger"
-                                        data-cb-action-icon="⊘"
-                                        data-accion="anular"
-                                    >
-                                        Anular cobro
-                                    </button>`}
-                                </div>
+                                    class="btn btn-sm btn-outline-dark dropdown-item cb-action-menu-item"
+                                    data-cb-action-icon="▤"
+                                    data-accion="productos"
+                                >
+                                    Ver productos
+                                </button>
+                                ${anulada ? "" : `
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
+                                    data-cb-action-icon="⇄"
+                                    data-accion="corregir-pago"
+                                >
+                                    Corregir medios de pago
+                                </button>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item text-danger"
+                                    data-cb-action-icon="⊘"
+                                    data-accion="anular"
+                                >
+                                    Anular cobro
+                                </button>`}
                             </div>
-
                         </div>
 
                     </div>
 
+                    <div class="cuenta-cobrada-meta">
+                        <span>${escaparHtml(cuenta.cajero)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span title="${escaparHtml(cuenta.fecha_cierre)}">${escaparHtml(horaCobro(cuenta.fecha_cierre))}</span>
+                        <span class="badge bg-light text-dark border">${escaparHtml(cuenta.metodo_pago)}</span>
+                    </div>
+
+                    ${pagos ? `
+                    <div class="cuenta-cobrada-pagos">${escaparHtml(pagos)}</div>` : ""}
+
                     ${anulada ? `
-                    <div class="alert alert-danger small mt-3 mb-0 cuenta-anulada-info">
+                    <div class="alert alert-danger small mt-2 mb-0 cuenta-anulada-info">
                         <div>
                             <strong>Anulada</strong>
                             por ${escaparHtml(cuenta.anulacion.usuario)}
@@ -1881,7 +1974,7 @@ function renderizarCuentas(
                     </div>` : ""}
 
                     ${cuenta.correccion_pago ? `
-                    <div class="alert alert-info small mt-3 mb-0">
+                    <div class="alert alert-info small mt-2 mb-0">
                         <div>
                             <strong>Pago corregido</strong>
                             por ${escaparHtml(cuenta.correccion_pago.usuario)}
@@ -1897,50 +1990,22 @@ function renderizarCuentas(
                         </div>` : ""}
                     </div>` : ""}
 
-                    <div
-                        class="productos-cuenta d-none mt-3"
-                    >
-
+                    <div class="productos-cuenta d-none mt-2">
                         <div class="table-responsive">
-
-                            <table
-                                class="table table-sm align-middle mb-0"
-                            >
-
+                            <table class="table table-sm align-middle mb-0">
                                 <thead>
-
                                     <tr>
-
-                                        <th>
-                                            Producto
-                                        </th>
-
-                                        <th class="text-center">
-                                            Cantidad
-                                        </th>
-
-                                        <th class="text-end">
-                                            Precio
-                                        </th>
-
-                                        <th class="text-end">
-                                            Subtotal
-                                        </th>
-
+                                        <th>Producto</th>
+                                        <th class="text-center">Cantidad</th>
+                                        <th class="text-end">Precio</th>
+                                        <th class="text-end">Subtotal</th>
                                     </tr>
-
                                 </thead>
-
                                 <tbody>
-
                                     ${productosHtml}
-
                                 </tbody>
-
                             </table>
-
                         </div>
-
                     </div>
 
                 </div>
@@ -2180,12 +2245,8 @@ async function confirmarAnulacionCobro() {
             textoBoton: "Entendido"
         });
 
-        const cajaId = cajaSeleccionadaId;
-        const pagina = paginaCuentasActual;
-        await cargarCajas(paginaActual);
-        if (cajaId !== null) {
-            await cargarDetalleCaja(cajaId, pagina);
-        }
+        // Refresca el detalle y la línea de la caja en la lista.
+        await refrescarCajaSeleccionada();
     } catch (error) {
         console.error("Error al anular el cobro:", error);
         await mostrarAviso({
@@ -2490,12 +2551,8 @@ async function confirmarCorreccionPago() {
             textoBoton: "Entendido"
         });
 
-        const cajaId = cajaSeleccionadaId;
-        const pagina = paginaCuentasActual;
-        await cargarCajas(paginaActual);
-        if (cajaId !== null) {
-            await cargarDetalleCaja(cajaId, pagina);
-        }
+        // Refresca el detalle y la línea de la caja en la lista.
+        await refrescarCajaSeleccionada();
     } catch (error) {
         console.error("Error al corregir los medios de pago:", error);
         await mostrarAviso({
@@ -2509,164 +2566,21 @@ async function confirmarCorreccionPago() {
     }
 }
 
-function renderizarPaginacionCuentas(
-    paginacion
-) {
-
-    const navegacion =
-        document.getElementById(
-            "navegacionCuentas"
-        );
-
-    const lista =
-        document.getElementById(
-            "paginacionCuentas"
-        );
-
-    const resumen =
-        document.getElementById(
-            "resumenPaginacionCuentas"
-        );
-
-    lista.innerHTML = "";
-
-    if (
-        !paginacion ||
-        paginacion.total_registros === 0
-    ) {
-
-        navegacion.classList.add(
-            "d-none"
-        );
-
-        resumen.textContent = "";
-
-        return;
-    }
-
-    navegacion.classList.remove(
-        "d-none"
-    );
-
-    resumen.textContent =
-        `${paginacion.total_registros} ` +
-        `cuenta(s) cobradas`;
-
-    crearBotonPaginaCuenta(
-        lista,
-        "«",
-        paginacion.pagina_actual - 1,
-        !paginacion.tiene_anterior,
-        false
-    );
-
-    for (
-        let numero = 1;
-        numero <= paginacion.total_paginas;
-        numero++
-    ) {
-
-        crearBotonPaginaCuenta(
-            lista,
-            numero,
-            numero,
-            false,
-            numero ===
-                paginacion.pagina_actual
-        );
-    }
-
-    crearBotonPaginaCuenta(
-        lista,
-        "»",
-        paginacion.pagina_actual + 1,
-        !paginacion.tiene_siguiente,
-        false
-    );
-}
-
-
-function crearBotonPaginaCuenta(
-    lista,
-    texto,
-    pagina,
-    desactivado,
-    activo
-) {
-
-    const elemento =
-        document.createElement(
-            "li"
-        );
-
-    elemento.className =
-        "page-item";
-
-    if (desactivado) {
-
-        elemento.classList.add(
-            "disabled"
-        );
-    }
-
-    if (activo) {
-
-        elemento.classList.add(
-            "active"
-        );
-    }
-
-    const boton =
-        document.createElement(
-            "button"
-        );
-
-    boton.type = "button";
-
-    boton.className =
-        "page-link";
-
-    boton.textContent =
-        texto;
-
-    boton.disabled =
-        desactivado;
-
-    boton.addEventListener(
-        "click",
-        () => {
-
-            if (
-                !desactivado &&
-                !activo &&
-                cajaSeleccionadaId
-            ) {
-
-                cargarDetalleCaja(
-                    cajaSeleccionadaId,
-                    pagina
-                );
-            }
-        }
-    );
-
-    elemento.appendChild(
-        boton
-    );
-
-    lista.appendChild(
-        elemento
-    );
-}
-
 function ocultarDetalleCaja() {
+
+    // Anula cualquier detalle que esté cargando.
+    solicitudDetalleCaja++;
 
     cajaSeleccionadaId = null;
 
     paginaCuentasActual = 1;
 
+    const detalle = document.getElementById("detalleCaja");
+    detalle.classList.add("d-none");
+    delete detalle.dataset.cajaId;
+
     document.getElementById(
-        "detalleCaja"
+        "cargandoDetalleCaja"
     ).classList.add(
         "d-none"
     );
@@ -2678,22 +2592,23 @@ function ocultarDetalleCaja() {
     );
 
     document.getElementById(
-        "navegacionCuentas"
-    ).classList.add(
-        "d-none"
-    );
+        "paginacionCuentas"
+    ).replaceChildren();
 
-    document.getElementById(
-        "resumenPaginacionCuentas"
-    ).textContent = "";
+    marcarCajaSeleccionada();
+    cerrarDetalleMovil();
 }
 
 
+// Cambiar el filtro empieza de cero: la caja abierta puede no ser de ese
+// usuario. Cambiar de página en la lista conserva el detalle abierto.
 document.getElementById(
     "filtroUsuario"
 ).addEventListener(
     "change",
     () => {
+
+        ocultarDetalleCaja();
 
         cargarCajas(
             1
@@ -3122,6 +3037,10 @@ function configurarHistorialTransferencias() {
 
 
 async function iniciarSupervision() {
+
+    document.getElementById(
+        "volverListaCajas"
+    ).addEventListener("click", () => cerrarDetalleMovil());
 
     document.getElementById(
         "motivoAnulacionCobro"

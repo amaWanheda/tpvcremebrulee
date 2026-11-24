@@ -4572,7 +4572,7 @@ def api_supervision_cajas():
         type=int
     )
 
-    por_pagina = 5
+    por_pagina = 10
 
     if pagina < 1:
 
@@ -4601,7 +4601,82 @@ def api_supervision_cajas():
 
         pagina = total_paginas
 
-    cajas = consulta.order_by(
+    # Importes de toda la página en una sola consulta: cada caja se une a
+    # sus totales ya agregados (ventas directas por método, pagos de cuentas
+    # confirmadas -las anuladas no cuentan- y gastos). Mismo cálculo que
+    # resumen_ventas_caja y el cierre, sin una consulta por caja.
+    metodos_venta = ("Efectivo", "Transferencia", "Tarjeta")
+
+    def suma_venta(metodo):
+        return func.sum(
+            case(
+                (Venta.metodo_pago == metodo, Venta.precio),
+                else_=0
+            )
+        ).label(metodo.lower())
+
+    ventas_directas = db.session.query(
+        Venta.caja_id.label("caja_id"),
+        *(suma_venta(metodo) for metodo in metodos_venta)
+    ).filter(
+        Venta.metodo_pago.in_(metodos_venta)
+    ).group_by(
+        Venta.caja_id
+    ).subquery()
+
+    pagos_cuentas = db.session.query(
+        Cuenta.caja_id.label("caja_id"),
+        func.sum(Cuenta.pago_efectivo).label("efectivo"),
+        func.sum(Cuenta.pago_transferencia).label("transferencia"),
+        func.sum(Cuenta.pago_tarjeta).label("tarjeta")
+    ).filter(
+        Cuenta.estado == "confirmada"
+    ).group_by(
+        Cuenta.caja_id
+    ).subquery()
+
+    gastos_por_caja = db.session.query(
+        Gasto.caja_id.label("caja_id"),
+        func.sum(Gasto.valor).label("total")
+    ).group_by(
+        Gasto.caja_id
+    ).subquery()
+
+    def total_metodo(metodo):
+        clave = metodo.lower()
+        return (
+            func.coalesce(ventas_directas.c[clave], 0) +
+            func.coalesce(pagos_cuentas.c[clave], 0)
+        )
+
+    filas = db.session.query(
+        Caja,
+        Usuario.usuario,
+        total_metodo("Efectivo"),
+        total_metodo("Transferencia"),
+        total_metodo("Tarjeta"),
+        func.coalesce(gastos_por_caja.c.total, 0)
+    ).outerjoin(
+        Usuario,
+        Usuario.id == Caja.usuario_id
+    ).outerjoin(
+        ventas_directas,
+        ventas_directas.c.caja_id == Caja.id
+    ).outerjoin(
+        pagos_cuentas,
+        pagos_cuentas.c.caja_id == Caja.id
+    ).outerjoin(
+        gastos_por_caja,
+        gastos_por_caja.c.caja_id == Caja.id
+    )
+
+    if usuario_id:
+
+        filas = filas.filter(
+            Caja.usuario_id == usuario_id
+        )
+
+    filas = filas.order_by(
         Caja.fecha.desc()
     ).offset(
         (pagina - 1) * por_pagina
@@ -4611,27 +4686,29 @@ def api_supervision_cajas():
 
     resultado = []
 
-    for caja in cajas:
+    for (
+        caja,
+        nombre_usuario_caja,
+        ventas_efectivo,
+        ventas_transferencia,
+        ventas_tarjeta,
+        total_gastos
+    ) in filas:
 
-        usuario = db.session.get(
-            Usuario,
-            caja.usuario_id
-        )
-
-        ventas_por_metodo = resumen_ventas_caja(caja.id)
-
-        gastos = Gasto.query.filter_by(
-            caja_id=caja.id
-        ).all()
-
-        total_gastos = sum(
-            gasto.valor
-            for gasto in gastos
+        ventas_efectivo = float(ventas_efectivo or 0)
+        ventas_transferencia = float(ventas_transferencia or 0)
+        ventas_tarjeta = float(ventas_tarjeta or 0)
+        total_gastos = float(total_gastos or 0)
+        total_ventas = round(
+            ventas_efectivo +
+            ventas_transferencia +
+            ventas_tarjeta,
+            2
         )
 
         esperada = (
             caja.apertura +
-            ventas_por_metodo["Efectivo"] -
+            ventas_efectivo -
             total_gastos
         )
 
@@ -4641,8 +4718,8 @@ def api_supervision_cajas():
             "usuario_id": caja.usuario_id,
 
             "usuario": (
-                usuario.usuario
-                if usuario
+                nombre_usuario_caja
+                if nombre_usuario_caja
                 else "Usuario eliminado"
             ),
 
@@ -4661,16 +4738,17 @@ def api_supervision_cajas():
 
             "apertura": caja.apertura,
 
-            "ventas": ventas_por_metodo["total"],
+            "ventas": total_ventas,
 
-            "ventas_efectivo":
-                ventas_por_metodo["Efectivo"],
+            # Total vendido (efectivo + transferencia + tarjeta, sin
+            # cuentas anuladas) para la línea de la caja en la lista.
+            "total_ventas": total_ventas,
 
-            "ventas_transferencia":
-                ventas_por_metodo["Transferencia"],
+            "ventas_efectivo": ventas_efectivo,
 
-            "ventas_tarjeta":
-                ventas_por_metodo["Tarjeta"],
+            "ventas_transferencia": ventas_transferencia,
+
+            "ventas_tarjeta": ventas_tarjeta,
 
             "gastos": total_gastos,
 
@@ -4696,7 +4774,12 @@ def api_supervision_cajas():
                 else 0
             ),
 
-            "diferencia": caja.diferencia,
+            # Solo existe en cajas cerradas (None si sigue abierta).
+            "diferencia": (
+                None
+                if caja.abierta
+                else caja.diferencia
+            ),
 
             "abierta": caja.abierta
         })
@@ -4764,7 +4847,7 @@ def api_detalle_caja_supervision(
         type=int
     )
 
-    por_pagina = 3
+    por_pagina = 10
 
     if pagina_cuentas < 1:
 
