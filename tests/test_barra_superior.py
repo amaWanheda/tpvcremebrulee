@@ -79,7 +79,7 @@ def test_admin_ve_la_bandeja_en_la_barra_de_caja():
 
 def test_cajero_tiene_barra_sin_menu_con_bandeja_y_salir():
     html = html_de("Cajero", "/dashboard")
-    assert '<html lang="es" class="con-barra con-barra-cajero">' in html
+    assert '<html lang="es" class="con-barra-cajero">' in html
     contenido = barra(html)
 
     assert "barra-superior-sin-menu" in contenido
@@ -95,7 +95,7 @@ def test_cajero_tiene_barra_sin_menu_con_bandeja_y_salir():
     assert contenido.index("abrirBandejaTransferencias") < contenido.index(">Salir<")
 
     # La cabecera antigua sigue en la página (oculta con la barra).
-    assert re.search(r'<h1 class="[^"]*titulo-pagina[^"]*">\s*💵 Caja', html)
+    assert re.search(r'<h1 class="[^"]*titulo-pagina[^"]*">\s*<img[^>]*titulo-caja-logo[^>]*>\s*Caja\s*</h1>', html)
     assert re.search(r'dashboard-header-actions[^"]*oculto-con-barra', html)
     # Los scripts de la barra se cargan; los del menú, no.
     assert "data-barra-dispara" in html.split("</header>", 1)[1]
@@ -113,11 +113,37 @@ def test_roles_con_menu_sin_cambios(rol):
     assert "setMobileNavOpen" in html
 
 
-def test_cajero_ve_la_barra_en_todos_los_anchos():
+def bloque_media(css, consulta):
+    """Texto de todos los bloques @media con esa consulta."""
+    bloques = []
+    for coincidencia in re.finditer(re.escape(f"@media {consulta} {{"), css):
+        nivel, i = 1, coincidencia.end()
+        while nivel:
+            nivel += {"{": 1, "}": -1}.get(css[i], 0)
+            i += 1
+        bloques.append(css[coincidencia.end():i])
+    return "\n".join(bloques)
+
+
+def test_barra_del_cajero_solo_en_movil():
     css = (RAIZ / "static" / "css" / "theme.css").read_text(encoding="utf-8")
-    assert "html:not(.con-barra-cajero) .barra-superior" in css
-    assert "html.con-barra-cajero .titulo-pagina" in css
-    assert "html.con-barra-cajero .oculto-con-barra" in css
+    movil = bloque_media(css, "(max-width: 767.98px)")
+    # Todo lo que oculta la cabecera del cajero vive solo en el bloque móvil.
+    for regla in ("html.con-barra-cajero .titulo-pagina", "html.con-barra-cajero .oculto-con-barra",
+                  "html.con-barra-cajero .dashboard-header", "html.con-barra-cajero .contenido"):
+        assert css.count(regla) == 1, regla
+        assert regla in movil, regla
+    # A partir de 768 px la barra del cajero se oculta.
+    assert "html.con-barra-cajero .barra-superior" in bloque_media(css, "(min-width: 768px)")
+
+
+@pytest.mark.parametrize("rol", ["Cajero", "Administrador", "SuperAdmin"])
+def test_cabecera_de_caja_con_logo(rol):
+    html = html_de(rol, "/dashboard")
+    titulo = re.search(r'<h1 class="[^"]*titulo-caja[^"]*">.*?</h1>', html, re.S).group(0)
+    assert 'src="/static/img/logo.png"' in titulo
+    assert 'alt=""' in titulo
+    assert "💵" not in titulo
 
 
 def test_no_queda_el_boton_flotante():

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" class="con-barra{% if rol == "Cajero" %} con-barra-cajero{% endif %}">
+<html lang="es" class="{% if rol == "Cajero" %}con-barra-cajero{% else %}con-barra{% endif %}">
 
 <head>
 
@@ -57,7 +57,7 @@
 <body>
 
 <!-- Barra superior. Roles con menú: por debajo de 1366 px (encima, la
-     barra lateral es fija). Cajero: en todos los anchos y sin ☰.
+     barra lateral es fija). Cajero: solo en móvil (< 768 px) y sin ☰.
      Las acciones de la barra disparan el botón original de la página
      (data-barra-dispara) y copian su contador (data-barra-contador). -->
 <header class="barra-superior{% if rol == 'Cajero' %} barra-superior-sin-menu{% endif %}" id="barraSuperior">

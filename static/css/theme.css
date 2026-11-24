@@ -169,7 +169,7 @@ a {
 
 /* ---------- Barra superior ----------
    Roles con menú: por debajo de 1366 px (encima, la barra lateral es fija).
-   Cajero (html.con-barra-cajero): en todos los anchos y sin ☰. */
+   Cajero (html.con-barra-cajero): solo en móvil (< 768 px) y sin ☰. */
 .barra-superior {
     position: sticky;
     z-index: 1030;
@@ -249,63 +249,76 @@ a {
     color: var(--brand-gold);
 }
 
-/* El cajero no tiene ☰: el título arranca alineado con el contenido. */
-.barra-superior-sin-menu {
-    padding-right: 24px;
-    padding-left: 24px;
-}
-
 @media (min-width: 1366px) {
     html:not(.con-barra-cajero) .barra-superior {
         display: none;
     }
+}
 
-    .barra-superior-sin-menu {
-        padding-right: 32px;
-        padding-left: 32px;
+/* Cajero: la barra solo se usa en móvil. A partir de 768 px se ve la
+   cabecera de la página (logo + "Caja", 📥 y Salir) como siempre. */
+@media (min-width: 768px) {
+    html.con-barra-cajero .barra-superior {
+        display: none;
     }
 }
 
 @media (max-width: 767.98px) {
+    /* Sin ☰: el título arranca alineado con el contenido. */
     .barra-superior-sin-menu {
         padding-right: 12px;
         padding-left: 12px;
     }
+
+    html.con-barra-cajero {
+        --altura-barra: calc(56px + env(safe-area-inset-top));
+        scroll-padding-top: calc(var(--altura-barra) + 8px);
+    }
+
+    /* La cabecera de la página no se repite; el título sigue disponible
+       para lectores de pantalla. */
+    html.con-barra-cajero .titulo-pagina {
+        position: absolute !important;
+        width: 1px !important;
+        height: 1px !important;
+        overflow: hidden !important;
+        clip: rect(0, 0, 0, 0) !important;
+        margin: -1px !important;
+        padding: 0 !important;
+        border: 0 !important;
+        white-space: nowrap !important;
+    }
+
+    html.con-barra-cajero .oculto-con-barra {
+        display: none !important;
+    }
+
+    html.con-barra-cajero .dashboard-header {
+        min-height: 0;
+        margin-bottom: 0 !important;
+    }
+
+    /* Sin scroll de más: el alto mínimo descuenta la barra. */
+    html.con-barra-cajero .contenido {
+        min-height: calc(100vh - var(--altura-barra));
+        min-height: calc(100dvh - var(--altura-barra));
+    }
 }
 
-/* Cajero: la barra está siempre, así que su cabecera de página (título y
-   📥/Salir) no se repite en ningún ancho. El título sigue disponible para
-   lectores de pantalla. */
-html.con-barra-cajero {
-    --altura-barra: calc(56px + env(safe-area-inset-top));
-    scroll-padding-top: calc(var(--altura-barra) + 8px);
+/* Cabecera de Caja: logo de la empresa a la izquierda de "Caja". */
+.titulo-caja {
+    display: flex;
+    align-items: center;
+    gap: 12px;
 }
 
-html.con-barra-cajero .titulo-pagina {
-    position: absolute !important;
-    width: 1px !important;
-    height: 1px !important;
-    overflow: hidden !important;
-    clip: rect(0, 0, 0, 0) !important;
-    margin: -1px !important;
-    padding: 0 !important;
-    border: 0 !important;
-    white-space: nowrap !important;
-}
-
-html.con-barra-cajero .oculto-con-barra {
-    display: none !important;
-}
-
-html.con-barra-cajero .dashboard-header {
-    min-height: 0;
-    margin-bottom: 0 !important;
-}
-
-/* Sin scroll de más: el alto mínimo descuenta la barra. */
-html.con-barra-cajero .contenido {
-    min-height: calc(100vh - var(--altura-barra));
-    min-height: calc(100dvh - var(--altura-barra));
+.titulo-caja-logo {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border: 1px solid rgba(233, 181, 83, .65);
+    border-radius: 50%;
+    object-fit: contain;
 }
 
 .sidebar-close {
