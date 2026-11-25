@@ -21,6 +21,7 @@ PAGINAS = [
     ("/fondo", "Fondo", None, None),
     ("/usuarios", "Equipo", "+ Miembro", "abrirNuevoMiembro"),
     ("/superadmin/auditoria", "Auditoría", None, None),
+    ("/disponibilidad", "Disponibilidad", None, None),
 ]
 
 
@@ -44,6 +45,10 @@ def test_cada_pagina_rellena_la_barra(ruta, titulo, accion, original):
 
     assert re.search(rf'barra-superior-titulo">\s*{titulo}\s*<', contenido)
     acciones = contenido[contenido.index("barra-superior-accion"):]
+    # La campana de avisos (admins) va siempre primera, a la izquierda.
+    campana = re.match(r'barra-superior-accion">\s*(<button[^>]*data-avisos-campana.*?</button>)', acciones, re.S)
+    assert campana, ruta
+    acciones = acciones.replace(campana.group(1), "")
     if accion:
         assert accion in acciones
     else:

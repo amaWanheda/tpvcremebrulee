@@ -136,6 +136,110 @@ class MovimientoDisponibilidad(db.Model):
         nullable=True
     )
 
+
+class AvisoDisponibilidad(db.Model):
+    """Aviso a administración de que un producto se agotó o quedan pocas.
+
+    Como máximo uno SIN RESOLVER por producto (índice único parcial): si
+    llega otro, se actualiza el abierto (veces_avisado, último aviso).
+    """
+
+    __tablename__ = "aviso_disponibilidad"
+    __table_args__ = (
+        db.Index(
+            "ux_aviso_disponibilidad_abierto",
+            "producto_id",
+            unique=True,
+            sqlite_where=db.text("resuelto = 0"),
+            postgresql_where=db.text("resuelto = FALSE")
+        ),
+    )
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    producto_id = db.Column(
+        db.Integer,
+        db.ForeignKey("producto.id"),
+        nullable=False,
+        index=True
+    )
+
+    # "agotado" o "pocas_unidades".
+    motivo = db.Column(
+        db.String(20),
+        nullable=False
+    )
+
+    # "automatico" (una venta lo dejó en 0) o "cajero" (aviso manual).
+    origen = db.Column(
+        db.String(20),
+        nullable=False
+    )
+
+    cantidad_al_avisar = db.Column(
+        db.Integer,
+        nullable=False
+    )
+
+    creado_por_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=True
+    )
+
+    fecha_creacion = db.Column(
+        db.DateTime,
+        default=ahora_negocio,
+        nullable=False
+    )
+
+    veces_avisado = db.Column(
+        db.Integer,
+        nullable=False,
+        default=1,
+        server_default="1"
+    )
+
+    # Nulo si el último aviso fue automático.
+    ultimo_aviso_por_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=True
+    )
+
+    fecha_ultimo_aviso = db.Column(
+        db.DateTime,
+        default=ahora_negocio,
+        nullable=False
+    )
+
+    resuelto = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False,
+        server_default=db.false()
+    )
+
+    resuelto_por_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=True
+    )
+
+    fecha_resolucion = db.Column(
+        db.DateTime,
+        nullable=True
+    )
+
+    # "repuesto", "descartado" o "automatico".
+    resolucion = db.Column(
+        db.String(20),
+        nullable=True
+    )
+
 class Venta(db.Model):
 
     id = db.Column(

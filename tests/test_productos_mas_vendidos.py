@@ -99,6 +99,7 @@ def test_ordena_por_unidades_y_suma_varias_cuentas():
         "cantidad_disponible": 0,
         "reinicio_diario": False,
         "agotado": False,
+        "aviso_abierto": False,
     }
     assert datos[0]["imagen_url"]
 

@@ -845,6 +845,7 @@ function renderizarCategoriasProductosCuenta(categorias) {
 }
 
 const IMAGEN_PRODUCTO_POR_DEFECTO = "/static/img/productos/default.webp";
+const INTERVALO_DISPONIBILIDAD_SELECTOR_MS = 25000;
 const DURACION_AVISO_PRODUCTO_MS = 2000;
 let temporizadorAvisoProducto = null;
 
@@ -944,7 +945,9 @@ async function anadirProductoDesdeSelector(boton, producto) {
                 ...producto,
                 ilimitado: false,
                 cantidad_disponible: Number(datos.cantidad_disponible) || 0,
-                agotado: Boolean(datos.agotado)
+                agotado: Boolean(datos.agotado),
+                // El aviso lo decide la recarga (el servidor puede haber creado uno).
+                aviso_abierto: undefined
             });
         }
     } finally {
@@ -954,16 +957,26 @@ async function anadirProductoDesdeSelector(boton, producto) {
     await recargarDisponibilidadSelector();
 }
 
-// Etiqueta "Quedan N" / "Agotado", estado y aria-label de una tarjeta.
-function aplicarDisponibilidadTarjeta(boton, producto) {
+// Etiqueta "Quedan N" / "Agotado", estado, aria-label y botón "Avisar"
+// de una celda del selector. Solo toca lo que cambia (sin parpadeos).
+function aplicarDisponibilidadTarjeta(celda, producto) {
+    const boton = celda.querySelector(".producto-tarjeta");
     const marco = boton.querySelector(".producto-tarjeta-marco");
-    marco.querySelector(".disponibilidad-etiqueta")?.remove();
+    const actual = marco.querySelector(".disponibilidad-etiqueta");
     const etiqueta = crearEtiquetaDisponibilidad(producto);
-    if (etiqueta) {
-        marco.appendChild(etiqueta);
+    if (
+        !actual !== !etiqueta ||
+        (actual && (actual.textContent !== etiqueta.textContent ||
+            actual.className !== etiqueta.className))
+    ) {
+        actual?.remove();
+        if (etiqueta) {
+            marco.appendChild(etiqueta);
+        }
     }
 
     const estado = estadoDisponibilidad(producto);
+    aplicarBotonAvisar(celda, producto, estado);
     const agotado = estado?.tipo === "agotado";
     boton.classList.toggle("producto-tarjeta-agotada", agotado);
     if (agotado) {
@@ -986,6 +999,65 @@ function aplicarDisponibilidadTarjeta(boton, producto) {
     );
 }
 
+// "🔔 Avisar" solo con "Quedan N" en ámbar o "Agotado"; "✓ Avisado"
+// (desactivado) si ya hay un aviso abierto para el producto.
+function aplicarBotonAvisar(celda, producto, estado) {
+    const avisar = celda.querySelector(".producto-avisar");
+    const visible = estado?.tipo === "pocas" || estado?.tipo === "agotado";
+    avisar.hidden = !visible;
+    celda.classList.toggle("producto-celda-con-aviso", visible);
+    if (!visible) {
+        return;
+    }
+    const avisado = Boolean(producto.aviso_abierto);
+    const texto = avisado ? "✓ Avisado" : "🔔 Avisar";
+    if (avisar.textContent !== texto) {
+        avisar.textContent = texto;
+    }
+    avisar.disabled = avisado;
+    avisar.setAttribute(
+        "aria-label",
+        avisado
+            ? `Ya se avisó a administración de ${producto.nombre}`
+            : `Avisar a administración: ${producto.nombre} ` +
+              (estado.tipo === "agotado" ? "está agotado" : estado.texto.toLowerCase())
+    );
+}
+
+async function avisarProductoDesdeSelector(avisar, producto) {
+    avisar.disabled = true;
+    let resultado = {};
+    let correcto = false;
+    try {
+        const response = await fetch(`/api/productos/${producto.id}/avisos`, {
+            method: "POST"
+        });
+        resultado = await response.json().catch(() => ({}));
+        correcto = response.ok && resultado.ok;
+    } catch (error) {
+        console.error("No se pudo enviar el aviso:", error);
+        resultado = { mensaje: "No se pudo conectar con el servidor." };
+    }
+
+    if (correcto) {
+        mostrarAvisoSelector(resultado.mensaje || "Aviso enviado a administración");
+        actualizarDisponibilidadProductoSelector({
+            ...productoActualSelector(producto.id, producto),
+            aviso_abierto: true
+        });
+        return;
+    }
+    avisar.disabled = false;
+    mostrarAvisoSelector(resultado.mensaje || "No se pudo enviar el aviso", "error");
+    await recargarDisponibilidadSelector();
+}
+
+function productoActualSelector(productoId, respaldo) {
+    return productosDisponibles.find((p) => p.id === productoId) ||
+        masVendidosCuenta.find((p) => p.id === productoId) ||
+        respaldo;
+}
+
 // Actualiza la disponibilidad de un producto en todas sus tarjetas del
 // selector (categoría, búsqueda y más vendidos) sin volver a pintarlas.
 function actualizarDisponibilidadProductoSelector(producto) {
@@ -994,16 +1066,20 @@ function actualizarDisponibilidadProductoSelector(producto) {
         cantidad_disponible: producto.cantidad_disponible,
         agotado: producto.agotado
     };
+    if (producto.aviso_abierto !== undefined) {
+        campos.aviso_abierto = producto.aviso_abierto;
+    }
     productosDisponibles = productosDisponibles.map((p) =>
         p.id === producto.id ? { ...p, ...campos } : p
     );
     masVendidosCuenta = masVendidosCuenta.map((p) =>
         p.id === producto.id ? { ...p, ...campos } : p
     );
+    const actualizado = productoActualSelector(producto.id, { ...producto, ...campos });
     document.querySelectorAll(
-        `#modalProductosCuenta .producto-tarjeta[data-producto-id="${producto.id}"]`
-    ).forEach((boton) => {
-        aplicarDisponibilidadTarjeta(boton, { ...producto, ...campos });
+        `#modalProductosCuenta .producto-celda[data-producto-id="${producto.id}"]`
+    ).forEach((celda) => {
+        aplicarDisponibilidadTarjeta(celda, { ...actualizado, ...campos });
     });
 }
 
@@ -1021,12 +1097,17 @@ async function recargarDisponibilidadSelector() {
     }
 }
 
+// Celda del selector: la tarjeta que añade el producto y, debajo y
+// separado, el botón "🔔 Avisar" (en los agotados es lo único pulsable).
 function crearBotonProductoCuenta(producto, mostrarCategoria = false) {
+
+    const celda = document.createElement("div");
+    celda.className = "producto-celda";
+    celda.dataset.productoId = producto.id;
 
     const boton = document.createElement("button");
     boton.type = "button";
     boton.className = "producto-tarjeta";
-    boton.dataset.productoId = producto.id;
     boton.dataset.mostrarCategoria = String(mostrarCategoria);
 
     const marco = document.createElement("span");
@@ -1071,11 +1152,24 @@ function crearBotonProductoCuenta(producto, mostrarCategoria = false) {
 
     marco.appendChild(imagen);
     boton.append(marco, informacion);
-    aplicarDisponibilidadTarjeta(boton, producto);
     boton.addEventListener("click", () =>
         anadirProductoDesdeSelector(boton, producto)
     );
-    return boton;
+
+    const avisar = document.createElement("button");
+    avisar.type = "button";
+    avisar.className = "producto-avisar";
+    avisar.hidden = true;
+    avisar.addEventListener("click", () =>
+        avisarProductoDesdeSelector(
+            avisar,
+            productoActualSelector(producto.id, producto)
+        )
+    );
+
+    celda.append(boton, avisar);
+    aplicarDisponibilidadTarjeta(celda, producto);
+    return celda;
 }
 
 // Único sitio que decide qué parte del selector se ve.
@@ -1290,6 +1384,30 @@ function configurarSelectorProductosCuenta() {
         "click",
         limpiarBuscadorProductosCuenta
     );
+
+    // Mientras está abierto, la disponibilidad se refresca sola (si un admin
+    // repone, el producto deja de salir agotado sin cerrar el modal).
+    let temporizadorDisponibilidad = null;
+    modal.addEventListener("shown.bs.modal", () => {
+        window.clearInterval(temporizadorDisponibilidad);
+        temporizadorDisponibilidad = window.setInterval(() => {
+            if (document.visibilityState === "visible") {
+                recargarDisponibilidadSelector();
+            }
+        }, INTERVALO_DISPONIBILIDAD_SELECTOR_MS);
+    });
+    modal.addEventListener("hidden.bs.modal", () => {
+        window.clearInterval(temporizadorDisponibilidad);
+        temporizadorDisponibilidad = null;
+    });
+    document.addEventListener("visibilitychange", () => {
+        if (
+            document.visibilityState === "visible" &&
+            modal.classList.contains("show")
+        ) {
+            recargarDisponibilidadSelector();
+        }
+    });
 
     modal.addEventListener("shown.bs.modal", () => {
         if (window.visualViewport) {

@@ -78,6 +78,10 @@
         ].join("-");
     }
     </script>
+    <!-- Disponibilidad: umbral de "pocas unidades" (UMBRAL_POCAS_UNIDADES
+         en app.py) y etiqueta "Quedan N" / "Agotado" compartida. -->
+    <script>window.UMBRAL_POCAS_UNIDADES = {{ umbral_pocas_unidades|tojson }};</script>
+    <script src="{{ url_for('static', filename='js/disponibilidad.js') }}"></script>
 
 </head>
 
@@ -103,7 +107,26 @@
     </button>
     {% endif %}
     <div class="barra-superior-titulo">{% block titulo_barra %}Crème Brûlée{% endblock %}</div>
-    <div class="barra-superior-accion">{% block accion_barra %}{% endblock %}</div>
+    <div class="barra-superior-accion">
+        {%- if rol in ["SuperAdmin", "Administrador"] -%}
+        <button
+            type="button"
+            class="btn btn-sm barra-superior-boton position-relative"
+            data-bs-toggle="offcanvas"
+            data-bs-target="#panelAvisosDisponibilidad"
+            aria-controls="panelAvisosDisponibilidad"
+            aria-label="Avisos de disponibilidad"
+            title="Avisos de disponibilidad"
+            data-avisos-campana
+        >
+            <span aria-hidden="true">🔔</span>
+            <span
+                class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
+                data-avisos-contador
+            >0</span>
+        </button>
+        {%- endif -%}
+        {% block accion_barra %}{% endblock %}</div>
 </header>
 
 {% if rol != "Cajero" %}
@@ -175,6 +198,14 @@
     🍽️ Carta
 </a>
 
+<a href="/disponibilidad" {% if request.path == "/disponibilidad" %}aria-current="page" class="active"{% endif %}>
+    🔔 Disponibilidad
+    <span
+        class="badge rounded-pill bg-danger sidebar-contador d-none"
+        data-avisos-contador
+    >0</span>
+</a>
+
 <a href="/inventario" {% if request.path == "/inventario" %}aria-current="page" class="active"{% endif %}>
     📦 Inventario
 </a>
@@ -230,6 +261,32 @@
 
 {% include "_dialogos.html" %}
 <script src="{{ url_for('static', filename='js/dialogos.js') }}"></script>
+
+{% if rol in ["SuperAdmin", "Administrador"] %}
+<!-- Avisos de disponibilidad (campana de la barra / "Disponibilidad" en la
+     barra lateral). Lógica en static/js/avisos_admin.js. -->
+<aside
+    class="offcanvas offcanvas-end panel-avisos"
+    id="panelAvisosDisponibilidad"
+    tabindex="-1"
+    aria-labelledby="panelAvisosDisponibilidadTitulo"
+>
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title fs-5" id="panelAvisosDisponibilidadTitulo">
+            Avisos de disponibilidad
+        </h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    </div>
+    <div class="offcanvas-body">
+        <p class="panel-avisos-estado text-muted" id="estadoPanelAvisos" role="status" aria-live="polite"></p>
+        <div class="panel-avisos-lista" id="listaPanelAvisos"></div>
+    </div>
+    <div class="panel-avisos-pie">
+        <a class="btn btn-outline-primary w-100" href="/disponibilidad">Abrir panel de disponibilidad</a>
+    </div>
+</aside>
+<script src="{{ url_for('static', filename='js/avisos_admin.js') }}"></script>
+{% endif %}
 
 {% if rol != "Cajero" %}
 <script>
@@ -332,6 +389,34 @@
             characterData: true,
             subtree: true
         });
+    });
+
+    // A partir de 1366 px Chrome a veces deja el contenido de un panel
+    // lateral recién abierto (bandeja de cuentas, avisos...) con el estilo
+    // de cerrado (visibility: hidden): el panel se ve en blanco. Si pasa,
+    // se fuerza a recalcularlo sin perder el foco.
+    // También se llama tras pintar contenido nuevo en un panel abierto.
+    function repararPanelLateral(panel) {
+        if (
+            !panel ||
+            panel.classList.contains("sidebar") ||
+            !panel.classList.contains("show") ||
+            ![...panel.querySelectorAll(":scope > *, :scope > * > *")].some(
+                elemento => getComputedStyle(elemento).visibility === "hidden"
+            )
+        ) {
+            return;
+        }
+        const activo = document.activeElement;
+        panel.style.display = "none";
+        void panel.offsetHeight;
+        panel.style.display = "";
+        if (activo && (activo === panel || panel.contains(activo))) {
+            activo.focus();
+        }
+    }
+    document.addEventListener("shown.bs.offcanvas", evento => {
+        repararPanelLateral(evento.target);
     });
 
     // Sombra sutil de la barra en cuanto se hace scroll.

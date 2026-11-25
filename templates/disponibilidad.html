@@ -1,0 +1,676 @@
+{% extends "base.html" %}
+
+{% block titulo_barra %}Disponibilidad{% endblock %}
+
+{% block contenido %}
+
+<div class="disp-cabecera mb-3">
+    <div>
+        <h1 class="mb-1 titulo-pagina">🔔 Disponibilidad de hoy</h1>
+        <p class="text-muted mb-0">
+            Productos con cantidad limitada: repón, fija la cantidad y revisa lo vendido.
+        </p>
+    </div>
+    <button
+        type="button"
+        class="btn btn-outline-primary position-relative oculto-con-barra"
+        data-bs-toggle="offcanvas"
+        data-bs-target="#panelAvisosDisponibilidad"
+        aria-controls="panelAvisosDisponibilidad"
+        data-avisos-campana
+    >
+        🔔 Avisos
+        <span
+            class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
+            data-avisos-contador
+        >0</span>
+    </button>
+</div>
+
+<ul class="nav nav-tabs disp-pestanas mb-3" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button
+            class="nav-link active"
+            id="pestanaHoy"
+            data-bs-toggle="tab"
+            data-bs-target="#panelHoy"
+            type="button"
+            role="tab"
+            aria-controls="panelHoy"
+            aria-selected="true"
+        >Hoy</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button
+            class="nav-link"
+            id="pestanaHistorial"
+            data-bs-toggle="tab"
+            data-bs-target="#panelHistorial"
+            type="button"
+            role="tab"
+            aria-controls="panelHistorial"
+            aria-selected="false"
+        >Historial</button>
+    </li>
+</ul>
+
+<div class="tab-content">
+
+    <!-- HOY -->
+    <section class="tab-pane fade show active" id="panelHoy" role="tabpanel" aria-labelledby="pestanaHoy" tabindex="0">
+
+        <div class="disp-filtros mb-3">
+            <div class="input-group">
+                <span class="input-group-text" aria-hidden="true">🔍</span>
+                <label for="buscarDisponibilidad" class="visually-hidden">Buscar producto</label>
+                <input
+                    type="search"
+                    id="buscarDisponibilidad"
+                    class="form-control"
+                    placeholder="Buscar producto…"
+                    autocomplete="off"
+                    enterkeyhint="search"
+                >
+            </div>
+            <label for="categoriaDisponibilidad" class="visually-hidden">Categoría</label>
+            <select id="categoriaDisponibilidad" class="form-select">
+                <option value="">Todas las categorías</option>
+            </select>
+        </div>
+
+        <p class="disp-estado" id="estadoDisponibilidad" role="status" aria-live="polite"></p>
+
+        <div id="vacioDisponibilidad" class="disp-vacio" hidden>
+            <p class="fw-semibold mb-1">Todavía no hay productos con cantidad limitada.</p>
+            <p class="mb-0">
+                Para controlar las unidades de un producto, ábrelo en la
+                <a href="/productos">Carta</a>, pulsa «Disponibilidad» y elige «Cantidad limitada».
+            </p>
+        </div>
+
+        <div id="seccionesDisponibilidad"></div>
+
+    </section>
+
+    <!-- HISTORIAL -->
+    <section class="tab-pane fade" id="panelHistorial" role="tabpanel" aria-labelledby="pestanaHistorial" tabindex="0">
+
+        <div class="disp-filtros-historial mb-3">
+            <div>
+                <label for="filtroProductoMovimientos" class="form-label small">Producto</label>
+                <select id="filtroProductoMovimientos" class="form-select">
+                    <option value="">Todos</option>
+                </select>
+            </div>
+            <div>
+                <label for="filtroTipoMovimientos" class="form-label small">Tipo</label>
+                <select id="filtroTipoMovimientos" class="form-select">
+                    <option value="">Todos</option>
+                    <option value="reponer">Repuesto</option>
+                    <option value="fijar">Fijado</option>
+                    <option value="cambio_modo">Cambio de modo</option>
+                    <option value="reinicio_diario">Reinicio diario</option>
+                </select>
+            </div>
+            <div>
+                <label for="filtroFechaMovimientos" class="form-label small">Día</label>
+                <div class="input-group">
+                    <input type="date" id="filtroFechaMovimientos" class="form-control">
+                    <button type="button" class="btn btn-outline-secondary" id="todosLosDiasMovimientos">Todos</button>
+                </div>
+            </div>
+        </div>
+
+        <p class="disp-estado" id="estadoMovimientos" role="status" aria-live="polite"></p>
+
+        <div class="disp-mov-tarjetas d-md-none" id="tarjetasMovimientos"></div>
+
+        <div class="table-responsive d-none d-md-block">
+            <table class="table align-middle disp-mov-tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Fecha</th>
+                        <th scope="col">Producto</th>
+                        <th scope="col">Tipo</th>
+                        <th scope="col">Cantidad</th>
+                        <th scope="col">Usuario</th>
+                        <th scope="col">Motivo</th>
+                    </tr>
+                </thead>
+                <tbody id="tablaMovimientos"></tbody>
+            </table>
+        </div>
+
+        <nav class="paginacion-compacta-disp" id="paginacionMovimientos" aria-label="Páginas del historial" hidden></nav>
+
+    </section>
+
+</div>
+
+<script>
+(() => {
+    const MAXIMO_CANTIDAD = 100000;
+    const INTERVALO_MS = 30000;
+
+    const SECCIONES = [
+        { clave: "agotados", titulo: "Agotados" },
+        { clave: "por_cargar", titulo: "Por cargar hoy" },
+        { clave: "pocos", titulo: "Quedan pocos" },
+        { clave: "disponibles", titulo: "Disponibles" }
+    ];
+
+    const TIPOS_MOVIMIENTO = {
+        reponer: "Repuesto",
+        fijar: "Fijado",
+        cambio_modo: "Cambio de modo",
+        reinicio_diario: "Reinicio diario"
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    let productos = [];
+    let cargado = false;
+    // Formulario abierto ("reponer" o "fijar") y lo escrito: sobrevive a
+    // los refrescos automáticos.
+    let edicion = null;
+    const errores = new Map();
+
+    function normalizar(texto) {
+        return String(texto ?? "")
+            .normalize("NFD")
+            .replace(/[̀-ͯ]/g, "")
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function anunciar(texto) {
+        $("estadoDisponibilidad").textContent = texto;
+    }
+
+    // ---------- Datos ----------
+
+    async function cargar() {
+        try {
+            const response = await fetch("/api/disponibilidad");
+            const datos = await response.json();
+            if (!response.ok || !datos.ok) {
+                throw new Error(datos.mensaje || "No se pudo cargar la disponibilidad");
+            }
+            productos = datos.productos;
+            cargado = true;
+            pintarCategorias();
+            pintar();
+        } catch (error) {
+            console.error(error);
+            anunciar("No se pudo cargar la disponibilidad. Se reintentará en unos segundos.");
+        }
+    }
+
+    function pintarCategorias() {
+        const selector = $("categoriaDisponibilidad");
+        const elegida = selector.value;
+        const categorias = [...new Set(productos.map((p) => p.categoria))]
+            .sort((a, b) => a.localeCompare(b, "es"));
+        const opciones = [new Option("Todas las categorías", "")]
+            .concat(categorias.map((categoria) => new Option(categoria, categoria)));
+        selector.replaceChildren(...opciones);
+        selector.value = categorias.includes(elegida) ? elegida : "";
+    }
+
+    function filtrados() {
+        const consulta = normalizar($("buscarDisponibilidad").value);
+        const categoria = $("categoriaDisponibilidad").value;
+        return productos.filter((producto) =>
+            (!categoria || producto.categoria === categoria) &&
+            (!consulta || normalizar(producto.nombre).includes(consulta))
+        );
+    }
+
+    // ---------- Pintado ----------
+
+    function pintar() {
+        // Lo que se estaba escribiendo y dónde estaba el foco.
+        const activo = document.activeElement;
+        const foco = activo && $("seccionesDisponibilidad").contains(activo)
+            ? { producto: activo.closest("[data-producto-id]")?.dataset.productoId, rol: activo.dataset.rol }
+            : null;
+
+        const contenedor = $("seccionesDisponibilidad");
+        $("vacioDisponibilidad").hidden = !(cargado && productos.length === 0);
+
+        const lista = filtrados();
+        const secciones = SECCIONES.map((seccion) => {
+            const deSeccion = lista.filter((p) => p.seccion === seccion.clave);
+            if (!deSeccion.length) {
+                return null;
+            }
+            const bloque = document.createElement("section");
+            bloque.className = `disp-seccion disp-seccion-${seccion.clave}`;
+            bloque.setAttribute("aria-labelledby", `titulo-${seccion.clave}`);
+            const titulo = document.createElement("h2");
+            titulo.className = "disp-seccion-titulo";
+            titulo.id = `titulo-${seccion.clave}`;
+            const contador = document.createElement("span");
+            contador.className = "badge rounded-pill disp-seccion-contador";
+            contador.textContent = String(deSeccion.length);
+            titulo.append(`${seccion.titulo} `, contador);
+            const rejilla = document.createElement("div");
+            rejilla.className = "disp-rejilla";
+            rejilla.append(...deSeccion.map(crearProducto));
+            bloque.append(titulo, rejilla);
+            return bloque;
+        }).filter(Boolean);
+
+        if (productos.length && !lista.length) {
+            const nada = document.createElement("p");
+            nada.className = "text-muted";
+            nada.textContent = "No hay productos que coincidan con la búsqueda.";
+            secciones.push(nada);
+        }
+        contenedor.replaceChildren(...secciones);
+
+        if (foco?.producto && foco.rol) {
+            const elemento = contenedor.querySelector(
+                `[data-producto-id="${foco.producto}"] [data-rol="${foco.rol}"]`
+            );
+            elemento?.focus();
+        }
+    }
+
+    function boton(texto, clase, rol, etiqueta) {
+        const elemento = document.createElement("button");
+        elemento.type = "button";
+        elemento.className = `btn ${clase}`;
+        elemento.textContent = texto;
+        elemento.dataset.rol = rol;
+        if (etiqueta) {
+            elemento.setAttribute("aria-label", etiqueta);
+        }
+        return elemento;
+    }
+
+    function crearProducto(producto) {
+        const tarjeta = document.createElement("article");
+        tarjeta.className = `disp-producto disp-producto-${producto.seccion}`;
+        tarjeta.dataset.productoId = producto.id;
+
+        // Línea 1: nombre (y categoría) a la izquierda, cantidad grande.
+        const linea = document.createElement("div");
+        linea.className = "disp-producto-linea";
+        const titulo = document.createElement("div");
+        titulo.className = "disp-producto-titulo";
+        const nombre = document.createElement("h3");
+        nombre.className = "disp-producto-nombre";
+        nombre.textContent = producto.nombre;
+        if (producto.aviso_abierto) {
+            const campana = document.createElement("span");
+            campana.className = "disp-producto-aviso";
+            campana.setAttribute("role", "img");
+            campana.setAttribute("aria-label", "Tiene un aviso sin resolver");
+            campana.title = "Tiene un aviso sin resolver";
+            campana.textContent = " 🔔";
+            nombre.appendChild(campana);
+        }
+        const categoria = document.createElement("span");
+        categoria.className = "disp-producto-categoria";
+        categoria.textContent = producto.categoria;
+        titulo.append(nombre, categoria);
+
+        const cantidad = document.createElement("div");
+        cantidad.className = "disp-producto-cantidad";
+        const numero = document.createElement("span");
+        numero.className = "disp-cantidad-numero";
+        numero.textContent = String(producto.cantidad_disponible);
+        const unidades = document.createElement("span");
+        unidades.className = "disp-cantidad-texto";
+        unidades.textContent = producto.cantidad_disponible === 1 ? "disponible" : "disponibles";
+        cantidad.append(numero, unidades);
+        linea.append(titulo, cantidad);
+
+        // Línea 2: detalles.
+        const detalles = document.createElement("p");
+        detalles.className = "disp-producto-detalles";
+        detalles.textContent =
+            `Vendidas hoy: ${producto.vendidas_hoy} · En cuentas abiertas: ${producto.en_cuentas_abiertas}`;
+        if (producto.reinicio_diario) {
+            const chip = document.createElement("span");
+            chip.className = "disp-chip-reinicio";
+            chip.textContent = "Empieza en 0 cada día";
+            detalles.append(" ", chip);
+        }
+
+        // Acciones: fila de 44 px.
+        const acciones = document.createElement("div");
+        acciones.className = "disp-producto-acciones";
+        const mas1 = boton("+1", "btn-outline-primary", "mas1", `Reponer 1 de ${producto.nombre}`);
+        const mas5 = boton("+5", "btn-outline-primary", "mas5", `Reponer 5 de ${producto.nombre}`);
+        const reponer = boton("Reponer…", "btn-outline-primary", "abrir-reponer", `Reponer otra cantidad de ${producto.nombre}`);
+        const fijar = boton("Fijar…", "btn-outline-secondary", "abrir-fijar", `Fijar la cantidad de ${producto.nombre}`);
+        mas1.addEventListener("click", () => reponerRapido(producto, 1, mas1));
+        mas5.addEventListener("click", () => reponerRapido(producto, 5, mas5));
+        reponer.addEventListener("click", () => abrirEdicion(producto, "reponer"));
+        fijar.addEventListener("click", () => abrirEdicion(producto, "fijar"));
+        acciones.append(mas1, mas5, reponer, fijar);
+
+        tarjeta.append(linea, detalles, acciones);
+
+        if (edicion && edicion.productoId === producto.id) {
+            const abierto = edicion.modo === "reponer" ? reponer : fijar;
+            abierto.setAttribute("aria-expanded", "true");
+            tarjeta.appendChild(crearFormulario(producto));
+        }
+
+        const error = document.createElement("p");
+        error.className = "disp-producto-error";
+        error.setAttribute("role", "alert");
+        error.textContent = errores.get(producto.id) || "";
+        error.hidden = !errores.has(producto.id);
+        tarjeta.appendChild(error);
+        return tarjeta;
+    }
+
+    function crearFormulario(producto) {
+        const esReponer = edicion.modo === "reponer";
+        const formulario = document.createElement("form");
+        formulario.className = "disp-producto-form";
+        formulario.noValidate = true;
+
+        const id = `campo-${edicion.modo}-${producto.id}`;
+        const etiqueta = document.createElement("label");
+        etiqueta.className = "form-label small mb-1";
+        etiqueta.htmlFor = id;
+        etiqueta.textContent = esReponer
+            ? "Unidades a sumar"
+            : "Cantidad disponible ahora (sustituye la actual)";
+        const campo = document.createElement("input");
+        campo.type = "number";
+        campo.inputMode = "numeric";
+        campo.id = id;
+        campo.min = esReponer ? "1" : "0";
+        campo.max = esReponer ? String(DisponibilidadAdmin.MAXIMO_REPOSICION) : String(MAXIMO_CANTIDAD);
+        campo.step = "1";
+        campo.className = "form-control";
+        campo.dataset.rol = "campo";
+        campo.value = edicion.valor;
+        campo.addEventListener("input", () => {
+            edicion.valor = campo.value;
+        });
+
+        const botones = document.createElement("div");
+        botones.className = "disp-producto-form-botones";
+        const cancelar = boton("Cancelar", "btn-outline-secondary", "cancelar");
+        const guardar = boton(esReponer ? "Reponer" : "Fijar", "btn-primary", "guardar");
+        guardar.type = "submit";
+        cancelar.addEventListener("click", () => {
+            edicion = null;
+            errores.delete(producto.id);
+            pintar();
+            document.querySelector(
+                `[data-producto-id="${producto.id}"] [data-rol="abrir-${esReponer ? "reponer" : "fijar"}"]`
+            )?.focus();
+        });
+        botones.append(cancelar, guardar);
+        formulario.append(etiqueta, campo, botones);
+        formulario.addEventListener("submit", (evento) => {
+            evento.preventDefault();
+            if (esReponer) {
+                confirmarReposicion(producto, campo.value);
+            } else {
+                confirmarFijacion(producto, campo.value);
+            }
+        });
+        return formulario;
+    }
+
+    // ---------- Acciones ----------
+
+    function abrirEdicion(producto, modo) {
+        edicion = {
+            productoId: producto.id,
+            modo,
+            valor: modo === "fijar" ? String(producto.cantidad_disponible) : ""
+        };
+        errores.delete(producto.id);
+        pintar();
+        const campo = document.querySelector(`[data-producto-id="${producto.id}"] [data-rol="campo"]`);
+        campo?.focus();
+        campo?.select();
+    }
+
+    function mostrarError(producto, mensaje) {
+        errores.set(producto.id, mensaje);
+        pintar();
+    }
+
+    async function reponerRapido(producto, cantidad, elemento) {
+        elemento.disabled = true;
+        const resultado = await DisponibilidadAdmin.reponer(producto.id, cantidad);
+        elemento.disabled = false;
+        if (!resultado.ok) {
+            mostrarError(producto, resultado.mensaje);
+            return;
+        }
+        errores.delete(producto.id);
+        anunciar(resultado.datos.mensaje);
+        // La recarga la lanza el evento "disponibilidad:cambio".
+        pintar();
+    }
+
+    async function confirmarReposicion(producto, texto) {
+        const cantidad = DisponibilidadAdmin.leerCantidadReposicion(texto);
+        if (cantidad === null) {
+            mostrarError(producto, `Escribe un número entero entre 1 y ${DisponibilidadAdmin.MAXIMO_REPOSICION}.`);
+            return;
+        }
+        const resultado = await DisponibilidadAdmin.reponer(producto.id, cantidad);
+        if (!resultado.ok) {
+            mostrarError(producto, resultado.mensaje);
+            return;
+        }
+        edicion = null;
+        errores.delete(producto.id);
+        anunciar(resultado.datos.mensaje);
+        // La recarga la lanza el evento "disponibilidad:cambio".
+        pintar();
+    }
+
+    async function confirmarFijacion(producto, texto) {
+        const limpio = String(texto).trim();
+        const cantidad = Number(limpio);
+        if (!/^\d+$/.test(limpio) || cantidad > MAXIMO_CANTIDAD) {
+            mostrarError(producto, "Escribe un número entero entre 0 y 100.000.");
+            return;
+        }
+        // Sobrescribe la cantidad aunque haya ventas en curso: se confirma.
+        const confirmado = await confirmarAccion(
+            `¿Fijar ${producto.nombre} en ${cantidad} ${cantidad === 1 ? "unidad" : "unidades"}?\n\n` +
+            `Sustituye la cantidad actual (${producto.cantidad_disponible}) aunque haya ventas en curso. ` +
+            "Para sumar unidades usa «Reponer»."
+        );
+        if (!confirmado) {
+            return;
+        }
+        const resultado = await DisponibilidadAdmin.fijar(producto.id, cantidad);
+        if (!resultado.ok) {
+            mostrarError(producto, resultado.mensaje);
+            return;
+        }
+        edicion = null;
+        errores.delete(producto.id);
+        anunciar(`${producto.nombre}: cantidad fijada en ${cantidad}.`);
+        pintar();
+    }
+
+    // ---------- Historial ----------
+
+    let paginaMovimientos = 1;
+    let historialCargado = false;
+
+    function fechaHora(iso) {
+        const [fecha, hora = "00:00:00"] = String(iso).split("T");
+        const [anio, mes, dia] = fecha.split("-").map(Number);
+        const [h, m] = hora.split(":").map(Number);
+        return new Date(anio, mes - 1, dia, h, m).toLocaleString("es-CO", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+            hour12: true
+        });
+    }
+
+    function diferencia(movimiento) {
+        const span = document.createElement("span");
+        const valor = movimiento.diferencia;
+        span.className = valor > 0 ? "disp-dif-mas" : valor < 0 ? "disp-dif-menos" : "text-muted";
+        span.textContent = valor > 0 ? `+${valor}` : valor < 0 ? `−${Math.abs(valor)}` : "±0";
+        return span;
+    }
+
+    function cambioCantidad(movimiento) {
+        const contenedor = document.createElement("span");
+        contenedor.className = "disp-mov-cambio";
+        contenedor.append(
+            `${movimiento.cantidad_anterior} → ${movimiento.cantidad_nueva} `,
+            diferencia(movimiento)
+        );
+        return contenedor;
+    }
+
+    function celda(contenido, clase = "") {
+        const td = document.createElement("td");
+        td.className = clase;
+        td.append(contenido);
+        return td;
+    }
+
+    async function cargarMovimientos(pagina = 1) {
+        const parametros = new URLSearchParams({
+            pagina: String(pagina),
+            producto_id: $("filtroProductoMovimientos").value,
+            tipo: $("filtroTipoMovimientos").value,
+            fecha: $("filtroFechaMovimientos").value
+        });
+        $("estadoMovimientos").textContent = "Cargando historial...";
+        try {
+            const response = await fetch(`/api/disponibilidad/movimientos?${parametros}`);
+            const datos = await response.json();
+            if (!response.ok || !datos.ok) {
+                throw new Error(datos.mensaje || "No se pudo cargar el historial");
+            }
+            historialCargado = true;
+            paginaMovimientos = datos.paginacion.pagina;
+            pintarFiltroProductos(datos.productos);
+            pintarMovimientos(datos);
+        } catch (error) {
+            $("estadoMovimientos").textContent = error.message;
+        }
+    }
+
+    function pintarFiltroProductos(lista) {
+        const selector = $("filtroProductoMovimientos");
+        const elegido = selector.value;
+        selector.replaceChildren(
+            new Option("Todos", ""),
+            ...lista.map((p) => new Option(p.nombre, String(p.id)))
+        );
+        selector.value = lista.some((p) => String(p.id) === elegido) ? elegido : "";
+    }
+
+    function pintarMovimientos(datos) {
+        const movimientos = datos.movimientos;
+        const { pagina, paginas, total } = datos.paginacion;
+        $("estadoMovimientos").textContent = total
+            ? `${total} ${total === 1 ? "movimiento" : "movimientos"}`
+            : "No hay movimientos con estos filtros.";
+
+        $("tablaMovimientos").replaceChildren(...movimientos.map((m) => {
+            const fila = document.createElement("tr");
+            fila.append(
+                celda(fechaHora(m.fecha), "text-nowrap"),
+                celda(m.producto, "disp-mov-producto"),
+                celda(TIPOS_MOVIMIENTO[m.tipo] || m.tipo),
+                celda(cambioCantidad(m), "text-nowrap"),
+                celda(m.usuario || "Automático"),
+                celda(m.motivo || "—", "disp-mov-motivo")
+            );
+            return fila;
+        }));
+
+        $("tarjetasMovimientos").replaceChildren(...movimientos.map((m) => {
+            const tarjeta = document.createElement("article");
+            tarjeta.className = "disp-mov-tarjeta";
+            const linea = document.createElement("div");
+            linea.className = "disp-mov-linea";
+            const producto = document.createElement("strong");
+            producto.textContent = m.producto;
+            linea.append(producto, cambioCantidad(m));
+            const meta = document.createElement("p");
+            meta.className = "disp-mov-meta";
+            meta.textContent =
+                `${TIPOS_MOVIMIENTO[m.tipo] || m.tipo} · ${m.usuario || "Automático"} · ${fechaHora(m.fecha)}`;
+            tarjeta.append(linea, meta);
+            if (m.motivo) {
+                const motivo = document.createElement("p");
+                motivo.className = "disp-mov-meta fst-italic";
+                motivo.textContent = m.motivo;
+                tarjeta.appendChild(motivo);
+            }
+            return tarjeta;
+        }));
+
+        // "‹ Anterior · 1 de N · Siguiente ›"
+        const navegacion = $("paginacionMovimientos");
+        navegacion.hidden = paginas <= 1;
+        const anterior = boton("‹ Anterior", "btn-outline-secondary btn-sm", "anterior");
+        const siguiente = boton("Siguiente ›", "btn-outline-secondary btn-sm", "siguiente");
+        anterior.disabled = pagina <= 1;
+        siguiente.disabled = pagina >= paginas;
+        anterior.addEventListener("click", () => cargarMovimientos(pagina - 1));
+        siguiente.addEventListener("click", () => cargarMovimientos(pagina + 1));
+        const posicion = document.createElement("span");
+        posicion.className = "disp-paginacion-posicion";
+        posicion.textContent = `${pagina} de ${paginas}`;
+        navegacion.replaceChildren(anterior, posicion, siguiente);
+    }
+
+    // ---------- Inicio ----------
+
+    $("buscarDisponibilidad").addEventListener("input", pintar);
+    $("categoriaDisponibilidad").addEventListener("change", pintar);
+
+    const fechaMovimientos = $("filtroFechaMovimientos");
+    fechaMovimientos.value = hoyNegocioIso();
+    fechaMovimientos.max = hoyNegocioIso();
+    ["filtroProductoMovimientos", "filtroTipoMovimientos", "filtroFechaMovimientos"].forEach((id) => {
+        $(id).addEventListener("change", () => cargarMovimientos(1));
+    });
+    $("todosLosDiasMovimientos").addEventListener("click", () => {
+        fechaMovimientos.value = "";
+        cargarMovimientos(1);
+    });
+    $("pestanaHistorial").addEventListener("shown.bs.tab", () => cargarMovimientos(paginaMovimientos));
+
+    // Cambios hechos aquí o desde el panel de avisos.
+    document.addEventListener("disponibilidad:cambio", () => {
+        cargar();
+        if (historialCargado) {
+            cargarMovimientos(paginaMovimientos);
+        }
+    });
+
+    function refrescar() {
+        if (document.visibilityState === "visible") {
+            cargar();
+        }
+    }
+    window.setInterval(refrescar, INTERVALO_MS);
+    document.addEventListener("visibilitychange", refrescar);
+
+    cargar();
+})();
+</script>
+
+{% endblock %}

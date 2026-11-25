@@ -167,6 +167,11 @@ a {
     outline-offset: 2px;
 }
 
+/* Contador de avisos de "Disponibilidad" en la barra lateral. */
+.sidebar-contador {
+    margin-left: auto;
+}
+
 /* ---------- Barra superior ----------
    Roles con menú: por debajo de 1366 px (encima, la barra lateral es fija).
    Cajero (html.con-barra-cajero): solo en móvil (< 768 px) y sin ☰. */
@@ -1435,7 +1440,7 @@ textarea.form-control {
     -webkit-overflow-scrolling: touch;
 }
 
-.mas-vendidos-fila > .producto-tarjeta {
+.mas-vendidos-fila > .producto-celda {
     flex: 0 0 calc(
         (100% - 10px * (var(--mas-vendidos-visibles) - 1)) /
         var(--mas-vendidos-visibles)
@@ -1730,6 +1735,52 @@ textarea.form-control {
     transform: none;
 }
 
+/* Celda del selector: la tarjeta que añade y, debajo y separado, el
+   botón "🔔 Avisar" (solo con pocas unidades o agotado). */
+.producto-celda {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.producto-celda > .producto-tarjeta {
+    flex: 1 1 auto;
+}
+
+.producto-avisar {
+    min-height: 38px;
+    padding: 4px 8px;
+    border: 1px solid #e0a100;
+    border-radius: var(--brand-radius-sm);
+    background: #fff8e1;
+    color: #5c3b00;
+    font-size: .8rem;
+    font-weight: 700;
+    touch-action: manipulation;
+}
+
+.producto-avisar:hover:not(:disabled),
+.producto-avisar:focus-visible {
+    background: #ffe08a;
+}
+
+.producto-avisar:focus-visible {
+    outline: 3px solid var(--brand-gold);
+    outline-offset: 2px;
+}
+
+.producto-avisar:disabled {
+    border-color: rgba(25, 135, 84, .35);
+    background: #e7f4ec;
+    color: #145a32;
+    opacity: 1;
+}
+
+.producto-avisar[hidden] {
+    display: none;
+}
+
 /* Campos "Disponibilidad" del formulario de producto. */
 .disponibilidad-campos {
     min-width: 0;
@@ -1774,6 +1825,428 @@ textarea.form-control {
     grid-column: 1 / -1;
     padding: 32px 0;
     text-align: center;
+}
+
+/* ---------- Avisos de disponibilidad (panel lateral de los admins) ---------- */
+
+.panel-avisos {
+    --bs-offcanvas-width: min(420px, 100vw);
+}
+
+.panel-avisos .offcanvas-body {
+    padding-top: 0;
+}
+
+.panel-avisos-estado:empty {
+    display: none;
+}
+
+.panel-avisos-lista {
+    display: grid;
+    gap: 10px;
+}
+
+.panel-avisos-pie {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--brand-line);
+}
+
+.aviso-item {
+    padding: 12px;
+    border: 1px solid rgba(103, 8, 25, .15);
+    border-radius: var(--brand-radius-sm);
+    background: #fff;
+}
+
+.aviso-item-cabecera {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.aviso-item-nombre {
+    min-width: 0;
+    overflow-wrap: break-word;
+}
+
+.aviso-item-etiqueta {
+    flex-shrink: 0;
+}
+
+.aviso-item-meta {
+    margin: 2px 0 10px;
+    color: var(--brand-muted);
+    font-size: .82rem;
+}
+
+.aviso-item-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.aviso-item-acciones > .btn {
+    min-width: 44px;
+    min-height: 40px;
+}
+
+.aviso-item-reponer {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 150px;
+    gap: 6px;
+}
+
+.aviso-item-reponer .form-control {
+    min-width: 0;
+    min-height: 40px;
+    font-size: 16px;
+}
+
+.aviso-item-descartar-btn {
+    margin-left: auto;
+    padding-right: 4px;
+    padding-left: 4px;
+}
+
+.aviso-item-descarte {
+    margin-top: 10px;
+    padding: 10px;
+    border-radius: var(--brand-radius-sm);
+    background: #fdf1f1;
+}
+
+.aviso-item-descarte[hidden],
+.aviso-item-error[hidden] {
+    display: none;
+}
+
+.aviso-item-error {
+    margin: 8px 0 0;
+    color: #b02a37;
+    font-size: .85rem;
+}
+
+/* ---------- Página "Disponibilidad de hoy" ---------- */
+
+.disp-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.disp-filtros {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+}
+
+.disp-filtros .form-control,
+.disp-filtros .form-select,
+.disp-filtros-historial .form-control,
+.disp-filtros-historial .form-select {
+    min-height: 44px;
+    font-size: 16px;
+}
+
+.disp-estado:empty {
+    display: none;
+}
+
+.disp-vacio {
+    padding: 20px;
+    border: 1px dashed rgba(103, 8, 25, .3);
+    border-radius: var(--brand-radius-sm);
+    background: #fff;
+}
+
+.disp-vacio[hidden] {
+    display: none;
+}
+
+.disp-seccion {
+    margin-bottom: 22px;
+}
+
+.disp-seccion-titulo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: var(--brand-wine);
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+
+.disp-seccion-contador {
+    background: var(--brand-wine);
+    color: #fff;
+    font-size: .75rem;
+}
+
+.disp-seccion-agotados .disp-seccion-contador {
+    background: #495057;
+}
+
+.disp-seccion-pocos .disp-seccion-contador {
+    background: #e0a100;
+    color: #3d2700;
+}
+
+.disp-rejilla {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+}
+
+.disp-producto {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid rgba(103, 8, 25, .15);
+    border-left: 4px solid #2f9e5b;
+    border-radius: var(--brand-radius-sm);
+    background: #fff;
+}
+
+.disp-producto-agotados {
+    border-left-color: #495057;
+}
+
+.disp-producto-por_cargar {
+    border-left-color: var(--brand-wine);
+}
+
+.disp-producto-pocos {
+    border-left-color: #e0a100;
+}
+
+.disp-producto-linea {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.disp-producto-titulo {
+    min-width: 0;
+}
+
+.disp-producto-nombre {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: break-word;
+}
+
+.disp-producto-categoria {
+    color: var(--brand-muted);
+    font-size: .8rem;
+}
+
+.disp-producto-cantidad {
+    display: flex;
+    flex-shrink: 0;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1;
+}
+
+.disp-cantidad-numero {
+    color: var(--brand-ink);
+    font-size: 2rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.disp-producto-agotados .disp-cantidad-numero,
+.disp-producto-por_cargar .disp-cantidad-numero {
+    color: #b02a37;
+}
+
+.disp-producto-pocos .disp-cantidad-numero {
+    color: #8a5a00;
+}
+
+.disp-cantidad-texto {
+    margin-top: 2px;
+    color: var(--brand-muted);
+    font-size: .72rem;
+}
+
+.disp-producto-detalles {
+    margin: 6px 0 10px;
+    color: var(--brand-muted);
+    font-size: .85rem;
+}
+
+.disp-chip-reinicio {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--brand-gold-soft);
+    color: var(--brand-wine);
+    font-size: .75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.disp-producto-acciones {
+    display: grid;
+    grid-template-columns: 1fr 1fr 2fr 2fr;
+    gap: 6px;
+}
+
+.disp-producto-acciones .btn {
+    min-width: 0;
+    min-height: 44px;
+    padding-right: 4px;
+    padding-left: 4px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.disp-producto-form {
+    margin-top: 10px;
+    padding: 10px;
+    border-radius: var(--brand-radius-sm);
+    background: var(--brand-gold-soft);
+}
+
+.disp-producto-form .form-control {
+    min-height: 44px;
+    font-size: 16px;
+}
+
+.disp-producto-form-botones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.disp-producto-form-botones .btn {
+    min-height: 44px;
+}
+
+.disp-producto-error {
+    margin: 8px 0 0;
+    color: #b02a37;
+    font-size: .85rem;
+}
+
+.disp-producto-error[hidden] {
+    display: none;
+}
+
+/* Historial */
+.disp-filtros-historial {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+}
+
+.disp-dif-mas {
+    color: #198754;
+    font-weight: 700;
+}
+
+.disp-dif-menos {
+    color: #b02a37;
+    font-weight: 700;
+}
+
+.disp-mov-tarjetas {
+    display: grid;
+    gap: 8px;
+}
+
+.disp-mov-tarjeta {
+    padding: 10px 12px;
+    border: 1px solid rgba(103, 8, 25, .15);
+    border-radius: var(--brand-radius-sm);
+    background: #fff;
+}
+
+.disp-mov-linea {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.disp-mov-linea strong {
+    min-width: 0;
+    overflow-wrap: break-word;
+}
+
+.disp-mov-cambio {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.disp-mov-meta {
+    margin: 2px 0 0;
+    color: var(--brand-muted);
+    font-size: .8rem;
+}
+
+.disp-mov-tabla td {
+    font-size: .9rem;
+}
+
+.disp-mov-producto {
+    min-width: 8rem;
+    overflow-wrap: break-word;
+}
+
+.disp-mov-motivo {
+    max-width: 16rem;
+    overflow-wrap: break-word;
+}
+
+.paginacion-compacta-disp {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.paginacion-compacta-disp[hidden] {
+    display: none;
+}
+
+.paginacion-compacta-disp .btn {
+    min-height: 40px;
+}
+
+@media (min-width: 768px) {
+    .disp-filtros {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+
+    .disp-filtros-historial {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .disp-rejilla {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1200px) {
+    .disp-rejilla {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 }
 
 /* Modales desplazables cuyo contenido va envuelto en un <form>

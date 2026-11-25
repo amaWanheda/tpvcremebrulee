@@ -9,7 +9,10 @@ from math import isfinite
 
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy import and_, case, func, inspect, literal, or_, text, union_all, update
+from sqlalchemy.dialects.postgresql import insert as insertar_postgresql
+from sqlalchemy.dialects.sqlite import insert as insertar_sqlite
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import aliased
 from werkzeug.datastructures import FileStorage
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -25,6 +28,7 @@ from almacenamiento_imagenes import (
 from models import (
     AjusteInventario,
     Auditoria,
+    AvisoDisponibilidad,
     Caja,
     Compra,
     ConciliacionFondo,
@@ -117,6 +121,13 @@ CENTAVOS = Decimal("0.01")
 UMBRAL_POCAS_UNIDADES = 3
 MAXIMO_CANTIDAD_DISPONIBLE = 100000
 CAMPOS_DISPONIBILIDAD = ("ilimitado", "cantidad_disponible", "reinicio_diario")
+MAXIMO_REPOSICION = 999
+# Movimientos que "cargan" el producto hoy (para "Por cargar hoy").
+TIPOS_CARGA_DISPONIBILIDAD = ("reponer", "fijar", "cambio_modo")
+TIPOS_MOVIMIENTO_DISPONIBILIDAD = (
+    "reponer", "fijar", "cambio_modo", "reinicio_diario"
+)
+MOVIMIENTOS_DISPONIBILIDAD_POR_PAGINA = 20
 
 # "Ahora" y "hoy" vienen siempre de hora_negocio (America/Bogota), nunca de
 # la hora del servidor: ZONA_HORARIA_NEGOCIO, ahora_negocio y hoy_negocio.
@@ -1716,6 +1727,8 @@ def listar_productos():
     asegurar_disponibilidad_del_dia()
     db.session.commit()
 
+    avisos = ids_con_aviso_abierto()
+
     # Los agotados siguen apareciendo, al final de su categoría.
     lista = Producto.query.filter_by(
         activo=True
@@ -1732,7 +1745,8 @@ def listar_productos():
             "precio": producto.precio,
             "categoria": producto.categoria,
             "imagen_url": url_imagen_producto(producto),
-            **datos_disponibilidad(producto)
+            **datos_disponibilidad(producto),
+            "aviso_abierto": producto.id in avisos
         }
 
         for producto in lista
@@ -1808,6 +1822,7 @@ def productos_mas_vendidos():
     ).limit(
         MAS_VENDIDOS_LIMITE
     ).all()
+    avisos = ids_con_aviso_abierto()
 
     return jsonify([
         {
@@ -1817,7 +1832,8 @@ def productos_mas_vendidos():
             "categoria": producto.categoria,
             "imagen_url": url_imagen_producto(producto),
             "unidades": int(total or 0),
-            **datos_disponibilidad(producto)
+            **datos_disponibilidad(producto),
+            "aviso_abierto": producto.id in avisos
         }
 
         for producto, total in filas
@@ -2013,6 +2029,137 @@ def respuesta_sin_unidades(producto, quedan):
         "cantidad_disponible": quedan,
         "agotado": quedan <= 0
     }), 409
+
+
+# ---------- Avisos de disponibilidad ----------
+
+def ids_con_aviso_abierto():
+
+    return {
+        fila[0]
+        for fila in db.session.query(AvisoDisponibilidad.producto_id).filter(
+            AvisoDisponibilidad.resuelto.is_(False)
+        )
+    }
+
+
+def registrar_aviso(producto_id, cantidad, origen, usuario_id=None):
+    """Crea el aviso abierto del producto o, si ya hay uno, lo actualiza.
+
+    INSERT ... ON CONFLICT DO NOTHING contra el índice único parcial (un
+    aviso sin resolver por producto): dos avisos a la vez no se duplican ni
+    rompen la transacción de quien avisa (p. ej. la de la venta). Si ya
+    había uno: veces_avisado + 1, último usuario y fecha, y pasa a
+    "agotado" si ahora lo está. No hace commit. Devuelve True si lo creó.
+    """
+
+    cantidad = max(int(cantidad or 0), 0)
+    motivo = "agotado" if cantidad == 0 else "pocas_unidades"
+    ahora = ahora_negocio()
+    valores = {
+        "producto_id": producto_id,
+        "motivo": motivo,
+        "origen": origen,
+        "cantidad_al_avisar": cantidad,
+        "creado_por_id": usuario_id,
+        "fecha_creacion": ahora,
+        "veces_avisado": 1,
+        "ultimo_aviso_por_id": usuario_id,
+        "fecha_ultimo_aviso": ahora,
+        "resuelto": False
+    }
+    tabla = AvisoDisponibilidad.__table__
+    dialecto = db.session.get_bind().dialect.name
+    insertar = {
+        "postgresql": insertar_postgresql,
+        "sqlite": insertar_sqlite
+    }.get(dialecto)
+
+    if insertar is not None:
+        sentencia = insertar(tabla).values(**valores).on_conflict_do_nothing()
+        if db.session.execute(sentencia).rowcount == 1:
+            return True
+    elif not AvisoDisponibilidad.query.filter_by(
+        producto_id=producto_id,
+        resuelto=False
+    ).first():
+        db.session.add(AvisoDisponibilidad(**valores))
+        return True
+
+    cambios = {
+        "veces_avisado": AvisoDisponibilidad.veces_avisado + 1,
+        "ultimo_aviso_por_id": usuario_id,
+        "fecha_ultimo_aviso": ahora
+    }
+    if motivo == "agotado":
+        cambios["motivo"] = "agotado"
+    db.session.execute(
+        update(AvisoDisponibilidad)
+        .where(
+            AvisoDisponibilidad.producto_id == producto_id,
+            AvisoDisponibilidad.resuelto.is_(False)
+        )
+        .values(**cambios)
+        .execution_options(synchronize_session=False)
+    )
+    return False
+
+
+def avisar_si_se_agoto(producto):
+    """Tras una reserva: si dejó el producto en 0, aviso automático."""
+
+    if not producto.ilimitado and (producto.cantidad_disponible or 0) <= 0:
+        registrar_aviso(producto.id, 0, "automatico")
+
+
+def resolver_aviso(producto, resolucion, motivo=None):
+    """Resuelve el aviso abierto del producto (si lo hay) y lo audita."""
+
+    aviso = AvisoDisponibilidad.query.filter_by(
+        producto_id=producto.id,
+        resuelto=False
+    ).first()
+    if not aviso:
+        return None
+
+    anteriores = {
+        "producto": producto.nombre,
+        "motivo": aviso.motivo,
+        "veces_avisado": aviso.veces_avisado,
+        "resuelto": False
+    }
+    aviso.resuelto = True
+    aviso.resolucion = resolucion
+    aviso.resuelto_por_id = session.get("usuario_id")
+    aviso.fecha_resolucion = ahora_negocio()
+    registrar_auditoria(
+        "aviso_disponibilidad",
+        aviso.id,
+        "descartar" if resolucion == "descartado" else "resolver",
+        anteriores=anteriores,
+        nuevos={
+            "producto": producto.nombre,
+            "resuelto": True,
+            "resolucion": resolucion
+        },
+        motivo=motivo
+    )
+    return aviso
+
+
+def resolver_aviso_si_corresponde(producto):
+    """Tras un cambio de un admin sobre el producto.
+
+    Ilimitado o desactivado: se resuelve como "automatico". Cantidad por
+    encima de UMBRAL_POCAS_UNIDADES: "repuesto". Si sigue quedando poco, el
+    aviso sigue abierto (y muestra la cantidad nueva).
+    """
+
+    if producto.ilimitado or not producto.activo:
+        return resolver_aviso(producto, "automatico")
+    if (producto.cantidad_disponible or 0) > UMBRAL_POCAS_UNIDADES:
+        return resolver_aviso(producto, "repuesto")
+    return None
 
 
 def leer_booleano(valor):
@@ -2922,6 +3069,7 @@ def editar_producto(producto_id):
             anteriores=anterior,
             nuevos=nuevos
         )
+        resolver_aviso_si_corresponde(producto)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -2997,6 +3145,7 @@ def configurar_disponibilidad_producto(producto_id):
             anteriores=anterior,
             nuevos=nuevos
         )
+        resolver_aviso_si_corresponde(producto)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -3012,8 +3161,534 @@ def configurar_disponibilidad_producto(producto_id):
         "producto": {
             "id": producto.id,
             **datos_disponibilidad(producto)
-        }
+        },
+        "aviso_abierto": producto.id in ids_con_aviso_abierto()
     })
+
+
+def texto_opcional(valor, maximo=250):
+    """Motivo opcional: None si viene vacío; error si no es texto o es largo."""
+
+    if valor is None:
+        return None, None
+    if not isinstance(valor, str):
+        return None, "El motivo no es válido"
+    valor = valor.strip()
+    if len(valor) > maximo:
+        return None, f"El motivo no puede superar {maximo} caracteres"
+    return valor or None, None
+
+
+def rango_dia(dia):
+    """[00:00 del día, 00:00 del siguiente) para filtrar por fecha."""
+
+    inicio = datetime.combine(dia, datetime.min.time())
+    return inicio, inicio + timedelta(days=1)
+
+
+@app.route(
+    "/api/productos/<int:producto_id>/disponibilidad/reponer",
+    methods=["POST"]
+)
+@roles_required("SuperAdmin", "Administrador")
+def reponer_disponibilidad_producto(producto_id):
+    """Suma unidades de forma atómica (no pisa ventas simultáneas)."""
+
+    data = obtener_json_dict()
+    if data is None:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los datos de la reposición no son válidos"
+        }), 400
+
+    cantidad = data.get("cantidad")
+    if isinstance(cantidad, str) and cantidad.strip().isdigit():
+        cantidad = int(cantidad.strip())
+    if (
+        isinstance(cantidad, bool)
+        or not isinstance(cantidad, int)
+        or not 1 <= cantidad <= MAXIMO_REPOSICION
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "La cantidad a reponer debe ser un número entero entre 1 y "
+                f"{MAXIMO_REPOSICION}"
+            )
+        }), 400
+
+    motivo, error = texto_opcional(data.get("motivo"))
+    if error:
+        return jsonify({"ok": False, "mensaje": error}), 400
+
+    producto = db.session.get(Producto, producto_id)
+    if not producto:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Producto no encontrado"
+        }), 404
+    if producto.ilimitado:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Este producto es ilimitado: no hace falta reponerlo"
+        }), 400
+
+    asegurar_disponibilidad_del_dia(producto)
+    nueva = db.session.execute(
+        update(Producto)
+        .where(
+            Producto.id == producto.id,
+            Producto.ilimitado.is_(False),
+            Producto.cantidad_disponible + cantidad
+            <= MAXIMO_CANTIDAD_DISPONIBLE
+        )
+        .values(
+            cantidad_disponible=Producto.cantidad_disponible + cantidad,
+            fecha_disponibilidad=hoy_negocio()
+        )
+        .returning(Producto.cantidad_disponible)
+        .execution_options(synchronize_session=False)
+    ).scalar()
+    expirar_disponibilidad([producto.id])
+    if nueva is None:
+        db.session.rollback()
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "No se pudo reponer: el producto es ilimitado o superaría "
+                f"{MAXIMO_CANTIDAD_DISPONIBLE} unidades"
+            )
+        }), 400
+
+    anterior = int(nueva) - cantidad
+    try:
+        db.session.add(MovimientoDisponibilidad(
+            producto_id=producto.id,
+            usuario_id=session["usuario_id"],
+            tipo="reponer",
+            cantidad_anterior=anterior,
+            cantidad_nueva=int(nueva),
+            motivo=motivo
+        ))
+        registrar_auditoria(
+            "producto",
+            producto.id,
+            "reponer",
+            anteriores={
+                "nombre": producto.nombre,
+                "cantidad_disponible": anterior
+            },
+            nuevos={
+                "nombre": producto.nombre,
+                "cantidad_disponible": int(nueva)
+            },
+            motivo=motivo
+        )
+        resolver_aviso_si_corresponde(producto)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo reponer el producto")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo reponer el producto"
+        }), 500
+
+    return jsonify({
+        "ok": True,
+        "mensaje": f"{producto.nombre}: +{cantidad} (quedan {int(nueva)})",
+        "producto": {
+            "id": producto.id,
+            **datos_disponibilidad(producto)
+        },
+        "aviso_abierto": producto.id in ids_con_aviso_abierto()
+    })
+
+
+@app.route(
+    "/api/productos/<int:producto_id>/avisos",
+    methods=["POST"]
+)
+@roles_required("SuperAdmin", "Administrador", "Cajero")
+def avisar_disponibilidad_producto(producto_id):
+    """Aviso manual desde la caja: agotado o quedan pocas unidades."""
+
+    producto = db.session.get(Producto, producto_id)
+    if not producto or not producto.activo:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Producto no encontrado"
+        }), 404
+
+    asegurar_disponibilidad_del_dia(producto)
+    if (
+        producto.ilimitado
+        or (producto.cantidad_disponible or 0) > UMBRAL_POCAS_UNIDADES
+    ):
+        db.session.rollback()
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "Solo se puede avisar de productos agotados o con "
+                f"{UMBRAL_POCAS_UNIDADES} unidades o menos"
+            )
+        }), 400
+
+    registrar_aviso(
+        producto.id,
+        producto.cantidad_disponible,
+        "cajero",
+        session["usuario_id"]
+    )
+    db.session.commit()
+
+    return jsonify({
+        "ok": True,
+        "mensaje": "Aviso enviado a administración",
+        "aviso_abierto": True
+    })
+
+
+@app.route("/api/disponibilidad/avisos/resumen")
+@roles_required("SuperAdmin", "Administrador")
+def resumen_avisos_disponibilidad():
+    """Ligero: solo el número de avisos abiertos (campana de los admins)."""
+
+    abiertos = db.session.query(func.count(AvisoDisponibilidad.id)).filter(
+        AvisoDisponibilidad.resuelto.is_(False)
+    ).scalar()
+    return jsonify({
+        "ok": True,
+        "abiertos": int(abiertos or 0)
+    })
+
+
+@app.route("/api/disponibilidad/avisos")
+@roles_required("SuperAdmin", "Administrador")
+def listar_avisos_disponibilidad():
+    """Avisos abiertos: primero los agotados y luego los más recientes."""
+
+    asegurar_disponibilidad_del_dia()
+    db.session.commit()
+
+    avisado_por = aliased(Usuario)
+    filas = db.session.query(
+        AvisoDisponibilidad,
+        Producto,
+        avisado_por.nombre,
+        avisado_por.usuario
+    ).join(
+        Producto,
+        Producto.id == AvisoDisponibilidad.producto_id
+    ).outerjoin(
+        avisado_por,
+        avisado_por.id == AvisoDisponibilidad.ultimo_aviso_por_id
+    ).filter(
+        AvisoDisponibilidad.resuelto.is_(False)
+    ).order_by(
+        case((condicion_agotado(), 0), else_=1),
+        AvisoDisponibilidad.fecha_ultimo_aviso.desc(),
+        AvisoDisponibilidad.id.desc()
+    ).all()
+
+    return jsonify({
+        "ok": True,
+        "avisos": [
+            {
+                "id": aviso.id,
+                "motivo": aviso.motivo,
+                "origen": aviso.origen,
+                "veces_avisado": aviso.veces_avisado,
+                # None: el último aviso fue automático.
+                "avisado_por": (nombre or usuario) if aviso.ultimo_aviso_por_id else None,
+                "fecha_ultimo_aviso": aviso.fecha_ultimo_aviso.isoformat(timespec="seconds"),
+                "producto": {
+                    "id": producto.id,
+                    "nombre": producto.nombre,
+                    "categoria": producto.categoria,
+                    **datos_disponibilidad(producto)
+                }
+            }
+            for aviso, producto, nombre, usuario in filas
+        ]
+    })
+
+
+@app.route(
+    "/api/disponibilidad/avisos/<int:aviso_id>/descartar",
+    methods=["POST"]
+)
+@roles_required("SuperAdmin", "Administrador")
+def descartar_aviso_disponibilidad(aviso_id):
+    """Para cuando no se hará más hoy. Motivo opcional."""
+
+    data = obtener_json_dict() or {}
+    motivo, error = texto_opcional(data.get("motivo"))
+    if error:
+        return jsonify({"ok": False, "mensaje": error}), 400
+
+    aviso = db.session.get(AvisoDisponibilidad, aviso_id)
+    if not aviso:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Aviso no encontrado"
+        }), 404
+    if aviso.resuelto:
+        return jsonify({
+            "ok": False,
+            "mensaje": "El aviso ya estaba resuelto"
+        }), 409
+
+    producto = db.session.get(Producto, aviso.producto_id)
+    try:
+        resolver_aviso(producto, "descartado", motivo)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo descartar el aviso")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo descartar el aviso"
+        }), 500
+
+    return jsonify({
+        "ok": True,
+        "mensaje": "Aviso descartado"
+    })
+
+
+def seccion_disponibilidad(producto, cargado_hoy):
+    """Sección del panel: "agotados", "por_cargar", "pocos" o "disponibles".
+
+    "Por cargar hoy": con reinicio diario, en 0 y sin reposición ni
+    fijación hoy (normalmente al abrir); no cuenta como agotado.
+    """
+
+    cantidad = int(producto.cantidad_disponible or 0)
+    if cantidad <= 0:
+        if producto.reinicio_diario and not cargado_hoy:
+            return "por_cargar"
+        return "agotados"
+    if cantidad <= UMBRAL_POCAS_UNIDADES:
+        return "pocos"
+    return "disponibles"
+
+
+@app.route("/api/disponibilidad")
+@roles_required("SuperAdmin", "Administrador")
+def api_disponibilidad():
+    """Panel "Disponibilidad de hoy" en una sola petición (sin N+1)."""
+
+    asegurar_disponibilidad_del_dia()
+    db.session.commit()
+
+    hoy = hoy_negocio()
+    inicio, fin = rango_dia(hoy)
+
+    productos = Producto.query.filter(
+        Producto.activo.is_(True),
+        Producto.ilimitado.is_(False)
+    ).order_by(
+        Producto.categoria,
+        Producto.nombre
+    ).all()
+    ids = [producto.id for producto in productos]
+
+    def unidades_por_producto(*condiciones):
+        if not ids:
+            return {}
+        return {
+            producto_id: int(total or 0)
+            for producto_id, total in db.session.query(
+                DetalleCuenta.producto_id,
+                func.sum(DetalleCuenta.cantidad)
+            ).join(
+                Cuenta,
+                Cuenta.id == DetalleCuenta.cuenta_id
+            ).filter(
+                DetalleCuenta.producto_id.in_(ids),
+                *condiciones
+            ).group_by(
+                DetalleCuenta.producto_id
+            )
+        }
+
+    # Cobradas hoy (las anuladas y canceladas no están "confirmada").
+    vendidas = unidades_por_producto(
+        Cuenta.estado == "confirmada",
+        Cuenta.fecha_cierre >= inicio,
+        Cuenta.fecha_cierre < fin
+    )
+    en_abiertas = unidades_por_producto(Cuenta.estado == "abierta")
+    cargados_hoy = {
+        fila[0]
+        for fila in db.session.query(
+            MovimientoDisponibilidad.producto_id
+        ).filter(
+            MovimientoDisponibilidad.producto_id.in_(ids),
+            MovimientoDisponibilidad.tipo.in_(TIPOS_CARGA_DISPONIBILIDAD),
+            MovimientoDisponibilidad.fecha >= inicio,
+            MovimientoDisponibilidad.fecha < fin
+        ).distinct()
+    } if ids else set()
+    avisos = ids_con_aviso_abierto()
+
+    return jsonify({
+        "ok": True,
+        "hoy": hoy.isoformat(),
+        "umbral": UMBRAL_POCAS_UNIDADES,
+        "productos": [
+            {
+                "id": producto.id,
+                "nombre": producto.nombre,
+                "categoria": producto.categoria,
+                **datos_disponibilidad(producto),
+                "vendidas_hoy": vendidas.get(producto.id, 0),
+                "en_cuentas_abiertas": en_abiertas.get(producto.id, 0),
+                "aviso_abierto": producto.id in avisos,
+                "seccion": seccion_disponibilidad(
+                    producto,
+                    producto.id in cargados_hoy
+                )
+            }
+            for producto in productos
+        ]
+    })
+
+
+@app.route("/api/disponibilidad/movimientos")
+@roles_required("SuperAdmin", "Administrador")
+def api_movimientos_disponibilidad():
+    """Historial paginado, del más reciente al más antiguo.
+
+    Filtros: producto_id, tipo y fecha (AAAA-MM-DD; vacía = todos los días).
+    """
+
+    try:
+        pagina = max(int(request.args.get("pagina", 1)), 1)
+    except (TypeError, ValueError):
+        pagina = 1
+
+    usuario_movimiento = aliased(Usuario)
+    consulta = db.session.query(
+        MovimientoDisponibilidad,
+        Producto.nombre,
+        usuario_movimiento.nombre,
+        usuario_movimiento.usuario
+    ).join(
+        Producto,
+        Producto.id == MovimientoDisponibilidad.producto_id
+    ).outerjoin(
+        usuario_movimiento,
+        usuario_movimiento.id == MovimientoDisponibilidad.usuario_id
+    )
+
+    producto_id = request.args.get("producto_id", "").strip()
+    if producto_id:
+        if not producto_id.isdigit():
+            return jsonify({
+                "ok": False,
+                "mensaje": "El producto seleccionado no es válido"
+            }), 400
+        consulta = consulta.filter(
+            MovimientoDisponibilidad.producto_id == int(producto_id)
+        )
+
+    tipo = request.args.get("tipo", "").strip()
+    if tipo:
+        if tipo not in TIPOS_MOVIMIENTO_DISPONIBILIDAD:
+            return jsonify({
+                "ok": False,
+                "mensaje": "El tipo de movimiento no es válido"
+            }), 400
+        consulta = consulta.filter(MovimientoDisponibilidad.tipo == tipo)
+
+    fecha = request.args.get("fecha", "").strip()
+    if fecha:
+        try:
+            inicio, fin = rango_dia(datetime.strptime(fecha, "%Y-%m-%d").date())
+        except ValueError:
+            return jsonify({
+                "ok": False,
+                "mensaje": "Selecciona un día válido"
+            }), 400
+        consulta = consulta.filter(
+            MovimientoDisponibilidad.fecha >= inicio,
+            MovimientoDisponibilidad.fecha < fin
+        )
+
+    total = consulta.count()
+    paginas = max(
+        (total + MOVIMIENTOS_DISPONIBILIDAD_POR_PAGINA - 1)
+        // MOVIMIENTOS_DISPONIBILIDAD_POR_PAGINA,
+        1
+    )
+    pagina = min(pagina, paginas)
+    filas = consulta.order_by(
+        MovimientoDisponibilidad.fecha.desc(),
+        MovimientoDisponibilidad.id.desc()
+    ).offset(
+        (pagina - 1) * MOVIMIENTOS_DISPONIBILIDAD_POR_PAGINA
+    ).limit(
+        MOVIMIENTOS_DISPONIBILIDAD_POR_PAGINA
+    ).all()
+
+    productos_filtro = db.session.query(
+        Producto.id,
+        Producto.nombre
+    ).filter(
+        Producto.id.in_(
+            db.session.query(MovimientoDisponibilidad.producto_id).distinct()
+        )
+    ).order_by(
+        Producto.nombre
+    ).all()
+
+    return jsonify({
+        "ok": True,
+        "movimientos": [
+            {
+                "id": movimiento.id,
+                "fecha": movimiento.fecha.isoformat(timespec="seconds"),
+                "producto_id": movimiento.producto_id,
+                "producto": nombre_producto,
+                "tipo": movimiento.tipo,
+                "cantidad_anterior": movimiento.cantidad_anterior,
+                "cantidad_nueva": movimiento.cantidad_nueva,
+                "diferencia": (
+                    movimiento.cantidad_nueva - movimiento.cantidad_anterior
+                ),
+                # None: automático (reinicio diario).
+                "usuario": (nombre or usuario) if movimiento.usuario_id else None,
+                "motivo": movimiento.motivo
+            }
+            for movimiento, nombre_producto, nombre, usuario in filas
+        ],
+        "paginacion": {
+            "pagina": pagina,
+            "paginas": paginas,
+            "total": total
+        },
+        "productos": [
+            {"id": fila.id, "nombre": fila.nombre}
+            for fila in productos_filtro
+        ]
+    })
+
+
+@app.route("/disponibilidad")
+def pantalla_disponibilidad():
+
+    if "usuario_id" not in session:
+        return redirect("/login")
+
+    if session.get("rol") not in ("SuperAdmin", "Administrador"):
+        return "No autorizado", 403
+
+    return render_template(
+        "disponibilidad.html",
+        maximo_reposicion=MAXIMO_REPOSICION
+    )
 
 @app.route("/api/productos/<int:id>/desactivar",
            methods=["POST"])
@@ -3042,6 +3717,7 @@ def desactivar_producto(id):
                 ("nombre", "categoria", "precio", "activo")
             )
         )
+        resolver_aviso_si_corresponde(producto)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -6906,6 +7582,7 @@ def agregar_producto_cuenta(cuenta_id):
     quedan = reservar_unidades(producto, 1)
     if quedan is not None:
         return respuesta_sin_unidades(producto, quedan)
+    avisar_si_se_agoto(producto)
 
     if detalle:
 
@@ -7012,6 +7689,7 @@ def cambiar_cantidad_cuenta(
             quedan = reservar_unidades(producto, diferencia)
             if quedan is not None:
                 return respuesta_sin_unidades(producto, quedan)
+            avisar_si_se_agoto(producto)
         detalle.fecha_reserva = hoy_negocio()
     elif diferencia < 0:
         devolver_unidades(
