@@ -196,13 +196,11 @@
 
 <a href="/productos" {% if request.path == "/productos" %}aria-current="page" class="active"{% endif %}>
     🍽️ Carta
-</a>
-
-<a href="/disponibilidad" {% if request.path == "/disponibilidad" %}aria-current="page" class="active"{% endif %}>
-    🔔 Disponibilidad
+    <!-- Avisos de disponibilidad abiertos (pestaña "Disponibilidad de hoy"). -->
     <span
         class="badge rounded-pill bg-danger sidebar-contador d-none"
         data-avisos-contador
+        title="Avisos de disponibilidad sin resolver"
     >0</span>
 </a>
 
@@ -282,7 +280,7 @@
         <div class="panel-avisos-lista" id="listaPanelAvisos"></div>
     </div>
     <div class="panel-avisos-pie">
-        <a class="btn btn-outline-primary w-100" href="/disponibilidad">Abrir panel de disponibilidad</a>
+        <a class="btn btn-outline-primary w-100" href="/productos?vista=disponibilidad">Abrir panel de disponibilidad</a>
     </div>
 </aside>
 <script src="{{ url_for('static', filename='js/avisos_admin.js') }}"></script>

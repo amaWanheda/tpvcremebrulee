@@ -6,6 +6,8 @@
     type="button"
     class="btn btn-sm barra-superior-boton"
     onclick="abrirNuevoProducto(categoriaDesdeHash() || '')"
+    data-solo-vista="productos"
+    {% if vista_inicial != "productos" %}hidden{% endif %}
 >+ Producto</button>
 {% endblock %}
 
@@ -43,16 +45,61 @@
 </fieldset>
 {% endmacro %}
 
-<div class="mb-4">
+<div class="carta-encabezado mb-3">
 
-    <h1 class="mb-1 titulo-pagina">
-        🍽️ Gestión de carta
-    </h1>
+    <div>
+        <h1 class="mb-1 titulo-pagina">
+            🍽️ Gestión de carta
+        </h1>
 
-    <p class="text-muted mb-0">
-        Elige una categoría para ver sus productos, editarlos o añadir uno nuevo.
-    </p>
+        <p class="text-muted mb-0" data-solo-vista="productos" {% if vista_inicial != "productos" %}hidden{% endif %}>
+            Elige una categoría para ver sus productos, editarlos o añadir uno nuevo.
+        </p>
+        <p class="text-muted mb-0" data-solo-vista="disponibilidad" {% if vista_inicial != "disponibilidad" %}hidden{% endif %}>
+            Unidades listas para vender hoy: repón, fija la cantidad y revisa lo vendido.
+        </p>
+    </div>
 
+    <!-- En PC no hay barra superior: los avisos se abren desde aquí. -->
+    <button
+        type="button"
+        class="btn btn-outline-primary position-relative oculto-con-barra"
+        data-bs-toggle="offcanvas"
+        data-bs-target="#panelAvisosDisponibilidad"
+        aria-controls="panelAvisosDisponibilidad"
+        data-avisos-campana
+        data-solo-vista="disponibilidad"
+        {% if vista_inicial != "disponibilidad" %}hidden{% endif %}
+    >
+        🔔 Avisos
+        <span
+            class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
+            data-avisos-contador
+        >0</span>
+    </button>
+
+</div>
+
+<!-- Pestañas de la Carta. La activa va en la URL (?vista=disponibilidad)
+     para poder enlazarla y para que "atrás" funcione. -->
+<div class="nav nav-tabs carta-vistas mb-3" role="tablist" aria-label="Vistas de la carta">
+    {% for clave, etiqueta in (("productos", "Productos"), ("disponibilidad", "Disponibilidad de hoy")) %}
+    <button
+        type="button"
+        class="nav-link{% if vista_inicial == clave %} active{% endif %}"
+        id="pestanaVista{{ clave|capitalize }}"
+        role="tab"
+        aria-controls="vista{{ clave|capitalize }}"
+        aria-selected="{{ 'true' if vista_inicial == clave else 'false' }}"
+        tabindex="{{ '0' if vista_inicial == clave else '-1' }}"
+        data-vista="{{ clave }}"
+    >
+        {{ etiqueta }}
+        {% if clave == "disponibilidad" %}
+        <span class="badge rounded-pill bg-danger d-none" data-avisos-contador>0</span>
+        {% endif %}
+    </button>
+    {% endfor %}
 </div>
 
 <datalist id="categoriasProductos">
@@ -64,6 +111,12 @@
 
 <!-- CARTA: CATEGORÍAS Y PRODUCTOS -->
 
+<section
+    id="vistaProductos"
+    role="tabpanel"
+    aria-labelledby="pestanaVistaProductos"
+    {% if vista_inicial != "productos" %}hidden{% endif %}
+>
 <div class="card card-kpi">
 
     <div class="card-body">
@@ -101,6 +154,18 @@
     </div>
 
 </div>
+</section>
+
+<!-- DISPONIBILIDAD DE HOY (mismo marcado que antes en /disponibilidad) -->
+
+<section
+    id="vistaDisponibilidad"
+    role="tabpanel"
+    aria-labelledby="pestanaVistaDisponibilidad"
+    {% if vista_inicial != "disponibilidad" %}hidden{% endif %}
+>
+    {% include "disponibilidad.html" %}
+</section>
 
 
 <!-- MODAL: NUEVO PRODUCTO -->
@@ -1465,6 +1530,129 @@ document.getElementById("formularioDisponibilidadProducto").addEventListener(
 );
 
 
+// ---------- Pestañas: Productos / Disponibilidad de hoy ----------
+
+const VISTAS_CARTA = ["productos", "disponibilidad"];
+
+function vistaDesdeUrl() {
+    return new URLSearchParams(location.search).get("vista") === "disponibilidad"
+        ? "disponibilidad"
+        : "productos";
+}
+
+function vistaActual() {
+    return document.getElementById("vistaDisponibilidad").hidden
+        ? "productos"
+        : "disponibilidad";
+}
+
+// La categoría abierta (#categoria=...) se conserva al cambiar de pestaña.
+function urlDeVista(vista) {
+    const parametros = new URLSearchParams(location.search);
+    if (vista === "disponibilidad") {
+        parametros.set("vista", "disponibilidad");
+    } else {
+        parametros.delete("vista");
+    }
+    const consulta = parametros.toString();
+    return location.pathname + (consulta ? `?${consulta}` : "") + location.hash;
+}
+
+// historial: "push" (clic del usuario), null (atrás/adelante o inicio).
+function mostrarVista(vista, { historial = null, enfocar = false } = {}) {
+    VISTAS_CARTA.forEach((clave) => {
+        const activa = clave === vista;
+        const nombre = clave.charAt(0).toUpperCase() + clave.slice(1);
+        const pestana = document.getElementById(`pestanaVista${nombre}`);
+        pestana.classList.toggle("active", activa);
+        pestana.setAttribute("aria-selected", String(activa));
+        pestana.tabIndex = activa ? 0 : -1;
+        document.getElementById(`vista${nombre}`).hidden = !activa;
+    });
+    document.querySelectorAll("[data-solo-vista]").forEach((elemento) => {
+        elemento.hidden = elemento.dataset.soloVista !== vista;
+    });
+
+    if (vista === "disponibilidad") {
+        VistaDisponibilidad.activar();
+    } else {
+        VistaDisponibilidad.desactivar();
+    }
+    if (historial === "push" && urlDeVista(vista) !== location.pathname + location.search + location.hash) {
+        history.pushState({ vista }, "", urlDeVista(vista));
+    }
+    if (enfocar) {
+        document.querySelector(`[data-vista="${vista}"]`).focus();
+    }
+}
+
+document.querySelectorAll(".carta-vistas [data-vista]").forEach((pestana) => {
+    pestana.addEventListener("click", () => {
+        if (pestana.dataset.vista !== vistaActual()) {
+            mostrarVista(pestana.dataset.vista, { historial: "push" });
+        }
+    });
+    // Flechas izquierda/derecha entre pestañas (patrón de pestañas ARIA).
+    pestana.addEventListener("keydown", (evento) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(evento.key)) {
+            return;
+        }
+        evento.preventDefault();
+        const indice = VISTAS_CARTA.indexOf(pestana.dataset.vista);
+        const siguiente = {
+            ArrowLeft: VISTAS_CARTA[(indice + VISTAS_CARTA.length - 1) % VISTAS_CARTA.length],
+            ArrowRight: VISTAS_CARTA[(indice + 1) % VISTAS_CARTA.length],
+            Home: VISTAS_CARTA[0],
+            End: VISTAS_CARTA[VISTAS_CARTA.length - 1]
+        }[evento.key];
+        mostrarVista(siguiente, { historial: "push", enfocar: true });
+    });
+});
+
+// Atrás / adelante (también al navegar entre categorías por el hash).
+window.addEventListener("popstate", () => {
+    if (vistaDesdeUrl() !== vistaActual()) {
+        mostrarVista(vistaDesdeUrl());
+    }
+});
+
+// "Abrir panel de disponibilidad" del panel de avisos: ya estamos en la
+// Carta, así que solo se cambia de pestaña (sin recargar).
+document.addEventListener("click", (evento) => {
+    const enlace = evento.target.closest('a[href^="/productos?vista=disponibilidad"]');
+    if (!enlace || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.button !== 0) {
+        return;
+    }
+    evento.preventDefault();
+    const panel = enlace.closest(".offcanvas");
+    if (panel) {
+        bootstrap.Offcanvas.getOrCreateInstance(panel).hide();
+    }
+    mostrarVista("disponibilidad", { historial: "push" });
+});
+
+// Al reponer o fijar (desde la pestaña o el panel de avisos), las
+// etiquetas "Quedan N" de la pestaña Productos se ponen al día.
+document.addEventListener("disponibilidad:cambio", (evento) => {
+    const actualizado = evento.detail && evento.detail.producto;
+    if (!actualizado) {
+        return;
+    }
+    const producto = PRODUCTOS_CARTA.find((p) => p.id === actualizado.id);
+    if (!producto) {
+        return;
+    }
+    ["ilimitado", "cantidad_disponible", "reinicio_diario", "agotado"].forEach((campo) => {
+        if (campo in actualizado) {
+            producto[campo] = actualizado[campo];
+        }
+    });
+    if (!document.querySelector(".modal.show")) {
+        actualizarVistaCarta();
+    }
+});
+
+
 // ---------- Inicio ----------
 
 document.getElementById("volverCategoriasCarta").addEventListener(
@@ -1475,6 +1663,12 @@ document.getElementById("volverCategoriasCarta").addEventListener(
 );
 window.addEventListener("hashchange", actualizarVistaCarta);
 actualizarVistaCarta();
+// Tras cargar el resto de scripts (avisos_admin.js va al final de base.html).
+document.addEventListener("DOMContentLoaded", () => {
+    if (vistaActual() === "disponibilidad") {
+        VistaDisponibilidad.activar();
+    }
+});
 
 </script>
 

@@ -21,7 +21,6 @@ PAGINAS = [
     ("/fondo", "Fondo", None, None),
     ("/usuarios", "Equipo", "+ Miembro", "abrirNuevoMiembro"),
     ("/superadmin/auditoria", "Auditoría", None, None),
-    ("/disponibilidad", "Disponibilidad", None, None),
 ]
 
 

@@ -1,5 +1,6 @@
 """Disponibilidad (parte 2): avisos, reposición, panel e historial."""
 
+import re
 from datetime import datetime, timedelta
 
 import pytest
@@ -333,15 +334,101 @@ def test_cajero_y_consulta_reciben_403(rol):
 
 
 @pytest.mark.parametrize("rol", ["Administrador", "SuperAdmin"])
-def test_admins_ven_la_pagina_y_la_campana(rol):
+def test_admins_ven_la_pestana_y_la_campana(rol):
     _, cliente = admin_cliente(rol)
-    html = cliente.get("/disponibilidad").get_data(as_text=True)
+    html = cliente.get("/productos?vista=disponibilidad").get_data(as_text=True)
     assert "Disponibilidad de hoy" in html
-    for ruta in ("/disponibilidad", "/productos", "/fondo", "/dashboard"):
+    for ruta in ("/productos", "/fondo", "/dashboard", "/usuarios"):
         html = cliente.get(ruta).get_data(as_text=True)
         assert 'id="panelAvisosDisponibilidad"' in html, ruta
         assert "data-avisos-contador" in html, ruta
-        assert 'href="/disponibilidad"' in html, ruta
+        # El enlace del panel de avisos lleva a la pestaña de la Carta.
+        assert 'href="/productos?vista=disponibilidad"' in html, ruta
+
+
+# ---------- Disponibilidad como pestaña de la Carta ----------
+
+def pestana(html, vista):
+    nombre = vista.capitalize()
+    boton = re.search(rf'<button[^>]*id="pestanaVista{nombre}".*?</button>', html, re.S).group(0)
+    seccion = re.search(rf'<section\s+id="vista{nombre}"[^>]*>', html).group(0)
+    return boton, seccion
+
+
+@pytest.mark.parametrize(("url", "activa"), [
+    ("/productos", "productos"),
+    ("/productos?vista=otra", "productos"),
+    ("/productos?vista=disponibilidad", "disponibilidad"),
+])
+def test_carta_con_dos_pestanas_y_la_activa_desde_la_url(url, activa):
+    _, cliente = admin_cliente()
+    html = cliente.get(url).get_data(as_text=True)
+    for vista in ("productos", "disponibilidad"):
+        boton, seccion = pestana(html, vista)
+        es_activa = vista == activa
+        assert f'aria-selected="{str(es_activa).lower()}"' in boton
+        assert ("hidden" in seccion) is not es_activa
+    # El contenido de la pestaña es el de disponibilidad.html (incluido).
+    assert 'id="seccionesDisponibilidad"' in html and 'id="pestanaHistorial"' in html
+    assert "window.VistaDisponibilidad" in html
+    # La pestaña lleva el contador de avisos, como la campana.
+    boton, _ = pestana(html, "disponibilidad")
+    assert "data-avisos-contador" in boton
+    # En la barra: "+ Producto" solo en la pestaña Productos.
+    barra = html[html.index('<header class="barra-superior'):html.index("</header>")]
+    mas_producto = re.search(r"<button[^>]*>\+ Producto</button>", barra, re.S).group(0)
+    assert 'data-solo-vista="productos"' in mas_producto
+    assert ("hidden" in mas_producto) is (activa != "productos")
+    assert re.search(r'barra-superior-titulo">\s*Carta\s*<', barra)
+
+
+def test_el_boton_de_avisos_de_la_cabecera_solo_en_la_pestana_de_disponibilidad():
+    _, cliente = admin_cliente()
+    for url, oculto in (("/productos", True), ("/productos?vista=disponibilidad", False)):
+        html = cliente.get(url).get_data(as_text=True)
+        boton = re.search(r'<button[^>]*data-solo-vista="disponibilidad"[^>]*>\s*🔔 Avisos', html, re.S).group(0)
+        assert "oculto-con-barra" in boton
+        assert ("hidden" in boton) is oculto
+
+
+@pytest.mark.parametrize(("url", "destino"), [
+    ("/disponibilidad", "/productos?vista=disponibilidad"),
+    ("/disponibilidad?buscar=pan&categoria=Panes",
+     "/productos?vista=disponibilidad&buscar=pan&categoria=Panes"),
+    ("/disponibilidad?vista=x&categoria=Postres", "/productos?vista=disponibilidad&categoria=Postres"),
+])
+def test_disponibilidad_redirige_a_la_pestana_conservando_filtros(url, destino):
+    _, cliente = admin_cliente()
+    respuesta = cliente.get(url)
+    assert respuesta.status_code == 302
+    assert respuesta.headers["Location"] == destino
+
+
+def test_disponibilidad_sin_sesion_va_al_login():
+    respuesta = app.test_client().get("/disponibilidad")
+    assert respuesta.status_code == 302
+    assert respuesta.headers["Location"].endswith("/login")
+
+
+@pytest.mark.parametrize("rol", ["Cajero", "Consulta"])
+def test_cajero_y_consulta_no_ven_la_pestana(rol):
+    cliente = cliente_de(crear_usuario(rol))
+    respuesta = cliente.get("/productos?vista=disponibilidad")
+    assert respuesta.status_code == 302 and respuesta.headers["Location"].endswith("/dashboard")
+    html = cliente.get("/dashboard").get_data(as_text=True)
+    assert "Disponibilidad de hoy" not in html
+    assert "/productos?vista=disponibilidad" not in html
+
+
+def test_menu_lateral_sin_entrada_de_disponibilidad_y_carta_con_contador():
+    _, cliente = admin_cliente()
+    html = cliente.get("/fondo").get_data(as_text=True)
+    menu = html[html.index('<nav class="sidebar-nav"'):html.index("</nav>")]
+    assert 'href="/disponibilidad"' not in menu
+    assert "🔔 Disponibilidad" not in menu
+    carta = re.search(r'<a href="/productos"[^>]*>.*?</a>', menu, re.S).group(0)
+    assert "🍽️ Carta" in carta
+    assert "data-avisos-contador" in carta and "d-none" in carta
 
 
 def test_el_cajero_no_tiene_campana():

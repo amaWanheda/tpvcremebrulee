@@ -1932,12 +1932,28 @@ textarea.form-control {
 
 /* ---------- Página "Disponibilidad de hoy" ---------- */
 
-.disp-cabecera {
+/* Cabecera de la Carta: título y, en la pestaña de disponibilidad (PC),
+   el botón "🔔 Avisos". */
+.carta-encabezado {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
+}
+
+/* Pestañas "Productos" / "Disponibilidad de hoy". */
+.carta-vistas {
+    flex-wrap: nowrap;
+}
+
+.carta-vistas .nav-link {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    white-space: nowrap;
 }
 
 .disp-filtros {

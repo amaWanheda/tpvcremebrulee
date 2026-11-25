@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import wraps
 from math import isfinite
+from urllib.parse import urlencode
 
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy import and_, case, func, inspect, literal, or_, text, union_all, update
@@ -2870,6 +2871,12 @@ def pantalla_productos():
 
     return render_template(
         "productos.html",
+        # Pestaña inicial: "productos" o "disponibilidad" (?vista=...).
+        vista_inicial=(
+            "disponibilidad"
+            if request.args.get("vista") == "disponibilidad"
+            else "productos"
+        ),
         categorias=obtener_categorias_productos(),
         productos_carta=[
             {
@@ -3678,6 +3685,7 @@ def api_movimientos_disponibilidad():
 
 @app.route("/disponibilidad")
 def pantalla_disponibilidad():
+    """Ahora es una pestaña de la Carta: los enlaces antiguos siguen valiendo."""
 
     if "usuario_id" not in session:
         return redirect("/login")
@@ -3685,9 +3693,14 @@ def pantalla_disponibilidad():
     if session.get("rol") not in ("SuperAdmin", "Administrador"):
         return "No autorizado", 403
 
-    return render_template(
-        "disponibilidad.html",
-        maximo_reposicion=MAXIMO_REPOSICION
+    # Se conservan los parámetros (filtros) que traiga el enlace.
+    parametros = [
+        (clave, valor)
+        for clave, valor in request.args.items(multi=True)
+        if clave != "vista"
+    ]
+    return redirect(
+        "/productos?" + urlencode([("vista", "disponibilidad"), *parametros])
     )
 
 @app.route("/api/productos/<int:id>/desactivar",

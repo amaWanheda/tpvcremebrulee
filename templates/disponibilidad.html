@@ -1,31 +1,10 @@
-{% extends "base.html" %}
-
-{% block titulo_barra %}Disponibilidad{% endblock %}
-
-{% block contenido %}
-
-<div class="disp-cabecera mb-3">
-    <div>
-        <h1 class="mb-1 titulo-pagina">🔔 Disponibilidad de hoy</h1>
-        <p class="text-muted mb-0">
-            Productos con cantidad limitada: repón, fija la cantidad y revisa lo vendido.
-        </p>
-    </div>
-    <button
-        type="button"
-        class="btn btn-outline-primary position-relative oculto-con-barra"
-        data-bs-toggle="offcanvas"
-        data-bs-target="#panelAvisosDisponibilidad"
-        aria-controls="panelAvisosDisponibilidad"
-        data-avisos-campana
-    >
-        🔔 Avisos
-        <span
-            class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
-            data-avisos-contador
-        >0</span>
-    </button>
-</div>
+{#
+    "Disponibilidad de hoy": pestaña de la Carta (templates/productos.html,
+    /productos?vista=disponibilidad). Solo Administrador y SuperAdmin.
+    Los datos se cargan al activar la pestaña (VistaDisponibilidad.activar)
+    y el refresco de 30 s solo corre mientras está visible.
+    Filtros opcionales en la URL: ?buscar=...&categoria=...
+#}
 
 <ul class="nav nav-tabs disp-pestanas mb-3" role="tablist">
     <li class="nav-item" role="presentation">
@@ -170,6 +149,8 @@
 
     let productos = [];
     let cargado = false;
+    const parametrosUrl = new URLSearchParams(location.search);
+    let categoriaInicial = parametrosUrl.get("categoria") || "";
     // Formulario abierto ("reponer" o "fijar") y lo escrito: sobrevive a
     // los refrescos automáticos.
     let edicion = null;
@@ -209,7 +190,9 @@
 
     function pintarCategorias() {
         const selector = $("categoriaDisponibilidad");
-        const elegida = selector.value;
+        // La primera vez, la categoría puede venir en la URL (?categoria=).
+        const elegida = selector.value || categoriaInicial;
+        categoriaInicial = "";
         const categorias = [...new Set(productos.map((p) => p.categoria))]
             .sort((a, b) => a.localeCompare(b, "es"));
         const opciones = [new Option("Todas las categorías", "")]
@@ -636,41 +619,83 @@
         navegacion.replaceChildren(anterior, posicion, siguiente);
     }
 
-    // ---------- Inicio ----------
+    // ---------- Activación (pestaña de la Carta) ----------
 
-    $("buscarDisponibilidad").addEventListener("input", pintar);
-    $("categoriaDisponibilidad").addEventListener("change", pintar);
+    let iniciada = false;
+    let activa = false;
+    let temporizador = null;
 
-    const fechaMovimientos = $("filtroFechaMovimientos");
-    fechaMovimientos.value = hoyNegocioIso();
-    fechaMovimientos.max = hoyNegocioIso();
-    ["filtroProductoMovimientos", "filtroTipoMovimientos", "filtroFechaMovimientos"].forEach((id) => {
-        $(id).addEventListener("change", () => cargarMovimientos(1));
-    });
-    $("todosLosDiasMovimientos").addEventListener("click", () => {
-        fechaMovimientos.value = "";
-        cargarMovimientos(1);
-    });
-    $("pestanaHistorial").addEventListener("shown.bs.tab", () => cargarMovimientos(paginaMovimientos));
-
-    // Cambios hechos aquí o desde el panel de avisos.
-    document.addEventListener("disponibilidad:cambio", () => {
-        cargar();
-        if (historialCargado) {
-            cargarMovimientos(paginaMovimientos);
-        }
-    });
+    function historialVisible() {
+        return $("panelHistorial").classList.contains("active");
+    }
 
     function refrescar() {
-        if (document.visibilityState === "visible") {
-            cargar();
+        if (!activa || document.visibilityState !== "visible") {
+            return;
+        }
+        cargar();
+        if (historialVisible()) {
+            cargarMovimientos(paginaMovimientos);
         }
     }
-    window.setInterval(refrescar, INTERVALO_MS);
-    document.addEventListener("visibilitychange", refrescar);
 
-    cargar();
+    function iniciar() {
+        if (iniciada) {
+            return;
+        }
+        iniciada = true;
+
+        $("buscarDisponibilidad").value = parametrosUrl.get("buscar") || "";
+        $("buscarDisponibilidad").addEventListener("input", pintar);
+        $("categoriaDisponibilidad").addEventListener("change", pintar);
+
+        const fechaMovimientos = $("filtroFechaMovimientos");
+        fechaMovimientos.value = hoyNegocioIso();
+        fechaMovimientos.max = hoyNegocioIso();
+        ["filtroProductoMovimientos", "filtroTipoMovimientos", "filtroFechaMovimientos"].forEach((id) => {
+            $(id).addEventListener("change", () => cargarMovimientos(1));
+        });
+        $("todosLosDiasMovimientos").addEventListener("click", () => {
+            fechaMovimientos.value = "";
+            cargarMovimientos(1);
+        });
+        $("pestanaHistorial").addEventListener("shown.bs.tab", () => cargarMovimientos(paginaMovimientos));
+
+        // Cambios hechos aquí o desde el panel de avisos. Con la pestaña
+        // oculta no se recarga: se hará al volver a abrirla.
+        document.addEventListener("disponibilidad:cambio", () => {
+            if (!activa) {
+                return;
+            }
+            cargar();
+            if (historialCargado) {
+                cargarMovimientos(paginaMovimientos);
+            }
+        });
+        document.addEventListener("visibilitychange", refrescar);
+    }
+
+    // Se llama al mostrar la pestaña: carga los datos y arranca el refresco
+    // de 30 s, que se detiene al ocultarla.
+    function activar() {
+        iniciar();
+        if (activa) {
+            return;
+        }
+        activa = true;
+        cargar();
+        if (historialVisible()) {
+            cargarMovimientos(paginaMovimientos);
+        }
+        temporizador = window.setInterval(refrescar, INTERVALO_MS);
+    }
+
+    function desactivar() {
+        activa = false;
+        window.clearInterval(temporizador);
+        temporizador = null;
+    }
+
+    window.VistaDisponibilidad = { activar, desactivar };
 })();
 </script>
-
-{% endblock %}
