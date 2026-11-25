@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from app import app, db
+from hora_negocio import ahora_negocio
 from models import Caja, Cuenta, DetalleCuenta, Gasto, Venta
 
 from tests.test_anulacion_cobros import (
@@ -196,7 +197,7 @@ def test_el_numero_de_consultas_no_crece_con_las_cajas():
 
 def test_cajas_de_diez_en_diez():
     cajero = crear_usuario("Cajero")
-    inicio = datetime.now() - timedelta(days=30)
+    inicio = ahora_negocio() - timedelta(days=30)
     db.session.add_all([
         Caja(apertura=0, usuario_id=cajero.id, abierta=False,
              fecha=inicio + timedelta(hours=indice))

@@ -1,5 +1,5 @@
 from flask_sqlalchemy import SQLAlchemy
-from datetime import datetime
+from hora_negocio import ahora_negocio
 from sqlalchemy import JSON
 
 db = SQLAlchemy()
@@ -43,6 +43,99 @@ class Producto(db.Model):
         nullable=True
     )
 
+    # Disponibilidad para la venta (ver migrations/
+    # 2026_11_25_disponibilidad_productos.sql). Ilimitado por defecto; con
+    # cantidad, las unidades se reservan al añadirlas a una cuenta.
+    # No tiene relación con el Inventario de bodega.
+    ilimitado = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=True,
+        server_default=db.true()
+    )
+
+    cantidad_disponible = db.Column(
+        db.Integer,
+        db.CheckConstraint(
+            "cantidad_disponible >= 0",
+            name="ck_producto_cantidad_disponible_no_negativa"
+        ),
+        nullable=False,
+        default=0,
+        server_default="0"
+    )
+
+    # Si es TRUE, lo no vendido no pasa al día siguiente: la cantidad
+    # empieza cada día en 0 (ver asegurar_disponibilidad_del_dia en app.py).
+    reinicio_diario = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False,
+        server_default=db.false()
+    )
+
+    # Día (hora local del negocio) al que corresponde cantidad_disponible.
+    fecha_disponibilidad = db.Column(
+        db.Date,
+        nullable=True
+    )
+
+
+class MovimientoDisponibilidad(db.Model):
+    """Cambios manuales de la disponibilidad y reinicios diarios.
+
+    Las reservas y devoluciones por cuentas no se registran aquí: ya
+    constan en las propias cuentas.
+    """
+
+    __tablename__ = "movimiento_disponibilidad"
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    producto_id = db.Column(
+        db.Integer,
+        db.ForeignKey("producto.id"),
+        nullable=False,
+        index=True
+    )
+
+    fecha = db.Column(
+        db.DateTime,
+        default=ahora_negocio,
+        nullable=False
+    )
+
+    # Nulo en los reinicios diarios automáticos.
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=True
+    )
+
+    # "fijar", "reponer", "cambio_modo" o "reinicio_diario".
+    tipo = db.Column(
+        db.String(20),
+        nullable=False
+    )
+
+    cantidad_anterior = db.Column(
+        db.Integer,
+        nullable=False
+    )
+
+    cantidad_nueva = db.Column(
+        db.Integer,
+        nullable=False
+    )
+
+    motivo = db.Column(
+        db.String(250),
+        nullable=True
+    )
+
 class Venta(db.Model):
 
     id = db.Column(
@@ -68,7 +161,7 @@ class Venta(db.Model):
 
     fecha = db.Column(
         db.DateTime,
-        default=datetime.now
+        default=ahora_negocio
     )
 
     usuario_id = db.Column(
@@ -118,7 +211,7 @@ class Gasto(db.Model):
 
     fecha = db.Column(
         db.DateTime,
-        default=datetime.now
+        default=ahora_negocio
     )
 
     usuario_id = db.Column(
@@ -142,7 +235,7 @@ class Caja(db.Model):
 
     fecha = db.Column(
         db.DateTime,
-        default=datetime.now
+        default=ahora_negocio
     )
 
     fecha_cierre = db.Column(
@@ -263,7 +356,7 @@ class Compra(db.Model):
 
     fecha = db.Column(
         db.DateTime,
-        default=datetime.now,
+        default=ahora_negocio,
         nullable=False
     )
 
@@ -309,7 +402,7 @@ class AjusteInventario(db.Model):
 
     fecha = db.Column(
         db.DateTime,
-        default=datetime.now,
+        default=ahora_negocio,
         nullable=False
     )
 
@@ -374,7 +467,7 @@ class Consumo(db.Model):
 
     fecha = db.Column(
         db.DateTime,
-        default=datetime.now
+        default=ahora_negocio
     )
 
     producto = db.Column(
@@ -454,7 +547,7 @@ class Auditoria(db.Model):
     fecha = db.Column(
         db.DateTime,
         nullable=False,
-        default=datetime.now
+        default=ahora_negocio
     )
 
     entidad = db.Column(
@@ -521,7 +614,7 @@ class Cuenta(db.Model):
 
     fecha_creacion = db.Column(
         db.DateTime,
-        default=datetime.now
+        default=ahora_negocio
     )
 
     fecha_cierre = db.Column(
@@ -622,7 +715,7 @@ class TransferenciaCuenta(db.Model):
 
     fecha_solicitud = db.Column(
         db.DateTime,
-        default=datetime.now,
+        default=ahora_negocio,
         nullable=False
     )
 
@@ -667,6 +760,14 @@ class DetalleCuenta(db.Model):
         default=1
     )
 
+    # Día (hora del negocio) de la última reserva de unidades de la línea.
+    # Con reinicio diario, lo reservado antes de hoy no se devuelve al
+    # quitarlo. NULL (líneas antiguas) cuenta como de hoy.
+    fecha_reserva = db.Column(
+        db.Date,
+        nullable=True
+    )
+
 class MovimientoFondo(db.Model):
 
     id = db.Column(
@@ -676,7 +777,7 @@ class MovimientoFondo(db.Model):
 
     fecha = db.Column(
         db.DateTime,
-        default=datetime.now,
+        default=ahora_negocio,
         nullable=False
     )
 
@@ -718,7 +819,7 @@ class EntradaFondo(db.Model):
 
     fecha = db.Column(
         db.DateTime,
-        default=datetime.now,
+        default=ahora_negocio,
         nullable=False
     )
 
@@ -758,7 +859,7 @@ class TransferenciaFondo(db.Model):
 
     fecha = db.Column(
         db.DateTime,
-        default=datetime.now,
+        default=ahora_negocio,
         nullable=False
     )
 
@@ -798,7 +899,7 @@ class ConciliacionFondo(db.Model):
 
     fecha = db.Column(
         db.DateTime,
-        default=datetime.now,
+        default=ahora_negocio,
         nullable=False
     )
 

@@ -11,6 +11,38 @@
 
 {% block contenido %}
 
+{# Disponibilidad: "Ilimitado" o "Cantidad limitada" (con cantidad e
+   interruptor de reinicio diario). Se usa en crear, editar y en su modal. #}
+{% macro campos_disponibilidad(prefijo) %}
+<fieldset class="disponibilidad-campos" id="{{ prefijo }}Disponibilidad">
+    <label for="{{ prefijo }}Modo" class="form-label">Disponibilidad</label>
+    <select id="{{ prefijo }}Modo" class="form-select" data-disponibilidad-modo="{{ prefijo }}">
+        <option value="ilimitado">Ilimitado</option>
+        <option value="limitada">Cantidad limitada</option>
+    </select>
+    <div id="{{ prefijo }}Limitada" class="disponibilidad-limitada" hidden>
+        <label for="{{ prefijo }}Cantidad" class="form-label">Cantidad disponible ahora</label>
+        <input
+            type="number"
+            id="{{ prefijo }}Cantidad"
+            class="form-control"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            min="0"
+            max="100000"
+            step="1"
+            placeholder="Unidades listas para vender"
+        >
+        <div class="form-check form-switch mt-2 mb-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="{{ prefijo }}Reinicio">
+            <label class="form-check-label" for="{{ prefijo }}Reinicio">
+                Empieza en 0 cada día (no pasa lo que sobra al día siguiente)
+            </label>
+        </div>
+    </div>
+</fieldset>
+{% endmacro %}
+
 <div class="mb-4">
 
     <h1 class="mb-1 titulo-pagina">
@@ -146,6 +178,8 @@
                     </div>
                 </div>
 
+                {{ campos_disponibilidad("nuevoProducto") }}
+
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
@@ -192,10 +226,45 @@
                     <dt class="col-5 text-muted fw-normal">Precio</dt>
                     <dd class="col-7 fw-bold" id="opcionesProductoPrecio"></dd>
                     <dt class="col-5 text-muted fw-normal">Estado</dt>
-                    <dd class="col-7 mb-0"><span id="opcionesProductoEstado" class="badge"></span></dd>
+                    <dd class="col-7"><span id="opcionesProductoEstado" class="badge"></span></dd>
+                    <dt class="col-5 text-muted fw-normal">Disponibilidad</dt>
+                    <dd class="col-7 mb-0" id="opcionesProductoDisponibilidad"></dd>
                 </dl>
             </div>
             <div class="modal-footer carta-opciones-acciones" id="opcionesProductoAcciones"></div>
+        </div>
+    </div>
+</div>
+
+
+<!-- MODAL: DISPONIBILIDAD (ADMINISTRADOR Y SUPERADMIN) -->
+
+<div
+    class="modal fade"
+    id="modalDisponibilidadProducto"
+    tabindex="-1"
+    aria-labelledby="modalDisponibilidadProductoTitulo"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="formularioDisponibilidadProducto" novalidate>
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="modalDisponibilidadProductoTitulo">
+                        Disponibilidad
+                    </h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="fw-semibold mb-3" id="disponibilidadProductoNombre"></p>
+                    {{ campos_disponibilidad("disponibilidadProducto") }}
+                    <div id="errorDisponibilidadProducto" class="alert alert-danger mt-3 mb-0 d-none" role="alert"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="guardarDisponibilidadProducto">Guardar</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -306,6 +375,9 @@
                         <input class="form-check-input" id="editarProductoActivo" type="checkbox">
                         <label class="form-check-label" for="editarProductoActivo">Disponible para nuevas cuentas</label>
                     </div>
+                    <div class="mt-3">
+                        {{ campos_disponibilidad("editarProducto") }}
+                    </div>
                     <div id="errorEditarProducto" class="alert alert-danger mt-3 mb-0 d-none" role="alert"></div>
                 </div>
                 <div class="modal-footer">
@@ -318,6 +390,8 @@
 </div>
 {% endif %}
 
+<script>window.UMBRAL_POCAS_UNIDADES = {{ umbral_pocas_unidades|tojson }};</script>
+<script src="{{ url_for('static', filename='js/disponibilidad.js') }}"></script>
 <script>
 
 // Datos de la carta (escapados por |tojson; se pintan con textContent).
@@ -453,7 +527,7 @@ function crearTarjetaProducto(producto) {
         (producto.activo ? "" : " carta-producto-inactivo");
 
     const marco = document.createElement("span");
-    marco.className = "carta-producto-marco";
+    marco.className = "producto-tarjeta-marco";
 
     const imagen = document.createElement("img");
     imagen.className = "producto-tarjeta-imagen";
@@ -474,6 +548,11 @@ function crearTarjetaProducto(producto) {
         estado.textContent = "Desactivado";
         marco.appendChild(estado);
     }
+    // Misma etiqueta que ve el cajero ("Quedan N" / "Agotado").
+    const etiqueta = crearEtiquetaDisponibilidad(producto);
+    if (etiqueta) {
+        marco.appendChild(etiqueta);
+    }
 
     const informacion = document.createElement("span");
     informacion.className = "producto-tarjeta-info";
@@ -490,10 +569,12 @@ function crearTarjetaProducto(producto) {
     informacion.append(nombre, pie);
 
     boton.append(marco, informacion);
+    const disponibilidad = estadoDisponibilidad(producto);
     boton.setAttribute(
         "aria-label",
         `Opciones de ${producto.nombre}, ${formatoPrecio(producto.precio)}` +
-        (producto.activo ? "" : ", desactivado")
+        (producto.activo ? "" : ", desactivado") +
+        (disponibilidad ? `, ${disponibilidad.texto.toLowerCase()}` : "")
     );
     boton.addEventListener("click", () => abrirOpcionesProducto(producto));
     return boton;
@@ -572,6 +653,8 @@ function abrirOpcionesProducto(producto) {
     const estado = document.getElementById("opcionesProductoEstado");
     estado.textContent = producto.activo ? "Activo" : "Desactivado";
     estado.className = "badge " + (producto.activo ? "bg-success" : "bg-secondary");
+    document.getElementById("opcionesProductoDisponibilidad").textContent =
+        textoDisponibilidad(producto);
 
     const acciones = document.getElementById("opcionesProductoAcciones");
     acciones.replaceChildren();
@@ -589,6 +672,12 @@ function abrirOpcionesProducto(producto) {
                 () => abrirEdicionPrecio(producto)
             )
     );
+
+    acciones.appendChild(crearBotonAccion(
+        "Disponibilidad",
+        "btn-outline-primary",
+        () => abrirDisponibilidadProducto(producto)
+    ));
 
     acciones.appendChild(
         producto.activo
@@ -691,6 +780,7 @@ function abrirNuevoProducto(categoria) {
     vista.removeAttribute("src");
     vista.classList.add("d-none");
     mostrarErrorImagen("errorImagenProducto", null);
+    rellenarDisponibilidad("nuevoProducto", null);
     modal("modalNuevoProducto").show();
 }
 
@@ -731,6 +821,17 @@ async function confirmarCreacionProducto() {
         return;
     }
 
+    const disponibilidad = leerDisponibilidad("nuevoProducto");
+    if (disponibilidad.error) {
+        await mostrarAviso({
+            tipo: "advertencia",
+            titulo: "Atención",
+            mensaje: disponibilidad.error,
+            textoBoton: "Entendido"
+        });
+        return;
+    }
+
     const imagen = document.getElementById("imagenProducto").files[0];
     const errorImagen = validarArchivoImagen(imagen);
     if (errorImagen) {
@@ -760,7 +861,13 @@ async function confirmarCreacionProducto() {
             { maximumFractionDigits: 0 }
         ) +
 
-        " COP"
+        " COP" +
+
+        "\nDisponibilidad: " +
+        (disponibilidad.datos.ilimitado
+            ? "Ilimitado"
+            : `Cantidad limitada (${disponibilidad.datos.cantidad_disponible})` +
+              (disponibilidad.datos.reinicio_diario ? ", empieza en 0 cada día" : ""))
     );
 
     if (!confirmacion) {
@@ -772,7 +879,8 @@ async function confirmarCreacionProducto() {
         nombre,
         categoria,
         precio,
-        imagen
+        imagen,
+        disponibilidad.datos
     );
 }
 
@@ -781,7 +889,8 @@ async function crearProducto(
     nombre,
     categoria,
     precio,
-    imagen
+    imagen,
+    disponibilidad
 ) {
 
     const datos = new FormData();
@@ -789,6 +898,10 @@ async function crearProducto(
     datos.append("categoria", categoria);
     datos.append("precio", precio);
     datos.append("imagen", imagen);
+    // Ilimitado es el valor por defecto: solo se envía la cantidad limitada.
+    if (!disponibilidad.ilimitado) {
+        anadirDisponibilidadAFormulario(datos, disponibilidad);
+    }
 
     const boton = document.getElementById("botonCrearProducto");
     const textoOriginal = boton.textContent;
@@ -1069,6 +1182,7 @@ function abrirEdicionSuperAdmin(producto) {
         imagenActualEdicion;
     mostrarErrorImagen("errorEditarProductoImagen", null);
     document.getElementById("errorEditarProducto").classList.add("d-none");
+    rellenarDisponibilidad("editarProducto", producto);
     cambiarModal("modalOpcionesProducto", "modalEditarProducto");
 }
 
@@ -1141,6 +1255,18 @@ if (ES_SUPERADMIN) {
                     ? "true"
                     : "false"
             );
+            // Solo lo que el SuperAdmin cambió: así editar el nombre no
+            // pisa la cantidad que ya se haya vendido mientras tanto.
+            const disponibilidad = leerDisponibilidad(
+                "editarProducto",
+                productoSeleccionado
+            );
+            if (disponibilidad.error) {
+                error.textContent = disponibilidad.error;
+                error.classList.remove("d-none");
+                return;
+            }
+            anadirDisponibilidadAFormulario(datos, disponibilidad.cambios);
             const imagenNueva =
                 document.getElementById("editarProductoImagen").files[0];
             if (imagenNueva) {
@@ -1182,6 +1308,163 @@ if (ES_SUPERADMIN) {
         }
     );
 }
+
+
+// ---------- Disponibilidad ----------
+
+function camposDisponibilidad(prefijo) {
+    return {
+        modo: document.getElementById(prefijo + "Modo"),
+        limitada: document.getElementById(prefijo + "Limitada"),
+        cantidad: document.getElementById(prefijo + "Cantidad"),
+        reinicio: document.getElementById(prefijo + "Reinicio")
+    };
+}
+
+function mostrarCamposLimitados(prefijo) {
+    const campos = camposDisponibilidad(prefijo);
+    campos.limitada.hidden = campos.modo.value !== "limitada";
+}
+
+// Con producto, carga su configuración; sin él, "Ilimitado" vacío.
+function rellenarDisponibilidad(prefijo, producto) {
+    const campos = camposDisponibilidad(prefijo);
+    const limitada = Boolean(producto) && producto.ilimitado === false;
+    campos.modo.value = limitada ? "limitada" : "ilimitado";
+    campos.cantidad.value = limitada ? String(producto.cantidad_disponible) : "";
+    campos.cantidad.classList.remove("is-invalid");
+    campos.reinicio.checked = limitada && Boolean(producto.reinicio_diario);
+    mostrarCamposLimitados(prefijo);
+}
+
+// Devuelve {datos, cambios, error}. "cambios" deja solo lo que difiere de
+// "original" (para no reenviar una cantidad que no se tocó).
+function leerDisponibilidad(prefijo, original = null) {
+    const campos = camposDisponibilidad(prefijo);
+    if (campos.modo.value !== "limitada") {
+        const datos = { ilimitado: true };
+        return {
+            datos,
+            cambios: original && original.ilimitado !== false ? {} : datos,
+            error: null
+        };
+    }
+
+    const texto = campos.cantidad.value.trim();
+    const cantidad = Number(texto);
+    if (!/^\d+$/.test(texto) || cantidad > 100000) {
+        campos.cantidad.classList.add("is-invalid");
+        return {
+            datos: null,
+            cambios: null,
+            error: "Escribe la cantidad disponible ahora: un número entero entre 0 y 100.000"
+        };
+    }
+    campos.cantidad.classList.remove("is-invalid");
+
+    const datos = {
+        ilimitado: false,
+        cantidad_disponible: cantidad,
+        reinicio_diario: campos.reinicio.checked
+    };
+    if (!original || original.ilimitado !== false) {
+        return { datos, cambios: datos, error: null };
+    }
+    const cambios = {};
+    if (cantidad !== original.cantidad_disponible) {
+        cambios.cantidad_disponible = cantidad;
+    }
+    if (datos.reinicio_diario !== Boolean(original.reinicio_diario)) {
+        cambios.reinicio_diario = datos.reinicio_diario;
+    }
+    return { datos, cambios, error: null };
+}
+
+function anadirDisponibilidadAFormulario(formulario, datos) {
+    Object.entries(datos).forEach(([campo, valor]) => {
+        formulario.append(campo, String(valor));
+    });
+}
+
+// "Ilimitado", "Quedan 5 · empieza en 0 cada día", "Agotado"...
+function textoDisponibilidad(producto) {
+    const estado = estadoDisponibilidad(producto);
+    if (!estado) {
+        return "Ilimitado";
+    }
+    return estado.texto +
+        (producto.reinicio_diario ? " · empieza en 0 cada día" : "");
+}
+
+function abrirDisponibilidadProducto(producto) {
+    productoSeleccionado = producto;
+    document.getElementById("disponibilidadProductoNombre").textContent =
+        producto.nombre;
+    document.getElementById("errorDisponibilidadProducto")
+        .classList.add("d-none");
+    rellenarDisponibilidad("disponibilidadProducto", producto);
+    cambiarModal("modalOpcionesProducto", "modalDisponibilidadProducto");
+}
+
+async function guardarDisponibilidadProducto(evento) {
+    evento.preventDefault();
+    const producto = productoSeleccionado;
+    const error = document.getElementById("errorDisponibilidadProducto");
+    const boton = document.getElementById("guardarDisponibilidadProducto");
+    const lectura = leerDisponibilidad("disponibilidadProducto", producto);
+    error.classList.add("d-none");
+    if (lectura.error) {
+        error.textContent = lectura.error;
+        error.classList.remove("d-none");
+        return;
+    }
+    if (Object.keys(lectura.cambios).length === 0) {
+        error.textContent = "No hay cambios para guardar";
+        error.classList.remove("d-none");
+        return;
+    }
+
+    boton.disabled = true;
+    try {
+        const response = await fetch(
+            `/api/productos/${producto.id}/disponibilidad`,
+            {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(lectura.cambios)
+            }
+        );
+        const resultado = await response.json().catch(() => ({}));
+        if (!response.ok || !resultado.ok) {
+            error.textContent =
+                resultado.mensaje || "No se pudo guardar la disponibilidad";
+            error.classList.remove("d-none");
+            return;
+        }
+        location.hash = "categoria=" + encodeURIComponent(producto.categoria);
+        location.reload();
+    } catch (errorSolicitud) {
+        console.error("Error al guardar la disponibilidad:", errorSolicitud);
+        error.textContent = "No se pudo conectar con el servidor.";
+        error.classList.remove("d-none");
+    } finally {
+        boton.disabled = false;
+    }
+}
+
+document.querySelectorAll("[data-disponibilidad-modo]").forEach((selector) => {
+    selector.addEventListener("change", () => {
+        const prefijo = selector.dataset.disponibilidadModo;
+        mostrarCamposLimitados(prefijo);
+        if (selector.value === "limitada") {
+            camposDisponibilidad(prefijo).cantidad.focus();
+        }
+    });
+});
+document.getElementById("formularioDisponibilidadProducto").addEventListener(
+    "submit",
+    guardarDisponibilidadProducto
+);
 
 
 // ---------- Inicio ----------

@@ -51,6 +51,33 @@
     <script
         src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
     ></script>
+    <script>
+    // "Ahora" y "hoy" del negocio (America/Bogota) según el servidor, no
+    // según el reloj o la zona del navegador. Devuelve un Date cuya hora
+    // "de pared" es la de Bogotá, como las fechas que guarda la app.
+    const RELOJ_NEGOCIO = {
+        ahora: "{{ ahora_negocio_iso }}",
+        cargado: Date.now()
+    };
+
+    function ahoraNegocioNavegador() {
+        const [fecha, hora = "00:00:00"] = RELOJ_NEGOCIO.ahora.split("T");
+        const [anio, mes, dia] = fecha.split("-").map(Number);
+        const [horas, minutos, segundos] = hora.split(":").map(Number);
+        const base = new Date(anio, mes - 1, dia, horas, minutos, segundos || 0);
+        return new Date(base.getTime() + (Date.now() - RELOJ_NEGOCIO.cargado));
+    }
+
+    // "AAAA-MM-DD" de hoy en el negocio.
+    function hoyNegocioIso() {
+        const ahora = ahoraNegocioNavegador();
+        return [
+            ahora.getFullYear(),
+            String(ahora.getMonth() + 1).padStart(2, "0"),
+            String(ahora.getDate()).padStart(2, "0")
+        ].join("-");
+    }
+    </script>
 
 </head>
 

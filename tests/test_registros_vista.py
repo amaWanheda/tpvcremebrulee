@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from app import app, db
+from hora_negocio import ahora_negocio
 from models import AjusteInventario, Compra, Inventario
 from tests.test_superadmin_crud import crear_usuario, iniciar_sesion
 
@@ -164,7 +165,7 @@ def sembrar_historial():
                         precio_compra=0, precio_unitario=3000)
     db.session.add(harina)
     db.session.flush()
-    ahora = datetime.now()
+    ahora = ahora_negocio()
     db.session.add_all([
         Compra(producto="Harina", cantidad=5, unidad="kg", precio=15000,
                usuario_id=admin.id, fecha=ahora - timedelta(minutes=3)),

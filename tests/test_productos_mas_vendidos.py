@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from app import app, db
+from hora_negocio import ahora_negocio
 from models import Cuenta, DetalleCuenta, Producto
 
 from tests.test_superadmin_crud import crear_usuario, iniciar_sesion
@@ -36,7 +37,7 @@ def registrar_cuenta(usuario, lineas, estado="confirmada", hace_dias=1):
         usuario_id=usuario.id,
         estado=estado,
         fecha_cierre=(
-            datetime.now() - timedelta(days=hace_dias)
+            ahora_negocio() - timedelta(days=hace_dias)
             if estado != "abierta"
             else None
         ),
@@ -94,6 +95,10 @@ def test_ordena_por_unidades_y_suma_varias_cuentas():
         "categoria": "Panes",
         "imagen_url": datos[0]["imagen_url"],
         "unidades": 6,
+        "ilimitado": True,
+        "cantidad_disponible": 0,
+        "reinicio_diario": False,
+        "agotado": False,
     }
     assert datos[0]["imagen_url"]
 

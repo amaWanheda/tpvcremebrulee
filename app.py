@@ -8,12 +8,13 @@ from functools import wraps
 from math import isfinite
 
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
-from sqlalchemy import case, func, inspect, literal, or_, text, union_all
+from sqlalchemy import and_, case, func, inspect, literal, or_, text, union_all, update
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.datastructures import FileStorage
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from hora_negocio import ZONA_HORARIA_NEGOCIO, ahora_negocio, hoy_negocio
 from almacenamiento_imagenes import (
     ErrorAlmacenamiento,
     ImagenNoValida,
@@ -33,6 +34,7 @@ from models import (
     EntradaFondo,
     Gasto,
     Inventario,
+    MovimientoDisponibilidad,
     MovimientoFondo,
     Producto,
     TransferenciaCuenta,
@@ -109,6 +111,15 @@ DENOMINACIONES_EFECTIVO = (
 MAXIMO_UNIDADES_DENOMINACION = 10000
 METODOS_VENTA_FONDO = ("Efectivo", "Transferencia", "Tarjeta")
 CENTAVOS = Decimal("0.01")
+
+# Disponibilidad de productos de la carta. El umbral se expone a las
+# plantillas (umbral_pocas_unidades) para que el frontend no lo repita.
+UMBRAL_POCAS_UNIDADES = 3
+MAXIMO_CANTIDAD_DISPONIBLE = 100000
+CAMPOS_DISPONIBILIDAD = ("ilimitado", "cantidad_disponible", "reinicio_diario")
+
+# "Ahora" y "hoy" vienen siempre de hora_negocio (America/Bogota), nunca de
+# la hora del servidor: ZONA_HORARIA_NEGOCIO, ahora_negocio y hoy_negocio.
 
 
 def obtener_json_dict():
@@ -780,7 +791,7 @@ def obtener_rango_fondo(parametros):
         fecha_inicio = None
         fecha_fin = None
     elif periodo == "ultimos_30_dias":
-        fecha_fin = date.today()
+        fecha_fin = hoy_negocio()
         fecha_inicio = fecha_fin - timedelta(days=29)
     elif periodo == "personalizado":
         valor_inicio = parametros.get("desde", type=str)
@@ -805,7 +816,7 @@ def obtener_rango_fondo(parametros):
                 "La fecha inicial no puede ser posterior a la fecha final"
             )
 
-        if fecha_fin > date.today():
+        if fecha_fin > hoy_negocio():
             raise ValueError(
                 "La fecha final no puede ser futura"
             )
@@ -976,7 +987,12 @@ def datos_usuario():
             session.get("rol") == "SuperAdmin",
 
         "is_admin":
-            session.get("rol") == "Administrador"
+            session.get("rol") == "Administrador",
+
+        "umbral_pocas_unidades": UMBRAL_POCAS_UNIDADES,
+
+        # El navegador decide "hoy" con la hora del negocio (no con la suya).
+        "ahora_negocio_iso": ahora_negocio().isoformat(timespec="seconds")
     }
 
 
@@ -1292,6 +1308,34 @@ with app.app_context():
     if "imagen_url" not in columnas_producto_imagen:
         db.session.execute(text(
             "ALTER TABLE producto ADD COLUMN imagen_url VARCHAR(500)"
+        ))
+        db.session.commit()
+
+    # Disponibilidad (ver migrations/2026_11_25_disponibilidad_productos.sql).
+    # La tabla movimiento_disponibilidad la crea db.create_all().
+    for columna, definicion in (
+        ("ilimitado", "BOOLEAN NOT NULL DEFAULT TRUE"),
+        (
+            "cantidad_disponible",
+            "INTEGER NOT NULL DEFAULT 0 "
+            "CONSTRAINT ck_producto_cantidad_disponible_no_negativa "
+            "CHECK (cantidad_disponible >= 0)"
+        ),
+        ("reinicio_diario", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("fecha_disponibilidad", "DATE")
+    ):
+        if columna not in columnas_producto_imagen:
+            db.session.execute(text(
+                f"ALTER TABLE producto ADD COLUMN {columna} {definicion}"
+            ))
+            db.session.commit()
+
+    if "fecha_reserva" not in {
+        columna["name"]
+        for columna in inspect(db.engine).get_columns("detalle_cuenta")
+    }:
+        db.session.execute(text(
+            "ALTER TABLE detalle_cuenta ADD COLUMN fecha_reserva DATE"
         ))
         db.session.commit()
 
@@ -1669,10 +1713,15 @@ def listar_productos():
             "mensaje": "Sesión no iniciada"
         }), 401
 
+    asegurar_disponibilidad_del_dia()
+    db.session.commit()
+
+    # Los agotados siguen apareciendo, al final de su categoría.
     lista = Producto.query.filter_by(
         activo=True
     ).order_by(
         Producto.categoria,
+        case((condicion_agotado(), 1), else_=0),
         Producto.nombre
     ).all()
 
@@ -1682,7 +1731,8 @@ def listar_productos():
             "nombre": producto.nombre,
             "precio": producto.precio,
             "categoria": producto.categoria,
-            "imagen_url": url_imagen_producto(producto)
+            "imagen_url": url_imagen_producto(producto),
+            **datos_disponibilidad(producto)
         }
 
         for producto in lista
@@ -1731,7 +1781,10 @@ def productos_mas_vendidos():
             "mensaje": "Sesión no iniciada"
         }), 401
 
-    desde = datetime.now() - timedelta(days=MAS_VENDIDOS_DIAS)
+    asegurar_disponibilidad_del_dia()
+    db.session.commit()
+
+    desde = ahora_negocio() - timedelta(days=MAS_VENDIDOS_DIAS)
     unidades = func.sum(DetalleCuenta.cantidad).label("unidades")
 
     filas = db.session.query(
@@ -1763,7 +1816,8 @@ def productos_mas_vendidos():
             "precio": producto.precio,
             "categoria": producto.categoria,
             "imagen_url": url_imagen_producto(producto),
-            "unidades": int(total or 0)
+            "unidades": int(total or 0),
+            **datos_disponibilidad(producto)
         }
 
         for producto, total in filas
@@ -1787,6 +1841,286 @@ def url_imagen_producto(producto):
     )
 
 
+# ---------- Disponibilidad de productos ----------
+
+def condicion_agotado():
+
+    return and_(
+        Producto.ilimitado.is_(False),
+        Producto.cantidad_disponible <= 0
+    )
+
+
+def producto_agotado(producto):
+
+    return not producto.ilimitado and (producto.cantidad_disponible or 0) <= 0
+
+
+def datos_disponibilidad(producto):
+    """Campos de disponibilidad para el frontend (cajero y carta)."""
+
+    return {
+        "ilimitado": bool(producto.ilimitado),
+        "cantidad_disponible": int(producto.cantidad_disponible or 0),
+        "reinicio_diario": bool(producto.reinicio_diario),
+        "agotado": producto_agotado(producto)
+    }
+
+
+def asegurar_disponibilidad_del_dia(producto=None):
+    """Reinicio diario sin tareas programadas (en Vercel no hay cron).
+
+    Con reinicio_diario, si la cantidad es de un día anterior a hoy (hora
+    local del negocio), pasa a 0 con fecha de hoy y se registra un
+    movimiento "reinicio_diario" sin usuario. Las unidades ya puestas en
+    cuentas abiertas no se tocan. Sin reinicio_diario no hace nada.
+
+    Con un producto, solo ese (sin consulta si no le toca reiniciarse).
+    Sin producto, todos en bloque: una consulta si no hay nada pendiente y,
+    si lo hay, una única actualización. No hace commit: va en la
+    transacción de quien la llama.
+    """
+
+    hoy = hoy_negocio()
+    condicion = and_(
+        Producto.reinicio_diario.is_(True),
+        Producto.ilimitado.is_(False),
+        Producto.fecha_disponibilidad < hoy
+    )
+    consulta = db.session.query(
+        Producto.id,
+        Producto.cantidad_disponible
+    ).filter(condicion)
+
+    if producto is not None:
+        if not (
+            producto.reinicio_diario
+            and not producto.ilimitado
+            and producto.fecha_disponibilidad is not None
+            and producto.fecha_disponibilidad < hoy
+        ):
+            return
+        consulta = consulta.filter(Producto.id == producto.id)
+
+    pendientes = dict(consulta.all())
+    if not pendientes:
+        return
+
+    # La condición se repite en el UPDATE: si otra petición ya lo reinició,
+    # no se reinicia ni se registra dos veces.
+    reiniciados = db.session.execute(
+        update(Producto)
+        .where(condicion, Producto.id.in_(list(pendientes)))
+        .values(cantidad_disponible=0, fecha_disponibilidad=hoy)
+        .returning(Producto.id)
+        .execution_options(synchronize_session=False)
+    ).scalars().all()
+
+    for producto_id in reiniciados:
+        db.session.add(MovimientoDisponibilidad(
+            producto_id=producto_id,
+            usuario_id=None,
+            tipo="reinicio_diario",
+            cantidad_anterior=pendientes[producto_id],
+            cantidad_nueva=0
+        ))
+    expirar_disponibilidad(reiniciados)
+
+
+def expirar_disponibilidad(producto_ids):
+    """Los productos ya cargados vuelven a leer su disponibilidad."""
+
+    ids = set(producto_ids)
+    for objeto in list(db.session.identity_map.values()):
+        if isinstance(objeto, Producto) and objeto.id in ids:
+            db.session.expire(
+                objeto,
+                ["ilimitado", "cantidad_disponible", "fecha_disponibilidad"]
+            )
+
+
+def reservar_unidades(producto, unidades):
+    """Descuenta unidades de un producto con cantidad, de forma atómica.
+
+    Un único UPDATE condicional: entre dos cajas que piden la última unidad
+    solo una afecta a la fila (igual en SQLite y PostgreSQL). Devuelve None
+    si se reservó (o el producto es ilimitado) y, si no alcanza, las
+    unidades que quedan. No hace commit.
+    """
+
+    if unidades <= 0 or producto.ilimitado:
+        return None
+
+    asegurar_disponibilidad_del_dia(producto)
+    resultado = db.session.execute(
+        update(Producto)
+        .where(
+            Producto.id == producto.id,
+            Producto.ilimitado.is_(False),
+            Producto.cantidad_disponible >= unidades
+        )
+        .values(cantidad_disponible=Producto.cantidad_disponible - unidades)
+        .execution_options(synchronize_session=False)
+    )
+    expirar_disponibilidad([producto.id])
+    if resultado.rowcount == 1 or producto.ilimitado:
+        return None
+    return max(int(producto.cantidad_disponible or 0), 0)
+
+
+def devolver_unidades(producto_id, unidades, fecha_reserva=None):
+    """Devuelve unidades al quitarlas de una cuenta (si no es ilimitado).
+
+    Con reinicio diario, lo reservado antes de hoy no se devuelve: lo de ese
+    día ya no existe. fecha_reserva es la de la última reserva de la línea;
+    NULL (líneas antiguas) cuenta como de hoy.
+    """
+
+    if unidades <= 0 or producto_id is None:
+        return
+    producto = db.session.get(Producto, producto_id)
+    if not producto or producto.ilimitado:
+        return
+    if (
+        producto.reinicio_diario
+        and fecha_reserva is not None
+        and fecha_reserva < hoy_negocio()
+    ):
+        return
+    asegurar_disponibilidad_del_dia(producto)
+    db.session.execute(
+        update(Producto)
+        .where(Producto.id == producto.id, Producto.ilimitado.is_(False))
+        .values(cantidad_disponible=Producto.cantidad_disponible + unidades)
+        .execution_options(synchronize_session=False)
+    )
+    expirar_disponibilidad([producto.id])
+
+
+def respuesta_sin_unidades(producto, quedan):
+    """409 sin tocar la cuenta: "Solo quedan X de ..." o "... está agotado"."""
+
+    nombre, producto_id = producto.nombre, producto.id
+    db.session.rollback()
+    return jsonify({
+        "ok": False,
+        "mensaje": (
+            f"{nombre} está agotado"
+            if quedan <= 0
+            else f"Solo quedan {quedan} de {nombre}"
+        ),
+        "producto_id": producto_id,
+        "cantidad_disponible": quedan,
+        "agotado": quedan <= 0
+    }), 409
+
+
+def leer_booleano(valor):
+
+    if isinstance(valor, bool):
+        return valor
+    if isinstance(valor, str) and valor.strip().lower() in ("true", "false"):
+        return valor.strip().lower() == "true"
+    return None
+
+
+def parsear_disponibilidad(data, producto=None):
+    """Lee ilimitado / cantidad_disponible / reinicio_diario.
+
+    Devuelve (valores, mensaje_error); valores es None si la petición no
+    trae ningún campo de disponibilidad. Los campos que faltan conservan el
+    valor actual del producto, salvo la cantidad al pasar de "Ilimitado" a
+    "Cantidad limitada", que es obligatoria.
+    """
+
+    if not any(campo in data for campo in CAMPOS_DISPONIBILIDAD):
+        return None, None
+
+    actual_ilimitado = producto.ilimitado if producto is not None else True
+    ilimitado = actual_ilimitado
+    if "ilimitado" in data:
+        ilimitado = leer_booleano(data["ilimitado"])
+        if ilimitado is None:
+            return None, "La disponibilidad no es válida"
+
+    if ilimitado:
+        return {
+            "ilimitado": True,
+            "cantidad_disponible": 0,
+            "reinicio_diario": False
+        }, None
+
+    if "cantidad_disponible" in data:
+        valor = data["cantidad_disponible"]
+        if isinstance(valor, str) and valor.strip().isdigit():
+            valor = int(valor.strip())
+        if (
+            isinstance(valor, bool)
+            or not isinstance(valor, int)
+            or valor < 0
+            or valor > MAXIMO_CANTIDAD_DISPONIBLE
+        ):
+            return None, (
+                "La cantidad disponible debe ser un número entero entre 0 y "
+                f"{MAXIMO_CANTIDAD_DISPONIBLE}"
+            )
+        cantidad = valor
+    elif actual_ilimitado:
+        return None, "Indica la cantidad disponible ahora"
+    else:
+        cantidad = producto.cantidad_disponible
+
+    reinicio = producto.reinicio_diario if producto is not None else False
+    if "reinicio_diario" in data:
+        reinicio = leer_booleano(data["reinicio_diario"])
+        if reinicio is None:
+            return None, "El reinicio diario no es válido"
+
+    return {
+        "ilimitado": False,
+        "cantidad_disponible": cantidad,
+        "reinicio_diario": bool(reinicio)
+    }, None
+
+
+def aplicar_disponibilidad(producto, valores, es_nuevo=False):
+    """Guarda la configuración y registra "fijar" o "cambio_modo".
+
+    La cantidad que fija el admin es lo que queda disponible desde ese
+    momento: las unidades en cuentas abiertas no se tocan. Llamar antes a
+    asegurar_disponibilidad_del_dia(producto). No hace commit.
+    """
+
+    anterior_ilimitado = True if es_nuevo else bool(producto.ilimitado)
+    anterior_cantidad = 0 if es_nuevo else int(producto.cantidad_disponible or 0)
+
+    if es_nuevo:
+        tipo = None if valores["ilimitado"] else "fijar"
+    elif valores["ilimitado"] != anterior_ilimitado:
+        tipo = "cambio_modo"
+    elif valores["cantidad_disponible"] != anterior_cantidad:
+        tipo = "fijar"
+    else:
+        tipo = None
+
+    producto.ilimitado = valores["ilimitado"]
+    producto.cantidad_disponible = valores["cantidad_disponible"]
+    producto.reinicio_diario = valores["reinicio_diario"]
+    # La cantidad guardada corresponde a hoy (así el reinicio diario no la
+    # borra al activarlo sobre una fecha antigua).
+    producto.fecha_disponibilidad = hoy_negocio()
+
+    if tipo:
+        db.session.add(MovimientoDisponibilidad(
+            producto_id=producto.id,
+            usuario_id=session["usuario_id"],
+            tipo=tipo,
+            cantidad_anterior=anterior_cantidad,
+            cantidad_nueva=producto.cantidad_disponible
+        ))
+    return tipo
+
+
 def datos_solicitud_producto():
     """Lee los datos de producto desde multipart/form-data o JSON.
 
@@ -1802,6 +2136,8 @@ def datos_solicitud_producto():
         valor = data["activo"].strip().lower()
         if valor in ("true", "false"):
             data["activo"] = valor == "true"
+    # ilimitado / reinicio_diario / cantidad_disponible se validan en
+    # parsear_disponibilidad (acepta "true"/"false" y enteros en texto).
     imagen = request.files.get("imagen")
     if imagen is not None and imagen.filename:
         data["imagen"] = imagen
@@ -1913,6 +2249,13 @@ def crear_producto():
             "mensaje": "Escribe una categoría de hasta 50 caracteres"
         }), 400
 
+    disponibilidad, error_disponibilidad = parsear_disponibilidad(data)
+    if error_disponibilidad:
+        return jsonify({
+            "ok": False,
+            "mensaje": error_disponibilidad
+        }), 400
+
     archivo = data.get("imagen")
     if not isinstance(archivo, FileStorage):
         return jsonify({
@@ -1928,7 +2271,10 @@ def crear_producto():
         nombre=nombre,
         precio=precio,
         categoria=categoria,
-        imagen_url=imagen_url
+        imagen_url=imagen_url,
+        ilimitado=True,
+        cantidad_disponible=0,
+        reinicio_diario=False
     )
 
     db.session.add(
@@ -1937,13 +2283,15 @@ def crear_producto():
 
     try:
         db.session.flush()
+        if disponibilidad:
+            aplicar_disponibilidad(producto, disponibilidad, es_nuevo=True)
         registrar_auditoria(
             "producto",
             producto.id,
             "crear",
             nuevos=snapshot_modelo(
                 producto,
-                CAMPOS_AUDITORIA_PRODUCTO
+                CAMPOS_AUDITORIA_PRODUCTO + CAMPOS_DISPONIBILIDAD
             )
         )
         db.session.commit()
@@ -2357,6 +2705,9 @@ def pantalla_productos():
             "/dashboard"
         )
 
+    asegurar_disponibilidad_del_dia()
+    db.session.commit()
+
     # Activos primero; dentro de cada grupo, por nombre.
     productos = Producto.query.order_by(
         Producto.categoria,
@@ -2381,7 +2732,8 @@ def pantalla_productos():
                 "precio": producto.precio,
                 "activo": bool(producto.activo),
                 "imagen_url": url_imagen_producto(producto),
-                "tiene_historial": producto.id in con_historial
+                "tiene_historial": producto.id in con_historial,
+                **datos_disponibilidad(producto)
             }
             for producto in productos
         ]
@@ -2470,9 +2822,23 @@ def editar_producto(producto_id):
             "mensaje": "La imagen debe subirse como archivo"
         }), 400
 
+    asegurar_disponibilidad_del_dia(producto)
+    disponibilidad, error_disponibilidad = parsear_disponibilidad(
+        data,
+        producto
+    )
+    if error_disponibilidad:
+        return jsonify({
+            "ok": False,
+            "mensaje": error_disponibilidad
+        }), 400
+
+    campos_auditoria = CAMPOS_AUDITORIA_PRODUCTO + (
+        CAMPOS_DISPONIBILIDAD if disponibilidad else ()
+    )
     anterior = snapshot_modelo(
         producto,
-        CAMPOS_AUDITORIA_PRODUCTO
+        campos_auditoria
     )
     if "nombre" in data:
         nombre = data["nombre"]
@@ -2534,11 +2900,15 @@ def editar_producto(producto_id):
             return error
         producto.imagen_url = imagen_nueva_url
 
+    if disponibilidad:
+        aplicar_disponibilidad(producto, disponibilidad)
+
     nuevos = snapshot_modelo(
         producto,
-        CAMPOS_AUDITORIA_PRODUCTO
+        campos_auditoria
     )
     if anterior == nuevos:
+        db.session.rollback()
         return jsonify({
             "ok": False,
             "mensaje": "No hay cambios para guardar"
@@ -2573,6 +2943,75 @@ def editar_producto(producto_id):
         "producto": {
             "id": producto.id,
             **nuevos
+        }
+    })
+
+
+@app.route(
+    "/api/productos/<int:producto_id>/disponibilidad",
+    methods=["PATCH"]
+)
+@roles_required("SuperAdmin", "Administrador")
+def configurar_disponibilidad_producto(producto_id):
+    """Ilimitado o cantidad limitada (con o sin reinicio diario)."""
+
+    producto = db.session.get(Producto, producto_id)
+    if not producto:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Producto no encontrado"
+        }), 404
+
+    data = obtener_json_dict()
+    if data is None or set(data) - set(CAMPOS_DISPONIBILIDAD):
+        return jsonify({
+            "ok": False,
+            "mensaje": "Los datos de disponibilidad no son válidos"
+        }), 400
+
+    asegurar_disponibilidad_del_dia(producto)
+    valores, error = parsear_disponibilidad(data, producto)
+    if error or valores is None:
+        db.session.rollback()
+        return jsonify({
+            "ok": False,
+            "mensaje": error or "Los datos de disponibilidad no son válidos"
+        }), 400
+
+    campos = ("nombre",) + CAMPOS_DISPONIBILIDAD
+    anterior = snapshot_modelo(producto, campos)
+    aplicar_disponibilidad(producto, valores)
+    nuevos = snapshot_modelo(producto, campos)
+    if anterior == nuevos:
+        db.session.rollback()
+        return jsonify({
+            "ok": False,
+            "mensaje": "No hay cambios para guardar"
+        }), 400
+
+    try:
+        registrar_auditoria(
+            "producto",
+            producto.id,
+            "editar",
+            anteriores=anterior,
+            nuevos=nuevos
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo guardar la disponibilidad")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo guardar la disponibilidad"
+        }), 500
+
+    return jsonify({
+        "ok": True,
+        "mensaje": "Disponibilidad actualizada",
+        "producto": {
+            "id": producto.id,
+            **datos_disponibilidad(producto)
         }
     })
 
@@ -2953,7 +3392,7 @@ def cerrar_caja():
     caja.cierre_tarjeta = cierre_tarjeta
     caja.cierre_desglose_efectivo = desglose_efectivo
     caja.diferencia = diferencia
-    caja.fecha_cierre = datetime.now()
+    caja.fecha_cierre = ahora_negocio()
     caja.abierta = False
 
     db.session.commit()
@@ -5348,7 +5787,7 @@ def anular_cobro_cuenta(cuenta_id):
             "pago_tarjeta": cuenta.pago_tarjeta
         }
 
-        ahora = datetime.now()
+        ahora = ahora_negocio()
         cuenta.estado = "anulada"
         cuenta.fecha_anulacion = ahora
         cuenta.anulada_por_id = session["usuario_id"]
@@ -5737,7 +6176,7 @@ def api_arqueo_diario():
             "mensaje": "La fecha inicial no puede ser posterior a la fecha final"
         }), 400
 
-    hoy = date.today()
+    hoy = hoy_negocio()
     if fecha_fin > hoy:
         return jsonify({
             "ok": False,
@@ -5937,12 +6376,23 @@ def listar_cuentas():
             "mensaje": "Sesión no iniciada"
         }), 401
 
+    asegurar_disponibilidad_del_dia()
+    db.session.commit()
+
     cuentas = Cuenta.query.filter_by(
         usuario_id=session["usuario_id"],
         estado="abierta"
     ).order_by(
         Cuenta.fecha_creacion
     ).all()
+
+    # Productos sin unidades (para desactivar el + de sus líneas).
+    agotados = {
+        fila[0]
+        for fila in db.session.query(Producto.id).filter(
+            condicion_agotado()
+        )
+    }
 
     resultado = []
 
@@ -5972,7 +6422,9 @@ def listar_cuentas():
                 "cantidad": detalle.cantidad,
                 "subtotal":
                     detalle.precio_unitario *
-                    detalle.cantidad
+                    detalle.cantidad,
+                "producto_id": detalle.producto_id,
+                "sin_unidades": detalle.producto_id in agotados
             }
             for detalle in detalles
         ]
@@ -6248,7 +6700,7 @@ def aceptar_transferencia_cuenta(transferencia_id):
     cuenta.caja_id = caja.id
     cuenta.estado = "abierta"
     transferencia.estado = "aceptada"
-    transferencia.fecha_respuesta = datetime.now()
+    transferencia.fecha_respuesta = ahora_negocio()
     db.session.commit()
 
     return jsonify({
@@ -6441,18 +6893,24 @@ def agregar_producto_cuenta(cuenta_id):
         producto_id=producto.id
     ).first()
 
+    if detalle and detalle.cantidad >= MAXIMO_UNIDADES_LINEA_CUENTA:
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "No se pueden agregar más de "
+                f"{MAXIMO_UNIDADES_LINEA_CUENTA} unidades del mismo producto"
+            )
+        }), 400
+
+    # Reserva la unidad en la misma transacción que el cambio de la cuenta.
+    quedan = reservar_unidades(producto, 1)
+    if quedan is not None:
+        return respuesta_sin_unidades(producto, quedan)
+
     if detalle:
 
-        if detalle.cantidad >= MAXIMO_UNIDADES_LINEA_CUENTA:
-            return jsonify({
-                "ok": False,
-                "mensaje": (
-                    "No se pueden agregar más de "
-                    f"{MAXIMO_UNIDADES_LINEA_CUENTA} unidades del mismo producto"
-                )
-            }), 400
-
         detalle.cantidad += 1
+        detalle.fecha_reserva = hoy_negocio()
 
     else:
 
@@ -6461,7 +6919,8 @@ def agregar_producto_cuenta(cuenta_id):
             producto_id=producto.id,
             producto_nombre=producto.nombre,
             precio_unitario=producto.precio,
-            cantidad=1
+            cantidad=1,
+            fecha_reserva=hoy_negocio()
         )
 
         db.session.add(detalle)
@@ -6540,6 +6999,27 @@ def cambiar_cantidad_cuenta(
             )
         }), 400
 
+    nueva_cantidad = max(cantidad, 0)
+    diferencia = nueva_cantidad - detalle.cantidad
+
+    if diferencia > 0:
+        producto = (
+            db.session.get(Producto, detalle.producto_id)
+            if detalle.producto_id is not None
+            else None
+        )
+        if producto:
+            quedan = reservar_unidades(producto, diferencia)
+            if quedan is not None:
+                return respuesta_sin_unidades(producto, quedan)
+        detalle.fecha_reserva = hoy_negocio()
+    elif diferencia < 0:
+        devolver_unidades(
+            detalle.producto_id,
+            -diferencia,
+            detalle.fecha_reserva
+        )
+
     if cantidad <= 0:
 
         db.session.delete(detalle)
@@ -6594,6 +7074,11 @@ def eliminar_producto_cuenta(
             "mensaje": "Producto no encontrado"
         }), 404
 
+    devolver_unidades(
+        detalle.producto_id,
+        detalle.cantidad,
+        detalle.fecha_reserva
+    )
     db.session.delete(detalle)
     db.session.commit()
 
@@ -6644,10 +7129,15 @@ def cancelar_cuenta(cuenta_id):
 
     for detalle in detalles:
 
+        devolver_unidades(
+            detalle.producto_id,
+            detalle.cantidad,
+            detalle.fecha_reserva
+        )
         db.session.delete(detalle)
 
     cuenta.estado = "cancelada"
-    cuenta.fecha_cierre = datetime.now()
+    cuenta.fecha_cierre = ahora_negocio()
 
     db.session.commit()
 
@@ -6869,7 +7359,7 @@ def confirmar_cuenta(cuenta_id):
             db.session.add(venta)
 
     cuenta.estado = "confirmada"
-    cuenta.fecha_cierre = datetime.now()
+    cuenta.fecha_cierre = ahora_negocio()
     cuenta.caja_id = caja.id
     cuenta.metodo_pago = metodo_pago
     cuenta.pago_efectivo = importes_pago["pago_efectivo"]
@@ -7775,7 +8265,7 @@ def resumen_fondo():
         )
         saldos_al_cierre = (
             saldos_actuales
-            if fecha_fin == date.today()
+            if fecha_fin == hoy_negocio()
             else componentes_fondo(hasta_exclusivo=hasta_exclusivo)
         )
 

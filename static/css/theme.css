@@ -1657,6 +1657,98 @@ textarea.form-control {
     animation: aviso-producto-entrada .18s ease-out;
 }
 
+/* "Solo quedan 2 de…" / "… está agotado": mismo sitio, en ámbar. */
+.aviso-producto-anadido.visible.aviso-error {
+    background: #fff3cd;
+    color: #6b4500;
+}
+
+/* ---------- Disponibilidad (Caja y Carta) ---------- */
+
+/* Imagen de la tarjeta con sus etiquetas encima ("Desactivado",
+   "Quedan N", "Agotado"). */
+.producto-tarjeta-marco {
+    position: relative;
+    display: block;
+}
+
+.disponibilidad-etiqueta {
+    display: inline-block;
+    padding: 1px 7px;
+    border: 1px solid rgba(103, 8, 25, .18);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--brand-ink);
+    font-size: .7rem;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.producto-tarjeta-marco > .disponibilidad-etiqueta {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
+}
+
+.disponibilidad-pocas {
+    border-color: #e0a100;
+    background: #ffe08a;
+    color: #5c3b00;
+}
+
+.disponibilidad-agotado {
+    border-color: #495057;
+    background: #495057;
+    color: #fff;
+}
+
+/* Agotado: sigue a la vista (al final de su categoría), en gris y sin
+   reaccionar al toque. */
+.producto-tarjeta.producto-tarjeta-agotada {
+    border-color: rgba(0, 0, 0, .1);
+    background: #f1f1f1;
+    cursor: not-allowed;
+}
+
+.producto-tarjeta-agotada .producto-tarjeta-imagen {
+    filter: grayscale(1);
+    opacity: .5;
+}
+
+.producto-tarjeta-agotada .producto-tarjeta-nombre,
+.producto-tarjeta-agotada .producto-tarjeta-precio {
+    color: #6c757d;
+}
+
+.producto-tarjeta.producto-tarjeta-agotada:hover,
+.producto-tarjeta.producto-tarjeta-agotada:active {
+    border-color: rgba(0, 0, 0, .1);
+    box-shadow: none;
+    transform: none;
+}
+
+/* Campos "Disponibilidad" del formulario de producto. */
+.disponibilidad-campos {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.disponibilidad-limitada {
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: var(--brand-radius-sm);
+    background: var(--brand-gold-soft);
+}
+
+.disponibilidad-limitada[hidden] {
+    display: none;
+}
+
 @keyframes aviso-producto-entrada {
     from {
         opacity: .2;
@@ -1805,11 +1897,6 @@ textarea.form-control {
 }
 
 /* Producto: imagen 4:3 completa (sin el tope de altura de la Caja). */
-.carta-producto-marco {
-    position: relative;
-    display: block;
-}
-
 .carta-producto-tarjeta .producto-tarjeta-imagen {
     max-height: none;
 }

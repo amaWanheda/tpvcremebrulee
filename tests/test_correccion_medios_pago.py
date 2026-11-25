@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app import app, db
+from hora_negocio import ahora_negocio, hoy_negocio
 from models import Auditoria, Caja, ConciliacionFondo, Cuenta, DetalleCuenta, Venta
 
 from tests.test_anulacion_cobros import (
@@ -266,7 +267,7 @@ def registrar_conciliacion(usuario, fecha):
 
 def test_se_bloquea_si_el_periodo_esta_conciliado(escenario):
     admin = crear_usuario("Administrador")
-    registrar_conciliacion(admin, datetime.now() + timedelta(seconds=1))
+    registrar_conciliacion(admin, ahora_negocio() + timedelta(seconds=1))
 
     respuesta = corregir(cliente_de(admin), escenario["cuenta_efectivo_id"], transferencia=8000)
 
@@ -277,7 +278,7 @@ def test_se_bloquea_si_el_periodo_esta_conciliado(escenario):
 
 def test_la_anulacion_tambien_se_bloquea_si_el_periodo_esta_conciliado(escenario):
     admin = crear_usuario("Administrador")
-    registrar_conciliacion(admin, datetime.now() + timedelta(seconds=1))
+    registrar_conciliacion(admin, ahora_negocio() + timedelta(seconds=1))
 
     respuesta = anular(cliente_de(admin), escenario["cuenta_efectivo_id"])
 
@@ -302,7 +303,7 @@ def test_tras_corregir_cambian_los_totales_por_metodo(escenario):
     admin = crear_usuario("Administrador")
     cliente = cliente_de(admin)
     caja_id = escenario["caja_id"]
-    hoy = date.today().isoformat()
+    hoy = hoy_negocio().isoformat()
 
     def detalle():
         return cliente.get(f"/api/supervision/cajas/{caja_id}/detalle").get_json()

@@ -224,6 +224,14 @@ function renderizarCuenta(cuenta) {
         if (item.cantidad >= MAXIMO_UNIDADES_LINEA) {
             sumar.disabled = true;
             sumar.title = `Máximo ${MAXIMO_UNIDADES_LINEA} unidades por producto`;
+        } else if (item.sin_unidades) {
+            // El producto tiene cantidad limitada y ya no quedan unidades.
+            sumar.disabled = true;
+            sumar.title = `No quedan unidades de ${item.nombre}`;
+            sumar.setAttribute(
+                "aria-label",
+                `Añadir una unidad: ${item.nombre} está agotado`
+            );
         }
         sumar.addEventListener("click", () =>
             cambiarCantidadCuenta(
@@ -643,6 +651,8 @@ function crearBotonNota(texto, etiqueta) {
     return boton;
 }
 
+// Devuelve {ok, sinUnidades, resultado}. Un 409 (no quedan unidades) no
+// abre el aviso bloqueante: lo muestra el selector en su franja.
 async function agregarProductoACuenta(
     cuentaId,
     productoId
@@ -668,7 +678,12 @@ async function agregarProductoACuenta(
     );
 
     const resultado =
-        await response.json();
+        await response.json().catch(() => ({}));
+
+    if (response.status === 409) {
+        await cargarCuentas();
+        return { ok: false, sinUnidades: true, resultado };
+    }
 
     if (
         !response.ok ||
@@ -689,11 +704,11 @@ async function agregarProductoACuenta(
             textoBoton: "Entendido"
         });
 
-        return false;
+        return { ok: false, sinUnidades: false, resultado };
     }
 
     await cargarCuentas();
-    return true;
+    return { ok: true, sinUnidades: false, resultado };
 }
 
 // ---------- Selector de productos de la cuenta ----------
@@ -870,10 +885,19 @@ function cantidadProductoEnCuenta(nombreProducto) {
 // en lugar de apilarse. Al vaciarse vuelve la indicación por defecto.
 function mostrarAvisoProductoAnadido(producto) {
 
-    const aviso = document.getElementById("avisoProductoAnadido");
     const cantidad = cantidadProductoEnCuenta(producto.nombre);
-    aviso.textContent = `✓ ${producto.nombre} añadido` +
-        (cantidad ? ` · ${cantidad} en la cuenta` : "");
+    mostrarAvisoSelector(
+        `✓ ${producto.nombre} añadido` +
+        (cantidad ? ` · ${cantidad} en la cuenta` : "")
+    );
+}
+
+// tipo "exito" (verde) o "error" ("Solo quedan 2 de...", "... está agotado").
+function mostrarAvisoSelector(texto, tipo = "exito") {
+
+    const aviso = document.getElementById("avisoProductoAnadido");
+    aviso.textContent = texto;
+    aviso.classList.toggle("aviso-error", tipo === "error");
     aviso.classList.remove("visible");
     // Reinicia la animación en toques seguidos.
     void aviso.offsetWidth;
@@ -890,24 +914,110 @@ function ocultarAvisoProductoAnadido() {
 
     window.clearTimeout(temporizadorAvisoProducto);
     const aviso = document.getElementById("avisoProductoAnadido");
-    aviso.classList.remove("visible");
+    aviso.classList.remove("visible", "aviso-error");
     aviso.textContent = "";
 }
 
 // Añade el producto igual desde categorías, búsqueda o más vendidos.
 // Solo se desactiva la tarjeta pulsada, para evitar un doble añadido.
 async function anadirProductoDesdeSelector(boton, producto) {
+    // Agotado: la tarjeta sigue visible pero no se puede pulsar.
+    if (boton.getAttribute("aria-disabled") === "true") {
+        return;
+    }
     boton.disabled = true;
     try {
-        const anadido = await agregarProductoACuenta(
+        const respuesta = await agregarProductoACuenta(
             cuentaSeleccionadaParaProductos,
             producto.id
         );
-        if (anadido) {
+        if (respuesta.ok) {
             mostrarAvisoProductoAnadido(producto);
+        } else if (respuesta.sinUnidades) {
+            const datos = respuesta.resultado || {};
+            mostrarAvisoSelector(
+                datos.mensaje || `No quedan unidades de ${producto.nombre}`,
+                "error"
+            );
+            // La etiqueta cambia ya, sin esperar a la recarga.
+            actualizarDisponibilidadProductoSelector({
+                ...producto,
+                ilimitado: false,
+                cantidad_disponible: Number(datos.cantidad_disponible) || 0,
+                agotado: Boolean(datos.agotado)
+            });
         }
     } finally {
         boton.disabled = false;
+    }
+    // Tras cada añadido se recargan las cantidades (otra caja pudo vender).
+    await recargarDisponibilidadSelector();
+}
+
+// Etiqueta "Quedan N" / "Agotado", estado y aria-label de una tarjeta.
+function aplicarDisponibilidadTarjeta(boton, producto) {
+    const marco = boton.querySelector(".producto-tarjeta-marco");
+    marco.querySelector(".disponibilidad-etiqueta")?.remove();
+    const etiqueta = crearEtiquetaDisponibilidad(producto);
+    if (etiqueta) {
+        marco.appendChild(etiqueta);
+    }
+
+    const estado = estadoDisponibilidad(producto);
+    const agotado = estado?.tipo === "agotado";
+    boton.classList.toggle("producto-tarjeta-agotada", agotado);
+    if (agotado) {
+        boton.setAttribute("aria-disabled", "true");
+    } else {
+        boton.removeAttribute("aria-disabled");
+    }
+
+    const mostrarCategoria = boton.dataset.mostrarCategoria === "true";
+    const categoria = mostrarCategoria && producto.categoria
+        ? ` (${producto.categoria})`
+        : "";
+    boton.setAttribute(
+        "aria-label",
+        agotado
+            ? `${producto.nombre}${categoria}: agotado`
+            : `Añadir ${producto.nombre}${categoria} a la cuenta por ` +
+              formato(producto.precio) +
+              (estado ? `. ${estado.texto}` : "")
+    );
+}
+
+// Actualiza la disponibilidad de un producto en todas sus tarjetas del
+// selector (categoría, búsqueda y más vendidos) sin volver a pintarlas.
+function actualizarDisponibilidadProductoSelector(producto) {
+    const campos = {
+        ilimitado: producto.ilimitado,
+        cantidad_disponible: producto.cantidad_disponible,
+        agotado: producto.agotado
+    };
+    productosDisponibles = productosDisponibles.map((p) =>
+        p.id === producto.id ? { ...p, ...campos } : p
+    );
+    masVendidosCuenta = masVendidosCuenta.map((p) =>
+        p.id === producto.id ? { ...p, ...campos } : p
+    );
+    document.querySelectorAll(
+        `#modalProductosCuenta .producto-tarjeta[data-producto-id="${producto.id}"]`
+    ).forEach((boton) => {
+        aplicarDisponibilidadTarjeta(boton, { ...producto, ...campos });
+    });
+}
+
+async function recargarDisponibilidadSelector() {
+    try {
+        const response = await fetch("/api/productos");
+        const productos = await response.json();
+        if (!response.ok || !Array.isArray(productos)) {
+            return;
+        }
+        productosDisponibles = productos;
+        productos.forEach(actualizarDisponibilidadProductoSelector);
+    } catch (error) {
+        console.error("No se pudo recargar la disponibilidad:", error);
     }
 }
 
@@ -916,6 +1026,11 @@ function crearBotonProductoCuenta(producto, mostrarCategoria = false) {
     const boton = document.createElement("button");
     boton.type = "button";
     boton.className = "producto-tarjeta";
+    boton.dataset.productoId = producto.id;
+    boton.dataset.mostrarCategoria = String(mostrarCategoria);
+
+    const marco = document.createElement("span");
+    marco.className = "producto-tarjeta-marco";
 
     const imagen = document.createElement("img");
     imagen.className = "producto-tarjeta-imagen";
@@ -954,15 +1069,9 @@ function crearBotonProductoCuenta(producto, mostrarCategoria = false) {
 
     informacion.append(nombre, pie);
 
-    boton.setAttribute(
-        "aria-label",
-        `Añadir ${producto.nombre}` +
-        (mostrarCategoria && producto.categoria
-            ? ` (${producto.categoria})`
-            : "") +
-        ` a la cuenta por ${formato(producto.precio)}`
-    );
-    boton.append(imagen, informacion);
+    marco.appendChild(imagen);
+    boton.append(marco, informacion);
+    aplicarDisponibilidadTarjeta(boton, producto);
     boton.addEventListener("click", () =>
         anadirProductoDesdeSelector(boton, producto)
     );
@@ -1044,7 +1153,10 @@ function aplicarBusquedaProductosCuenta() {
             .filter((producto) =>
                 coincideBusquedaProducto(producto.nombre, consulta)
             )
-            .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+            .sort((a, b) =>
+                Number(Boolean(a.agotado)) - Number(Boolean(b.agotado)) ||
+                a.nombre.localeCompare(b.nombre, "es")
+            );
 
         if (!productosCuentaCargados) {
             resultados.replaceChildren(
@@ -1250,13 +1362,19 @@ async function cambiarCantidadCuenta(
     ) {
 
         await mostrarAviso({
-            tipo: "error",
-            titulo: "Se produjo un error",
+            tipo: response.status === 409 ? "advertencia" : "error",
+            titulo: response.status === 409
+                ? "No quedan unidades"
+                : "Se produjo un error",
             mensaje: resultado.mensaje ||
             "No se pudo cambiar la cantidad",
             textoBoton: "Entendido"
         });
 
+        // Sin unidades: la tarjeta se refresca y su + queda desactivado.
+        if (response.status === 409) {
+            await cargarCuentas();
+        }
         return;
     }
 

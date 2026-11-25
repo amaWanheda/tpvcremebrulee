@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app import app, db, rellenar_cuenta_id_ventas
+from hora_negocio import hoy_negocio
 from models import Auditoria, Caja, Cuenta, DetalleCuenta, Producto, Venta
 
 from tests.test_superadmin_crud import crear_usuario, iniciar_sesion
@@ -183,7 +184,7 @@ def test_tras_anular_los_totales_de_caja_arqueo_y_fondo_la_excluyen(escenario):
     admin = crear_usuario("Administrador")
     cliente = cliente_de(admin)
     caja_id = escenario["caja_id"]
-    hoy = date.today().isoformat()
+    hoy = hoy_negocio().isoformat()
 
     def detalle():
         return cliente.get(

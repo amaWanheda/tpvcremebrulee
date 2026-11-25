@@ -128,7 +128,10 @@ const ETIQUETAS_CAMPO_AUDITORIA = {
     password: "Contraseña",
     desglose_efectivo: "Desglose de efectivo",
     apertura: "Apertura",
-    cierre_real: "Cierre contado"
+    cierre_real: "Cierre contado",
+    ilimitado: "Disponibilidad ilimitada",
+    cantidad_disponible: "Cantidad disponible",
+    reinicio_diario: "Empieza en 0 cada día"
 };
 
 const CAMPOS_DINERO_AUDITORIA =
@@ -180,7 +183,8 @@ function fechaCompletaAuditoria(texto) {
 
 
 // "hace 2 h" si es de hoy; si no, fecha corta ("24 nov 2026").
-function fechaRelativaAuditoria(texto, ahora = new Date()) {
+// "Hoy" es el día del negocio (servidor), no el del navegador.
+function fechaRelativaAuditoria(texto, ahora = ahoraNegocioNavegador()) {
     const fecha = fechaLocalAuditoria(texto);
     if (!fecha) {
         return String(texto ?? "");
@@ -523,7 +527,7 @@ function crearTarjetaAuditoria(registro, cambios, ahora) {
 function renderizarAuditoria(registros) {
     const tabla = document.getElementById("tablaAuditoria");
     const tarjetas = document.getElementById("tarjetasAuditoria");
-    const ahora = new Date();
+    const ahora = ahoraNegocioNavegador();
     const filas = [];
     const elementos = [];
 

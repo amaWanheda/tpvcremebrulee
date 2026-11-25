@@ -2635,16 +2635,6 @@ document.getElementById(
 );
 
 
-function fechaLocalArqueo(fecha) {
-
-    return [
-        fecha.getFullYear(),
-        String(fecha.getMonth() + 1).padStart(2, "0"),
-        String(fecha.getDate()).padStart(2, "0")
-    ].join("-");
-}
-
-
 function mostrarErrorArqueo(mensaje) {
 
     const error = document.getElementById("errorArqueo");
@@ -2879,7 +2869,8 @@ async function consultarArqueoDiario() {
 
 function configurarArqueoDiario() {
 
-    const hoy = fechaLocalArqueo(new Date());
+    // Hoy del negocio (servidor): el backend rechaza fechas futuras con él.
+    const hoy = hoyNegocioIso();
     const fecha = document.getElementById("fechaArqueo");
     const desde = document.getElementById("desdeArqueo");
     const hasta = document.getElementById("hastaArqueo");
