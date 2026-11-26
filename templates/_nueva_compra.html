@@ -1,0 +1,139 @@
+{# Formulario "Nueva compra" (inventario). Lógica en static/js/compras.js;
+   los límites y el umbral del comprobante llegan desde app.py. #}
+<div
+    class="modal fade modal-compra"
+    id="modalNuevaCompra"
+    tabindex="-1"
+    aria-labelledby="modalNuevaCompraTitulo"
+    aria-hidden="true"
+    data-bs-backdrop="static"
+>
+    <div class="modal-dialog modal-lg modal-fullscreen-md-down modal-dialog-scrollable">
+        <form class="modal-content" id="formularioNuevaCompra" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modalNuevaCompraTitulo">🧾 Nueva compra</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+
+            <div class="modal-body">
+                <div id="errorNuevaCompra" class="alert alert-danger" role="alert" tabindex="-1" hidden></div>
+
+                <fieldset class="compra-seccion">
+                    <legend class="compra-seccion-titulo">Factura</legend>
+                    <div class="compra-cabecera">
+                        <div>
+                            <label for="compraFecha" class="form-label">Fecha</label>
+                            <input type="date" id="compraFecha" class="form-control" required>
+                        </div>
+                        <div>
+                            <span class="form-label d-block" id="compraMetodoEtiqueta">Pagada desde</span>
+                            <div class="btn-group w-100 compra-metodo" role="radiogroup" aria-labelledby="compraMetodoEtiqueta">
+                                <input type="radio" class="btn-check" name="compraMetodo" id="compraMetodoEfectivo" value="Efectivo" checked>
+                                <label class="btn btn-outline-primary" for="compraMetodoEfectivo">💵 Efectivo</label>
+                                <input type="radio" class="btn-check" name="compraMetodo" id="compraMetodoBanco" value="Banco">
+                                <label class="btn btn-outline-primary" for="compraMetodoBanco">🏦 Banco</label>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="compraProveedor" class="form-label">Proveedor <span class="text-muted fw-normal">(opcional)</span></label>
+                            <input type="text" id="compraProveedor" class="form-control" maxlength="120" list="compraProveedores" autocomplete="off">
+                            <datalist id="compraProveedores"></datalist>
+                        </div>
+                        <div>
+                            <label for="compraNumeroFactura" class="form-label">N.º de factura <span class="text-muted fw-normal">(opcional)</span></label>
+                            <input type="text" id="compraNumeroFactura" class="form-control" maxlength="60" autocomplete="off">
+                        </div>
+                        <div class="compra-cabecera-ancha">
+                            <label for="compraObservaciones" class="form-label">Observaciones <span class="text-muted fw-normal">(opcional)</span></label>
+                            <textarea id="compraObservaciones" class="form-control" rows="2" maxlength="500"></textarea>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="compra-seccion">
+                    <legend class="compra-seccion-titulo">Productos</legend>
+                    <ol class="compra-lineas" id="compraLineas" aria-label="Productos de la compra"></ol>
+                    <button type="button" class="btn btn-outline-primary w-100" id="compraAnadirLinea">+ Añadir producto</button>
+                </fieldset>
+
+                <fieldset class="compra-seccion mb-0">
+                    <legend class="compra-seccion-titulo">
+                        Comprobante
+                        <span class="badge compra-obligatorio" id="compraComprobanteEstado">Opcional</span>
+                    </legend>
+                    <p class="form-text mt-0" id="compraComprobanteAyuda"></p>
+                    <ul class="compra-archivos" id="compraArchivos" aria-label="Comprobantes adjuntos"></ul>
+                    <input type="file" id="compraArchivoEntrada" class="visually-hidden compra-archivo-entrada" accept="image/*,application/pdf" multiple>
+                    <label class="btn btn-outline-dark compra-boton-archivo" for="compraArchivoEntrada" id="compraArchivoBoton">
+                        📷 Añadir foto o PDF
+                    </label>
+                </fieldset>
+            </div>
+
+            <div class="modal-footer compra-pie">
+                <div class="compra-pie-resumen">
+                    <div class="compra-total">
+                        <span>Total</span>
+                        <strong class="cb-money" id="compraTotal" aria-live="polite">$0</strong>
+                    </div>
+                    <div class="compra-saldo" id="compraSaldo" aria-live="polite"></div>
+                    <div class="compra-falta" id="compraFalta" aria-live="polite"></div>
+                </div>
+                <button type="submit" class="btn btn-primary compra-registrar" id="compraRegistrar" disabled>
+                    Registrar compra
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<template id="plantillaLineaCompra">
+    <li class="compra-linea">
+        <div class="compra-linea-cabecera">
+            <span class="compra-linea-numero"></span>
+            <button type="button" class="btn btn-sm btn-outline-danger compra-linea-quitar">✕ Quitar</button>
+        </div>
+        <div class="compra-producto">
+            <label class="form-label">Producto</label>
+            <div class="compra-buscador">
+                <input type="search" class="form-control compra-buscador-campo" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" placeholder="Busca en el inventario">
+                <ul class="compra-buscador-lista" role="listbox" hidden></ul>
+            </div>
+            <div class="compra-producto-elegido" hidden>
+                <span class="compra-producto-nombre"></span>
+                <span class="badge bg-light text-dark border compra-producto-unidad"></span>
+                <button type="button" class="btn btn-sm btn-link compra-producto-cambiar">Cambiar</button>
+            </div>
+            <div class="compra-producto-nuevo" hidden>
+                <div>
+                    <label class="form-label">Unidad</label>
+                    <input type="text" class="form-control compra-nuevo-unidad" maxlength="20" placeholder="kg, g, unidades, litros…">
+                </div>
+                <div>
+                    <label class="form-label">Categoría</label>
+                    <input type="text" class="form-control compra-nuevo-categoria" maxlength="50" list="categoriasInventario" placeholder="Elige o escribe una">
+                </div>
+            </div>
+        </div>
+        <div class="compra-linea-importes">
+            <div>
+                <label class="form-label">Cantidad</label>
+                <div class="input-group">
+                    <input type="number" class="form-control compra-cantidad" min="0" step="any" inputmode="decimal">
+                    <span class="input-group-text compra-cantidad-unidad">—</span>
+                </div>
+            </div>
+            <div>
+                <label class="form-label">Precio total</label>
+                <div class="input-group">
+                    <span class="input-group-text">$</span>
+                    <input type="number" class="form-control compra-precio" min="0" step="1" inputmode="numeric">
+                </div>
+            </div>
+        </div>
+        <p class="compra-unitario" aria-live="polite"></p>
+    </li>
+</template>
+
+<script>window.CONFIG_COMPRA = {{ config_compra|tojson }};</script>
+<script src="{{ url_for('static', filename='js/compras.js') }}"></script>

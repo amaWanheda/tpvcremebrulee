@@ -206,6 +206,13 @@
                     Los gastos pagados desde caja ya se descuentan automáticamente de Efectivo.
                     No los registres nuevamente aquí.
                 </p>
+                <div class="alert alert-warning fondo-aviso-compras" role="note">
+                    <strong>📦 Compras de insumos:</strong>
+                    las compras de insumos para el inventario se registran en
+                    <a href="/inventario?compra=nueva">Inventario → Nueva compra</a>;
+                    ya se descuentan del fondo automáticamente.
+                    No las registres aquí para no contarlas dos veces.
+                </div>
                 <div id="errorSalidaFondo" class="alert alert-danger d-none" role="alert"></div>
                 <div class="mb-3">
                     <label for="conceptoFondo" class="form-label">Concepto</label>
@@ -1099,6 +1106,22 @@ function crearEtiquetaTipoFondo(descripcion) {
 let indiceMovimientoFondo = 0;
 
 
+// 📎 en las compras con comprobante (se ven en Inventario → Historial).
+function agregarClipFondo(elemento, movimiento) {
+
+    const cantidad = Number(movimiento.comprobantes) || 0;
+    if (!cantidad) {
+        return;
+    }
+    const clip = document.createElement("span");
+    clip.className = "fondo-clip";
+    clip.textContent = " 📎";
+    clip.title = `${cantidad} comprobante${cantidad === 1 ? "" : "s"}`;
+    clip.setAttribute("aria-label", `con ${cantidad} comprobante${cantidad === 1 ? "" : "s"}`);
+    elemento.appendChild(clip);
+}
+
+
 function alternarDesplegableFondo(boton, panel) {
 
     const abrir = boton.getAttribute("aria-expanded") !== "true";
@@ -1132,6 +1155,7 @@ function crearFilasMovimientoFondo(movimiento, descripcion) {
     const titulo = document.createElement("strong");
     titulo.textContent = movimiento.concepto;
     concepto.appendChild(titulo);
+    agregarClipFondo(titulo, movimiento);
     if (movimiento.detalle) {
         const detalle = document.createElement("div");
         detalle.className = "small text-muted mt-1";
@@ -1202,6 +1226,7 @@ function crearElementoListaMovimientoFondo(movimiento, descripcion) {
     const concepto = document.createElement("span");
     concepto.className = "fondo-mov-concepto";
     concepto.textContent = movimiento.concepto;
+    agregarClipFondo(concepto, movimiento);
     linea.append(concepto, crearImporteFondo(descripcion));
 
     const meta = document.createElement("span");

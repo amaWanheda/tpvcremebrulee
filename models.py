@@ -497,6 +497,76 @@ class Compra(db.Model):
         nullable=True
     )
 
+    # Compra con varias líneas y comprobante. Cada línea sigue siendo una
+    # fila Compra (stock, Fondo e informes no cambian); las compras antiguas
+    # quedan con NULL y se muestran como compras de una línea.
+    compra_documento_id = db.Column(
+        db.Integer,
+        db.ForeignKey("compra_documento.id"),
+        nullable=True,
+        index=True
+    )
+
+
+class CompraDocumento(db.Model):
+    """Cabecera de una compra de inventario (una factura del proveedor)."""
+
+    __tablename__ = "compra_documento"
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    # Fecha de la compra (hora del negocio). Las líneas Compra llevan la
+    # misma fecha para que el Fondo y los informes por periodo cuadren.
+    fecha = db.Column(db.DateTime, default=ahora_negocio, nullable=False)
+
+    proveedor = db.Column(db.String(120), nullable=True)
+    numero_factura = db.Column(db.String(60), nullable=True)
+    metodo_pago = db.Column(db.String(20), nullable=False)
+    total = db.Column(db.Numeric(14, 2), nullable=False)
+    observaciones = db.Column(db.Text, nullable=True)
+
+    usuario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=False
+    )
+
+    fecha_registro = db.Column(
+        db.DateTime,
+        default=ahora_negocio,
+        nullable=False
+    )
+
+
+class CompraComprobante(db.Model):
+    """Foto o PDF de la factura de una compra (archivo en Storage)."""
+
+    __tablename__ = "compra_comprobante"
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    compra_documento_id = db.Column(
+        db.Integer,
+        db.ForeignKey("compra_documento.id"),
+        nullable=False,
+        index=True
+    )
+
+    # Ruta dentro del bucket: facturas/{año}/{mes}/{uuid}.{ext}
+    ruta = db.Column(db.String(255), nullable=False)
+    # URL con la que se abre (pública del bucket, o local en desarrollo).
+    url = db.Column(db.String(500), nullable=False)
+    tipo_mime = db.Column(db.String(50), nullable=False)
+    tamano_bytes = db.Column(db.Integer, nullable=False)
+    nombre_original = db.Column(db.String(255), nullable=True)
+
+    fecha_subida = db.Column(
+        db.DateTime,
+        default=ahora_negocio,
+        nullable=False
+    )
+
+
 class AjusteInventario(db.Model):
 
     id = db.Column(

@@ -1,7 +1,9 @@
 """Imágenes de productos: validación, optimización y Supabase Storage.
 
 Solo el backend usa SUPABASE_SERVICE_ROLE_KEY; nunca se envía al navegador
-ni se escribe en los logs.
+ni se escribe en los logs. configuracion_storage, solicitud_storage y
+url_publica son comunes a todos los buckets (también los usa
+almacenamiento_comprobantes para las facturas de compras).
 """
 
 import json
@@ -40,18 +42,32 @@ class ErrorAlmacenamiento(RuntimeError):
     """Supabase Storage no está configurado o la operación falló."""
 
 
-def _configuracion():
+def supabase_configurado():
+    """True si hay URL y service role key de Supabase."""
+
+    return bool(
+        os.environ.get("SUPABASE_URL", "").strip()
+        and os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    )
+
+
+def configuracion_storage(
+    variable_bucket="SUPABASE_BUCKET_PRODUCTOS",
+    bucket_defecto="productos"
+):
+    """(url base, service role key, bucket). El bucket sale de la variable
+    de entorno indicada; la URL y la clave son las mismas para todos."""
 
     url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
     clave = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
     bucket = os.environ.get(
-        "SUPABASE_BUCKET_PRODUCTOS",
-        "productos"
-    ).strip() or "productos"
+        variable_bucket,
+        bucket_defecto
+    ).strip() or bucket_defecto
 
     if not url or not clave:
         raise ErrorAlmacenamiento(
-            "El almacenamiento de imágenes no está configurado"
+            "El almacenamiento de archivos no está configurado"
         )
     return url, clave, bucket
 
@@ -129,7 +145,14 @@ def procesar_imagen_producto(archivo):
     return salida.getvalue()
 
 
-def _solicitud(metodo, url, clave, datos=None, tipo=None):
+def solicitud_storage(
+    metodo,
+    url,
+    clave,
+    datos=None,
+    tipo=None,
+    que="la imagen"
+):
 
     cabeceras = {
         "Authorization": f"Bearer {clave}",
@@ -157,18 +180,18 @@ def _solicitud(metodo, url, clave, datos=None, tipo=None):
             metodo
         )
         raise ErrorAlmacenamiento(
-            "No se pudo guardar la imagen en el almacenamiento"
+            f"No se pudo guardar {que} en el almacenamiento"
         ) from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         logger.error("No se pudo contactar con Supabase Storage: %s", exc)
         raise ErrorAlmacenamiento(
-            "No se pudo conectar con el almacenamiento de imágenes"
+            "No se pudo conectar con el almacenamiento de archivos"
         ) from exc
 
 
-def url_publica(ruta):
+def url_publica(ruta, configuracion=None):
 
-    base, _clave, bucket = _configuracion()
+    base, _clave, bucket = configuracion or configuracion_storage()
     return (
         f"{base}/storage/v1/object/public/{bucket}/"
         f"{urllib.parse.quote(ruta)}"
@@ -178,9 +201,9 @@ def url_publica(ruta):
 def subir_imagen_producto(contenido_webp):
     """Sube la imagen y devuelve la URL pública generada por el backend."""
 
-    base, clave, bucket = _configuracion()
+    base, clave, bucket = configuracion_storage()
     ruta = f"{CARPETA_PRODUCTOS}/{uuid.uuid4().hex}.webp"
-    _solicitud(
+    solicitud_storage(
         "POST",
         f"{base}/storage/v1/object/{bucket}/{ruta}",
         clave,
@@ -199,7 +222,7 @@ def ruta_desde_url(imagen_url):
     if not imagen_url:
         return None
     try:
-        base, _clave, bucket = _configuracion()
+        base, _clave, bucket = configuracion_storage()
     except ErrorAlmacenamiento:
         return None
 
@@ -220,8 +243,8 @@ def eliminar_imagen_producto(imagen_url):
     if ruta is None:
         return False
     try:
-        base, clave, bucket = _configuracion()
-        _solicitud(
+        base, clave, bucket = configuracion_storage()
+        solicitud_storage(
             "DELETE",
             f"{base}/storage/v1/object/{bucket}",
             clave,

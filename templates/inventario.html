@@ -99,7 +99,15 @@
     <div class="d-flex flex-wrap gap-2">
         <button
             type="button"
-            class="btn btn-primary oculto-con-barra"
+            class="btn btn-primary"
+            id="abrirNuevaCompraBtn"
+            data-abrir-nueva-compra
+        >
+            🧾 Nueva compra
+        </button>
+        <button
+            type="button"
+            class="btn btn-outline-primary oculto-con-barra"
             id="abrirNuevoProductoBtn"
             {% if not (is_superadmin or is_admin) %}hidden{% endif %}
         >
@@ -1084,5 +1092,8 @@
     });
     {% endif %}
 </script>
+
+<script>window.ABRIR_NUEVA_COMPRA = {{ abrir_nueva_compra|tojson }};</script>
+{% include "_nueva_compra.html" %}
 
 {% endblock %}

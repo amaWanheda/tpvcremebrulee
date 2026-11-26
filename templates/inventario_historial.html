@@ -70,8 +70,9 @@
 {{ url_for(
     'historial_inventario',
     pagina=numero,
-    categoria=categoria_actual,
-    movimiento=movimiento_actual
+    categoria=categoria_actual or None,
+    movimiento=movimiento_actual or None,
+    vista=("compras" if vista == "compras" else None)
 ) }}
 {%- endmacro %}
 
@@ -93,8 +94,24 @@
     </a>
 </div>
 
+<nav class="nav nav-pills historial-pestanas mb-3" aria-label="Secciones del historial">
+    <a
+        class="nav-link{% if vista != 'compras' %} active{% endif %}"
+        href="{{ url_for('historial_inventario') }}"
+        {% if vista != 'compras' %}aria-current="page"{% endif %}
+    >Movimientos de bodega</a>
+    <a
+        class="nav-link{% if vista == 'compras' %} active{% endif %}"
+        href="{{ url_for('historial_inventario', vista='compras') }}"
+        {% if vista == 'compras' %}aria-current="page"{% endif %}
+    >🧾 Compras</a>
+</nav>
+
 <div class="card card-kpi">
     <div class="card-body">
+        {% if vista == "compras" %}
+        {% include "_historial_compras.html" %}
+        {% else %}
         <button
             type="button"
             class="btn btn-outline-primary registros-boton-filtros"
@@ -254,6 +271,7 @@
             No hay cambios que coincidan con los filtros seleccionados.
         </div>
         {% endif %}
+        {% endif %}
 
         {% if total_paginas > 1 %}
         <!-- Tablet y PC: actual ± 2, primera y última -->
@@ -301,7 +319,7 @@
         {% endif %}
 
         <p class="text-center text-muted small mb-0 mt-2">
-            Máximo 10 cambios por página
+            Máximo 10 {{ "compras" if vista == "compras" else "cambios" }} por página
         </p>
     </div>
 </div>
@@ -314,8 +332,63 @@ document.querySelectorAll("[data-desplegar]").forEach(boton => {
         panel.hidden = !abrir;
         boton.setAttribute("aria-expanded", String(abrir));
         boton.textContent = abrir ? "Ocultar detalle" : "Ver detalle";
+        const comprobantes = panel.querySelector("[data-comprobantes-compra]");
+        if (abrir && comprobantes && !comprobantes.dataset.cargado) {
+            cargarComprobantesCompra(comprobantes);
+        }
     });
 });
+
+// Comprobantes de una compra: miniaturas de las fotos e icono de los PDF;
+// se abren con su URL pública en una pestaña nueva.
+async function cargarComprobantesCompra(contenedor) {
+    contenedor.dataset.cargado = "1";
+    const estado = contenedor.querySelector("[role='status']");
+    try {
+        const respuesta = await fetch(
+            `/api/compras/${contenedor.dataset.comprobantesCompra}/comprobantes`
+        );
+        const datos = await respuesta.json();
+        if (!respuesta.ok || !datos.ok) {
+            throw new Error(datos.mensaje || "error");
+        }
+        const lista = document.createElement("ul");
+        lista.className = "compra-comprobantes";
+        lista.setAttribute("aria-label", "Comprobantes");
+        datos.comprobantes.forEach((comprobante, indice) => {
+            const elemento = document.createElement("li");
+            const enlace = document.createElement("a");
+            enlace.href = comprobante.url;
+            enlace.target = "_blank";
+            enlace.rel = "noopener";
+            enlace.className = "compra-comprobante";
+            const nombre = comprobante.nombre_original || `Comprobante ${indice + 1}`;
+            enlace.setAttribute("aria-label", `Abrir ${nombre} en una pestaña nueva`);
+            if (comprobante.es_pdf) {
+                const icono = document.createElement("span");
+                icono.className = "compra-comprobante-pdf";
+                icono.textContent = "📄";
+                enlace.appendChild(icono);
+            } else {
+                const imagen = document.createElement("img");
+                imagen.src = comprobante.url;
+                imagen.alt = "";
+                imagen.loading = "lazy";
+                enlace.appendChild(imagen);
+            }
+            const pie = document.createElement("span");
+            pie.className = "compra-comprobante-nombre";
+            pie.textContent = comprobante.es_pdf ? `PDF · ${nombre}` : nombre;
+            enlace.appendChild(pie);
+            elemento.appendChild(enlace);
+            lista.appendChild(elemento);
+        });
+        contenedor.replaceChildren(lista);
+    } catch (error) {
+        delete contenedor.dataset.cargado;
+        estado.textContent = "No se pudieron cargar los comprobantes. Vuelve a desplegar para reintentar.";
+    }
+}
 
 document.querySelectorAll("[data-alternar-filtros]").forEach(boton => {
     boton.addEventListener("click", () => {

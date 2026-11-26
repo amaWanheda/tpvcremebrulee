@@ -1,0 +1,160 @@
+{# Historial de inventario, pestaña Compras: una entrada por compra. Las
+   antiguas (sin documento) salen como compras de una línea sin comprobante.
+   Los comprobantes se piden a /api/compras/<id>/comprobantes al desplegar. #}
+
+{% macro dinero(valor) -%}
+{{ "${:,.0f}".format(valor or 0).replace(",", "X").replace(".", ",").replace("X", ".") }}
+{%- endmacro %}
+
+{% macro cantidad(valor) -%}
+{%- if valor == valor|int -%}{{ valor|int }}
+{%- else -%}{{ ("%.3f"|format(valor)).rstrip("0").rstrip(".").replace(".", ",") }}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro productos(compra) -%}
+{{ compra.lineas|length }} producto{{ "" if compra.lineas|length == 1 else "s" }}
+{%- endmacro %}
+
+{% macro titulo_compra(compra) -%}
+{%- if compra.proveedor -%}{{ compra.proveedor }}
+{%- elif compra.lineas|length == 1 -%}{{ compra.lineas[0].producto }}
+{%- else -%}Sin proveedor
+{%- endif -%}
+{%- endmacro %}
+
+{% macro clip(compra) -%}
+{%- if compra.comprobantes -%}
+<span class="compra-clip" title="{{ compra.comprobantes }} comprobante(s)" aria-label="Con {{ compra.comprobantes }} comprobante{{ '' if compra.comprobantes == 1 else 's' }}">📎</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro detalle_compra(compra, sufijo) -%}
+<div class="compra-detalle">
+    <dl class="registro-datos">
+        {% if compra.numero_factura %}
+        <dt>N.º de factura</dt>
+        <dd>{{ compra.numero_factura }}</dd>
+        {% endif %}
+        <dt>Pagada desde</dt>
+        <dd>{{ compra.metodo_pago }}</dd>
+        <dt>Registrada por</dt>
+        <dd>{{ compra.usuario }}</dd>
+        {% if compra.observaciones %}
+        <dt>Observaciones</dt>
+        <dd>{{ compra.observaciones }}</dd>
+        {% endif %}
+    </dl>
+    <ul class="compra-detalle-lineas" aria-label="Productos">
+        {% for linea in compra.lineas %}
+        <li>
+            <span class="compra-detalle-producto">
+                <strong>{{ linea.producto }}</strong>
+                <span class="text-muted">{{ cantidad(linea.cantidad) }} {{ linea.unidad }} · {{ dinero(linea.unitario) }} por {{ linea.unidad }}</span>
+            </span>
+            <span class="cb-money">{{ dinero(linea.precio) }}</span>
+        </li>
+        {% endfor %}
+        <li class="compra-detalle-total">
+            <span>Total</span>
+            <strong class="cb-money">{{ dinero(compra.total) }}</strong>
+        </li>
+    </ul>
+    {% if compra.comprobantes %}
+    <div class="compra-detalle-comprobantes" data-comprobantes-compra="{{ compra.documento_id }}" id="comprobantes{{ sufijo }}">
+        <p class="text-muted small mb-0" role="status">Cargando comprobantes…</p>
+    </div>
+    {% elif compra.documento_id %}
+    <p class="text-muted small mb-0">Sin comprobante.</p>
+    {% else %}
+    <p class="text-muted small mb-0">Compra anterior al registro de comprobantes.</p>
+    {% endif %}
+</div>
+{%- endmacro %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h2 class="h4 mb-0">Compras</h2>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-dark">{{ total_registros }} compra{{ "" if total_registros == 1 else "s" }}</span>
+        <a class="btn btn-sm btn-primary" href="{{ url_for('pantalla_inventario', compra='nueva') }}">🧾 Nueva compra</a>
+    </div>
+</div>
+
+{% if compras %}
+<!-- Tablet y PC -->
+<div class="table-responsive d-none d-md-block">
+    <table class="table table-hover align-middle registros-tabla">
+        <thead>
+            <tr>
+                <th>Fecha</th>
+                <th>Proveedor</th>
+                <th>Productos</th>
+                <th>Pago</th>
+                <th>Usuario</th>
+                <th class="text-end">Total</th>
+                <th class="registros-col-boton"><span class="visually-hidden">Detalle</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for compra in compras %}
+            <tr>
+                <td class="registros-col-fecha">{{ compra.fecha.strftime("%d/%m/%Y %H:%M") }}</td>
+                <td class="registros-col-resumen">
+                    <strong>{{ titulo_compra(compra) }}</strong> {{ clip(compra) }}
+                    {% if compra.numero_factura %}<div class="small text-muted">Factura N.º {{ compra.numero_factura }}</div>{% endif %}
+                </td>
+                <td>{{ productos(compra) }}</td>
+                <td>{{ compra.metodo_pago }}</td>
+                <td>{{ compra.usuario }}</td>
+                <td class="text-end cb-money"><strong>{{ dinero(compra.total) }}</strong></td>
+                <td class="registros-col-boton">
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary registro-ver-cambios"
+                        data-desplegar
+                        aria-expanded="false"
+                        aria-controls="compraFila{{ compra.clave }}"
+                    >Ver detalle</button>
+                </td>
+            </tr>
+            <tr class="registros-fila-detalle" id="compraFila{{ compra.clave }}" hidden>
+                <td colspan="7">{{ detalle_compra(compra, "Fila" ~ compra.clave) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Móvil -->
+<ul class="registros-tarjetas d-md-none" aria-label="Compras">
+    {% for compra in compras %}
+    <li class="registro-tarjeta">
+        <div class="registro-linea">
+            <strong class="registro-titulo">{{ titulo_compra(compra) }} {{ clip(compra) }}</strong>
+            <strong class="cb-money">{{ dinero(compra.total) }}</strong>
+        </div>
+        <div class="registro-meta">
+            <span>{{ compra.fecha.strftime("%d/%m/%Y %H:%M") }}</span>
+            · <span>{{ productos(compra) }}</span>
+            · <span>{{ compra.metodo_pago }}</span>
+            · <span class="registro-usuario">{{ compra.usuario }}</span>
+        </div>
+        <button
+            type="button"
+            class="btn btn-sm btn-outline-primary registro-ver-cambios"
+            data-desplegar
+            aria-expanded="false"
+            aria-controls="compraTarjeta{{ compra.clave }}"
+        >Ver detalle</button>
+        <div class="registro-detalle" id="compraTarjeta{{ compra.clave }}" hidden>
+            {{ detalle_compra(compra, "Tarjeta" ~ compra.clave) }}
+        </div>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<div class="text-center text-muted py-5">
+    <div class="fs-1 mb-3">🧾</div>
+    Todavía no hay compras registradas.
+</div>
+{% endif %}

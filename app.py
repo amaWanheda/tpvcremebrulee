@@ -1,4 +1,5 @@
 import hmac
+import json
 import os
 import secrets
 from collections import Counter, defaultdict
@@ -8,7 +9,7 @@ from functools import wraps
 from math import isfinite
 from urllib.parse import urlencode
 
-from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 from sqlalchemy import and_, case, func, inspect, literal, or_, text, union_all, update
 from sqlalchemy.dialects.postgresql import insert as insertar_postgresql
 from sqlalchemy.dialects.sqlite import insert as insertar_sqlite
@@ -26,12 +27,26 @@ from almacenamiento_imagenes import (
     procesar_imagen_producto,
     subir_imagen_producto,
 )
+from almacenamiento_comprobantes import (
+    MAXIMO_COMPROBANTES,
+    PREFIJO_URL_LOCAL,
+    RUTA_VALIDA as RUTA_COMPROBANTE_VALIDA,
+    TAMANO_MAXIMO_PDF,
+    TAMANO_MAXIMO_PETICION,
+    TAMANO_MAXIMO_TOTAL,
+    ComprobanteNoValido,
+    eliminar_comprobantes,
+    subir_comprobante,
+    validar_comprobantes,
+)
 from models import (
     AjusteInventario,
     Auditoria,
     AvisoDisponibilidad,
     Caja,
     Compra,
+    CompraComprobante,
+    CompraDocumento,
     ConciliacionFondo,
     Consumo,
     Cuenta,
@@ -106,6 +121,10 @@ CATEGORIAS_ENTRADA_FONDO = (
 )
 
 UBICACIONES_FONDO = ("Efectivo", "Banco")
+# Compras de inventario: desde este total la foto o el PDF de la factura es
+# obligatorio. Único sitio; el frontend lo recibe de la plantilla.
+COMPROBANTE_OBLIGATORIO_DESDE = 50000
+MAXIMO_LINEAS_COMPRA = 50
 MENSAJE_UNICO_SUPERADMIN = "Solo puede existir un SuperAdmin"
 MAXIMO_UNIDADES_LINEA_CUENTA = 999
 # Denominaciones de pesos colombianos aceptadas en el conteo del cierre.
@@ -1244,6 +1263,19 @@ with app.app_context():
         )
         db.session.commit()
 
+    # Compras con documento (db.create_all ya creó compra_documento).
+    if "compra_documento_id" not in columnas_compra:
+        db.session.execute(
+            text(
+                """
+                ALTER TABLE compra
+                ADD COLUMN compra_documento_id INTEGER
+                REFERENCES compra_documento(id)
+                """
+            )
+        )
+        db.session.commit()
+
     columnas_movimiento_fondo = [
         columna["name"]
         for columna in inspect(db.engine).get_columns(
@@ -2328,6 +2360,14 @@ def subir_imagen_desde_archivo(archivo):
 @app.errorhandler(RequestEntityTooLarge)
 def solicitud_demasiado_grande(_exc):
 
+    if request.path == "/api/inventario/compras":
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "Los comprobantes son demasiado grandes. Juntos no pueden "
+                "superar 4 MB; quita alguno o usa fotos más ligeras"
+            )
+        }), 413
     if request.path.startswith("/api/"):
         return jsonify({
             "ok": False,
@@ -4383,6 +4423,8 @@ def pantalla_inventario():
 
     return render_template(
         "inventario.html",
+        config_compra=configuracion_formulario_compra(),
+        abrir_nueva_compra=request.args.get("compra") == "nueva",
         inventario=inventario,
         grupos_inventario=agrupar_inventario_para_vista(
             inventario,
@@ -8213,247 +8255,487 @@ def detalle_caja(caja_id):
             cuentas_resultado
     })
 
+# ---------- Compras de inventario (varias líneas y comprobante) ----------
+
+def carpeta_comprobantes_local():
+    return app.config.get(
+        "CARPETA_COMPROBANTES_LOCAL",
+        os.path.join(app.instance_path, "comprobantes")
+    )
+
+
+class CompraNoValida(ValueError):
+    """Datos de la compra no válidos (respuesta 400 con el mensaje)."""
+
+
+def _texto_opcional(valor, maximo, nombre_campo):
+
+    if valor is None:
+        return None
+    if not isinstance(valor, str):
+        raise CompraNoValida(f"{nombre_campo} debe ser texto")
+    valor = valor.strip()
+    if len(valor) > maximo:
+        raise CompraNoValida(
+            f"{nombre_campo} no puede superar {maximo} caracteres"
+        )
+    return valor or None
+
+
+def leer_fecha_compra(valor):
+    """Fecha de la compra (YYYY-MM-DD) con la hora actual del negocio.
+
+    Vacía = ahora. No se aceptan fechas futuras.
+    """
+
+    ahora = ahora_negocio()
+    if valor in (None, ""):
+        return ahora
+    try:
+        dia = date.fromisoformat(str(valor).strip())
+    except ValueError as exc:
+        raise CompraNoValida("La fecha de la compra no es válida") from exc
+    if dia > ahora.date():
+        raise CompraNoValida("La fecha de la compra no puede ser futura")
+    if dia == ahora.date():
+        return ahora
+    return datetime.combine(dia, ahora.time().replace(microsecond=0))
+
+
+def validar_lineas_compra(lineas):
+    """Valida las líneas con las reglas de la compra de un producto.
+
+    Devuelve dicts con: tipo, item (existente) o nombre/unidad/categoria
+    (nuevo), cantidad (float), precio (Decimal) y precio_float.
+    """
+
+    if not isinstance(lineas, list) or not lineas:
+        raise CompraNoValida("Añade al menos un producto a la compra")
+    if len(lineas) > MAXIMO_LINEAS_COMPRA:
+        raise CompraNoValida(
+            f"Una compra puede tener como máximo {MAXIMO_LINEAS_COMPRA} "
+            "productos"
+        )
+
+    validadas = []
+    vistos = set()
+    for numero, linea in enumerate(lineas, start=1):
+        prefijo = f"Producto {numero}: " if len(lineas) > 1 else ""
+        if not isinstance(linea, dict):
+            raise CompraNoValida(f"{prefijo}los datos no son válidos")
+
+        try:
+            cantidad = parsear_float(
+                linea.get("cantidad", 0),
+                "La cantidad",
+                minimo=0
+            )
+            precio = parsear_decimal_fondo(
+                linea.get("precio", 0),
+                "El precio",
+                minimo=Decimal("0.00")
+            )
+        except ValueError as exc:
+            raise CompraNoValida(f"{prefijo}{exc}") from exc
+        if not isfinite(cantidad) or cantidad <= 0:
+            raise CompraNoValida(
+                f"{prefijo}la cantidad debe ser mayor que cero"
+            )
+        if precio <= 0:
+            raise CompraNoValida(f"{prefijo}el precio debe ser mayor que cero")
+
+        tipo = str(linea.get("tipo", "")).strip()
+        if tipo == "existente":
+            try:
+                inventario_id = int(linea.get("inventario_id"))
+            except (TypeError, ValueError) as exc:
+                raise CompraNoValida(
+                    f"{prefijo}selecciona un producto del inventario"
+                ) from exc
+            item = db.session.get(Inventario, inventario_id)
+            if not item:
+                raise CompraNoValida(
+                    f"{prefijo}el producto no existe en el inventario"
+                )
+            clave = item.nombre.strip().lower()
+            datos = {"tipo": tipo, "item": item, "nombre": item.nombre,
+                     "unidad": item.unidad}
+        elif tipo == "nuevo":
+            nombre = linea.get("nombre")
+            unidad = linea.get("unidad")
+            nombre = nombre.strip() if isinstance(nombre, str) else ""
+            unidad = unidad.strip() if isinstance(unidad, str) else ""
+            categoria = normalizar_categoria_inventario(
+                linea.get("categoria", "Otros")
+            )
+            if not nombre:
+                raise CompraNoValida(f"{prefijo}escribe el nombre del producto")
+            if len(nombre) > 100:
+                raise CompraNoValida(
+                    f"{prefijo}el nombre no puede superar 100 caracteres"
+                )
+            if not unidad:
+                raise CompraNoValida(f"{prefijo}selecciona una unidad")
+            if len(unidad) > 20:
+                raise CompraNoValida(
+                    f"{prefijo}la unidad no puede superar 20 caracteres"
+                )
+            if categoria is None:
+                raise CompraNoValida(
+                    f"{prefijo}escribe una categoría de hasta 50 caracteres"
+                )
+            if Inventario.query.filter(
+                func.lower(Inventario.nombre) == nombre.lower()
+            ).first():
+                raise CompraNoValida(
+                    f"{prefijo}«{nombre}» ya existe. "
+                    "Selecciónalo como producto existente."
+                )
+            clave = nombre.lower()
+            datos = {"tipo": tipo, "nombre": nombre, "unidad": unidad,
+                     "categoria": categoria}
+        else:
+            raise CompraNoValida(
+                f"{prefijo}selecciona si el producto es existente o nuevo"
+            )
+
+        if clave in vistos:
+            raise CompraNoValida(
+                f"«{datos['nombre']}» está repetido en la compra. "
+                "Junta las cantidades en una sola línea."
+            )
+        vistos.add(clave)
+
+        datos.update(
+            cantidad=cantidad,
+            precio=precio,
+            precio_float=float(precio)
+        )
+        validadas.append(datos)
+    return validadas
+
+
+def leer_solicitud_compra():
+    """Cabecera, líneas y archivos desde multipart (formulario) o JSON.
+
+    El JSON es el formato anterior de un solo producto (tipo_producto,
+    inventario_id o nombre/unidad/categoria, cantidad, precio, metodo_pago)
+    y no admite comprobantes.
+    """
+
+    if request.mimetype == "multipart/form-data":
+        formulario = request.form
+        try:
+            lineas = json.loads(formulario.get("lineas", ""))
+        except ValueError as exc:
+            raise CompraNoValida(
+                "Los productos de la compra no son válidos"
+            ) from exc
+        cabecera = {
+            "fecha": formulario.get("fecha"),
+            "proveedor": formulario.get("proveedor"),
+            "numero_factura": formulario.get("numero_factura"),
+            "metodo_pago": formulario.get("metodo_pago", ""),
+            "observaciones": formulario.get("observaciones")
+        }
+        return cabecera, lineas, request.files.getlist("comprobantes")
+
+    data = obtener_json_dict()
+    if data is None:
+        raise CompraNoValida("Los datos de la compra no son válidos")
+    if "lineas" in data:
+        lineas = data.get("lineas")
+    else:
+        lineas = [{
+            "tipo": data.get("tipo_producto"),
+            "inventario_id": data.get("inventario_id"),
+            "nombre": data.get("nombre"),
+            "unidad": data.get("unidad"),
+            "categoria": data.get("categoria", "Otros"),
+            "cantidad": data.get("cantidad", 0),
+            "precio": data.get("precio", 0)
+        }]
+    cabecera = {
+        clave: data.get(clave)
+        for clave in (
+            "fecha", "proveedor", "numero_factura", "observaciones"
+        )
+    }
+    cabecera["metodo_pago"] = data.get("metodo_pago", "")
+    return cabecera, lineas, []
+
+
+def aplicar_linea_compra(linea, documento):
+    """Suma el stock (o crea el artículo) y añade la fila Compra."""
+
+    cantidad = linea["cantidad"]
+    precio = linea["precio_float"]
+    if linea["tipo"] == "existente":
+        item = linea["item"]
+        stock_anterior = item.stock
+        stock_nuevo = stock_anterior + cantidad
+        item.stock = stock_nuevo
+        item.precio_unitario = (
+            (stock_anterior * item.precio_unitario + precio) / stock_nuevo
+            if stock_nuevo > 0
+            else 0
+        )
+    else:
+        db.session.add(Inventario(
+            nombre=linea["nombre"],
+            stock=cantidad,
+            categoria=linea["categoria"],
+            unidad=linea["unidad"],
+            precio_compra=precio,
+            precio_unitario=precio / cantidad
+        ))
+
+    db.session.add(Compra(
+        fecha=documento.fecha,
+        producto=linea["nombre"],
+        cantidad=cantidad,
+        unidad=linea["unidad"],
+        precio=precio,
+        metodo_pago=documento.metodo_pago,
+        usuario_id=documento.usuario_id,
+        compra_documento_id=documento.id
+    ))
+
+
+def respuesta_compra(mensaje, estado=400):
+    return jsonify({"ok": False, "mensaje": mensaje}), estado
+
+
 @app.route(
     "/api/inventario/compras",
     methods=["POST"]
 )
 def registrar_compra_inventario():
+    """Compra de inventario: cabecera, líneas y de 0 a 3 comprobantes.
+
+    Orden: valida todo (también el saldo) → sube los archivos → crea el
+    documento, las líneas, el stock y la auditoría en una transacción. Si
+    falla una subida no se crea nada; si falla la base de datos se borran
+    los archivos subidos.
+    """
 
     if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
+        return respuesta_compra("Sesión no iniciada", 401)
 
     if session.get("rol") not in [
         "SuperAdmin",
         "Administrador"
     ]:
+        return respuesta_compra("No autorizado", 403)
 
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
-    data = obtener_json_dict()
-    if data is None:
-        return jsonify({
-            "ok": False,
-            "mensaje": "Los datos de la compra no son válidos"
-        }), 400
-
-    metodo_pago = str(data.get("metodo_pago", "")).strip()
-    if metodo_pago not in UBICACIONES_FONDO:
-        return jsonify({
-            "ok": False,
-            "mensaje": "Selecciona si la compra se paga en efectivo o banco"
-        }), 400
-
-    tipo_producto = str(
-        data.get(
-            "tipo_producto",
-            ""
-        )
-    ).strip()
+    # Fotos comprimidas + PDF: hasta ~4,5 MB (límite de Vercel).
+    request.max_content_length = TAMANO_MAXIMO_PETICION
 
     try:
+        cabecera, lineas, archivos = leer_solicitud_compra()
 
-        cantidad = parsear_float(
-            data.get("cantidad", 0),
-            "La cantidad",
-            minimo=0
+        metodo_pago = str(cabecera.get("metodo_pago") or "").strip()
+        if metodo_pago not in UBICACIONES_FONDO:
+            raise CompraNoValida(
+                "Selecciona si la compra se paga en efectivo o banco"
+            )
+        fecha = leer_fecha_compra(cabecera.get("fecha"))
+        proveedor = _texto_opcional(
+            cabecera.get("proveedor"), 120, "El proveedor"
         )
-        precio_decimal = parsear_decimal_fondo(
-            data.get("precio", 0),
-            "El precio",
-            minimo=Decimal("0.00")
+        numero_factura = _texto_opcional(
+            cabecera.get("numero_factura"), 60, "El número de factura"
         )
-        precio = float(precio_decimal)
+        observaciones = _texto_opcional(
+            cabecera.get("observaciones"), 500, "Las observaciones"
+        )
 
-    except ValueError as exc:
+        lineas = validar_lineas_compra(lineas)
+        total = sum(
+            (linea["precio"] for linea in lineas),
+            Decimal("0.00")
+        )
 
-        return jsonify({
-            "ok": False,
-            "mensaje": str(exc)
-        }), 400
+        comprobantes = validar_comprobantes(archivos)
+        if not comprobantes and total >= COMPROBANTE_OBLIGATORIO_DESDE:
+            raise CompraNoValida(
+                "Adjunta la foto o el PDF de la factura: es obligatorio "
+                "en compras desde "
+                f"{formato_dinero(Decimal(COMPROBANTE_OBLIGATORIO_DESDE))}"
+            )
+    except (CompraNoValida, ComprobanteNoValido) as exc:
+        return respuesta_compra(str(exc))
 
-    if cantidad <= 0:
-
-        return jsonify({
-            "ok": False,
-            "mensaje":
-                "La cantidad debe ser mayor que cero"
-        }), 400
-
-    if precio <= 0:
-
-        return jsonify({
-            "ok": False,
-            "mensaje":
-                "El precio debe ser mayor que cero"
-        }), 400
-
-    bloquear_operacion_fondo()
-    mensaje_saldo = saldo_insuficiente_fondo(metodo_pago, precio_decimal)
+    # Primera comprobación del saldo, antes de subir nada. Se repite con
+    # el Fondo bloqueado justo antes de guardar.
+    mensaje_saldo = saldo_insuficiente_fondo(metodo_pago, total)
     if mensaje_saldo:
-        return jsonify({
-            "ok": False,
-            "mensaje": mensaje_saldo
-        }), 400
+        return respuesta_compra(mensaje_saldo)
+    db.session.rollback()
 
-    if tipo_producto == "existente":
-
-        try:
-
-            inventario_id = int(
-                data.get(
-                    "inventario_id"
-                )
-            )
-
-        except (TypeError, ValueError):
-
-            return jsonify({
-                "ok": False,
-                "mensaje":
-                    "Selecciona un producto del inventario"
-            }), 400
-
-        item = db.session.get(
-            Inventario,
-            inventario_id
+    carpeta = carpeta_comprobantes_local()
+    subidos = []
+    try:
+        for comprobante in comprobantes:
+            ruta, url = subir_comprobante(comprobante, carpeta)
+            subidos.append((comprobante, ruta, url))
+    except ErrorAlmacenamiento:
+        eliminar_comprobantes([(r, u) for _c, r, u in subidos], carpeta)
+        app.logger.exception("No se pudo subir el comprobante de la compra")
+        return respuesta_compra(
+            "No se pudo guardar el comprobante. Inténtalo de nuevo; "
+            "la compra no se ha registrado.",
+            502
         )
-
-        if not item:
-
-            return jsonify({
-                "ok": False,
-                "mensaje":
-                    "El producto no existe en el inventario"
-            }), 404
-
-        stock_anterior = item.stock
-        stock_nuevo = stock_anterior + cantidad
-        item.stock = stock_nuevo
-        item.precio_unitario = (
-            (
-                stock_anterior * item.precio_unitario +
-                precio
-            ) / stock_nuevo
-            if stock_nuevo > 0
-            else 0
-        )
-
-        nombre_producto = item.nombre
-        unidad = item.unidad
-
-    elif tipo_producto == "nuevo":
-
-        nombre_producto = str(
-            data.get(
-                "nombre",
-                ""
-            )
-        ).strip()
-
-        unidad = str(
-            data.get(
-                "unidad",
-                ""
-            )
-        ).strip()
-
-        categoria = normalizar_categoria_inventario(
-            data.get("categoria", "Otros")
-        )
-
-        if not nombre_producto:
-
-            return jsonify({
-                "ok": False,
-                "mensaje":
-                    "Escribe el nombre del producto"
-            }), 400
-
-        if not unidad:
-
-            return jsonify({
-                "ok": False,
-                "mensaje":
-                    "Selecciona una unidad"
-            }), 400
-
-        if categoria is None:
-
-            return jsonify({
-                "ok": False,
-                "mensaje":
-                    "Escribe una categoría de hasta 50 caracteres"
-            }), 400
-
-        producto_existente = (
-            Inventario.query.filter(
-                db.func.lower(
-                    Inventario.nombre
-                ) == nombre_producto.lower()
-            ).first()
-        )
-
-        if producto_existente:
-
-            return jsonify({
-                "ok": False,
-                "mensaje": (
-                    "Ese producto ya existe. "
-                    "Selecciónalo como producto existente."
-                )
-            }), 400
-
-        item = Inventario(
-            nombre=nombre_producto,
-            stock=cantidad,
-            categoria=categoria,
-            unidad=unidad,
-            precio_compra=precio,
-            precio_unitario=precio / cantidad
-        )
-
-        db.session.add(
-            item
-        )
-
-    else:
-
-        return jsonify({
-            "ok": False,
-            "mensaje":
-                "Selecciona si el producto es existente o nuevo"
-        }), 400
-
-    compra = Compra(
-        producto=nombre_producto,
-        cantidad=cantidad,
-        unidad=unidad,
-        precio=precio,
-        metodo_pago=metodo_pago,
-        usuario_id=session["usuario_id"]
-    )
-
-    db.session.add(
-        compra
-    )
 
     try:
+        bloquear_operacion_fondo()
+        mensaje_saldo = saldo_insuficiente_fondo(metodo_pago, total)
+        if mensaje_saldo:
+            db.session.rollback()
+            eliminar_comprobantes([(r, u) for _c, r, u in subidos], carpeta)
+            return respuesta_compra(mensaje_saldo)
+
+        # Las líneas se validaron antes de subir: se vuelven a leer los
+        # artículos dentro de la transacción.
+        for linea in lineas:
+            if linea["tipo"] == "existente":
+                linea["item"] = db.session.get(Inventario, linea["item"].id)
+                if linea["item"] is None:
+                    raise CompraNoValida(
+                        f"«{linea['nombre']}» ya no existe en el inventario"
+                    )
+
+        documento = CompraDocumento(
+            fecha=fecha,
+            proveedor=proveedor,
+            numero_factura=numero_factura,
+            metodo_pago=metodo_pago,
+            total=total,
+            observaciones=observaciones,
+            usuario_id=session["usuario_id"]
+        )
+        db.session.add(documento)
+        db.session.flush()
+
+        for linea in lineas:
+            aplicar_linea_compra(linea, documento)
+
+        for comprobante, ruta, url in subidos:
+            db.session.add(CompraComprobante(
+                compra_documento_id=documento.id,
+                ruta=ruta,
+                url=url,
+                tipo_mime=comprobante.tipo_mime,
+                tamano_bytes=comprobante.tamano,
+                nombre_original=comprobante.nombre_original or None
+            ))
+
+        registrar_auditoria(
+            "compra",
+            documento.id,
+            "crear",
+            nuevos={
+                "fecha": documento.fecha.isoformat(),
+                "proveedor": proveedor,
+                "numero_factura": numero_factura,
+                "metodo_pago": metodo_pago,
+                "total": float(total),
+                "observaciones": observaciones,
+                "lineas": [
+                    {
+                        "producto": linea["nombre"],
+                        "cantidad": linea["cantidad"],
+                        "unidad": linea["unidad"],
+                        "precio": linea["precio_float"],
+                        **(
+                            {"nuevo": True}
+                            if linea["tipo"] == "nuevo"
+                            else {}
+                        )
+                    }
+                    for linea in lineas
+                ],
+                "comprobantes": len(subidos)
+            }
+        )
         db.session.commit()
+    except CompraNoValida as exc:
+        db.session.rollback()
+        eliminar_comprobantes([(r, u) for _c, r, u in subidos], carpeta)
+        return respuesta_compra(str(exc))
     except SQLAlchemyError:
         db.session.rollback()
+        eliminar_comprobantes([(r, u) for _c, r, u in subidos], carpeta)
+        app.logger.exception("No se pudo registrar la compra")
+        return respuesta_compra(
+            "No se pudo registrar la compra. Inténtalo de nuevo.",
+            500
+        )
+    except Exception:
+        db.session.rollback()
+        eliminar_comprobantes([(r, u) for _c, r, u in subidos], carpeta)
         raise
 
     return jsonify({
         "ok": True,
-        "mensaje": "Compra registrada correctamente"
+        "mensaje": "Compra registrada correctamente",
+        "compra": {
+            "id": documento.id,
+            "total": float(total),
+            "lineas": len(lineas),
+            "comprobantes": len(subidos)
+        }
     })
+
+
+def comprobantes_json(comprobantes):
+    return [
+        {
+            "id": comprobante.id,
+            "url": comprobante.url,
+            "tipo_mime": comprobante.tipo_mime,
+            "es_pdf": comprobante.tipo_mime == "application/pdf",
+            "nombre_original": comprobante.nombre_original or "",
+            "tamano_bytes": comprobante.tamano_bytes
+        }
+        for comprobante in comprobantes
+    ]
+
+
+@app.route("/api/compras/<int:documento_id>/comprobantes")
+def comprobantes_compra(documento_id):
+    """URLs públicas de los comprobantes; solo para administración."""
+
+    if "usuario_id" not in session:
+        return respuesta_compra("Sesión no iniciada", 401)
+    if session.get("rol") not in ["SuperAdmin", "Administrador"]:
+        return respuesta_compra("No autorizado", 403)
+
+    documento = db.session.get(CompraDocumento, documento_id)
+    if documento is None:
+        return respuesta_compra("La compra no existe", 404)
+
+    comprobantes = CompraComprobante.query.filter_by(
+        compra_documento_id=documento.id
+    ).order_by(CompraComprobante.id).all()
+    return jsonify({
+        "ok": True,
+        "comprobantes": comprobantes_json(comprobantes)
+    })
+
+
+@app.route(PREFIJO_URL_LOCAL + "<path:ruta>")
+def comprobante_local(ruta):
+    """Solo desarrollo sin Supabase: sirve instance/comprobantes."""
+
+    if "usuario_id" not in session:
+        return redirect("/login")
+    if session.get("rol") not in ["SuperAdmin", "Administrador"]:
+        return "No autorizado", 403
+    if not RUTA_COMPROBANTE_VALIDA.match(ruta):
+        return "No encontrado", 404
+    return send_from_directory(carpeta_comprobantes_local(), ruta)
 
 @app.route(
     "/api/inventario/<int:inventario_id>/ajuste",
@@ -8663,6 +8945,9 @@ def historial_inventario():
         return redirect(
             "/dashboard"
         )
+
+    if request.args.get("vista") == "compras":
+        return historial_compras_vista()
 
     categorias = obtener_categorias_inventario()
 
@@ -8880,6 +9165,7 @@ def historial_inventario():
 
     return render_template(
         "inventario_historial.html",
+        vista="movimientos",
         movimientos=resultado,
         categorias=categorias,
         categoria_actual=categoria_actual,
@@ -8888,6 +9174,172 @@ def historial_inventario():
         total_paginas=total_paginas,
         total_registros=total_registros
     )
+
+COMPRAS_POR_PAGINA = 10
+
+
+def configuracion_formulario_compra():
+    """Datos del formulario "Nueva compra" (se pasan al JavaScript)."""
+
+    proveedores = [
+        proveedor for (proveedor,) in db.session.query(
+            CompraDocumento.proveedor
+        ).filter(
+            CompraDocumento.proveedor.isnot(None)
+        ).group_by(
+            CompraDocumento.proveedor
+        ).order_by(
+            func.max(CompraDocumento.fecha).desc()
+        ).limit(50)
+    ]
+    return {
+        "obligatorio_desde": COMPROBANTE_OBLIGATORIO_DESDE,
+        "maximo_comprobantes": MAXIMO_COMPROBANTES,
+        "maximo_pdf": TAMANO_MAXIMO_PDF,
+        "maximo_total": TAMANO_MAXIMO_TOTAL,
+        "maximo_lineas": MAXIMO_LINEAS_COMPRA,
+        "hoy": hoy_negocio().isoformat(),
+        "proveedores": proveedores,
+        "productos": [
+            {
+                "id": item.id,
+                "nombre": item.nombre,
+                "unidad": item.unidad,
+                "categoria": item.categoria
+            }
+            for item in Inventario.query.filter(
+                Inventario.archivado.isnot(True)
+            ).order_by(Inventario.nombre)
+        ]
+    }
+
+
+def historial_compras_vista():
+    """Historial de inventario, pestaña Compras: una entrada por compra.
+
+    Las compras con documento salen agrupadas; las antiguas (sin documento)
+    como compras de una línea sin comprobante.
+    """
+
+    pagina = max(1, request.args.get("pagina", default=1, type=int))
+
+    documentos = db.session.query(
+        CompraDocumento.id.label("id"),
+        CompraDocumento.fecha.label("fecha"),
+        literal("documento").label("clase")
+    )
+    sueltas = db.session.query(
+        Compra.id.label("id"),
+        Compra.fecha.label("fecha"),
+        literal("suelta").label("clase")
+    ).filter(Compra.compra_documento_id.is_(None))
+    compras = union_all(documentos, sueltas).subquery()
+
+    total_registros = db.session.query(func.count()).select_from(
+        compras
+    ).scalar()
+    total_paginas = max(
+        1,
+        (total_registros + COMPRAS_POR_PAGINA - 1) // COMPRAS_POR_PAGINA
+    )
+    pagina = min(pagina, total_paginas)
+    filas = db.session.query(compras).order_by(
+        compras.c.fecha.desc(),
+        compras.c.id.desc()
+    ).offset(
+        (pagina - 1) * COMPRAS_POR_PAGINA
+    ).limit(COMPRAS_POR_PAGINA).all()
+
+    ids_documento = [f.id for f in filas if f.clase == "documento"]
+    ids_suelta = [f.id for f in filas if f.clase == "suelta"]
+    documentos = {
+        d.id: d for d in CompraDocumento.query.filter(
+            CompraDocumento.id.in_(ids_documento)
+        ).all()
+    } if ids_documento else {}
+    lineas = defaultdict(list)
+    if ids_documento:
+        for linea in Compra.query.filter(
+            Compra.compra_documento_id.in_(ids_documento)
+        ).order_by(Compra.id):
+            lineas[linea.compra_documento_id].append(linea)
+    comprobantes = dict(db.session.query(
+        CompraComprobante.compra_documento_id,
+        func.count(CompraComprobante.id)
+    ).filter(
+        CompraComprobante.compra_documento_id.in_(ids_documento)
+    ).group_by(
+        CompraComprobante.compra_documento_id
+    ).all()) if ids_documento else {}
+    sueltas = {
+        c.id: c for c in Compra.query.filter(Compra.id.in_(ids_suelta))
+    } if ids_suelta else {}
+
+    ids_usuario = {
+        d.usuario_id for d in documentos.values()
+    } | {
+        c.usuario_id for c in sueltas.values() if c.usuario_id
+    }
+    usuarios = {
+        u.id: u.usuario
+        for u in Usuario.query.filter(Usuario.id.in_(ids_usuario)).all()
+    } if ids_usuario else {}
+
+    def linea_json(compra):
+        return {
+            "producto": compra.producto,
+            "cantidad": compra.cantidad,
+            "unidad": compra.unidad,
+            "precio": compra.precio,
+            "unitario": (
+                compra.precio / compra.cantidad if compra.cantidad else 0
+            )
+        }
+
+    resultado = []
+    for fila in filas:
+        if fila.clase == "documento":
+            documento = documentos[fila.id]
+            resultado.append({
+                "clave": f"d{documento.id}",
+                "documento_id": documento.id,
+                "fecha": documento.fecha,
+                "proveedor": documento.proveedor,
+                "numero_factura": documento.numero_factura,
+                "metodo_pago": documento.metodo_pago,
+                "total": float(documento.total),
+                "observaciones": documento.observaciones,
+                "usuario": usuarios.get(documento.usuario_id, "Sin usuario"),
+                "lineas": [linea_json(c) for c in lineas[documento.id]],
+                "comprobantes": comprobantes.get(documento.id, 0)
+            })
+        else:
+            compra = sueltas[fila.id]
+            resultado.append({
+                "clave": f"c{compra.id}",
+                "documento_id": None,
+                "fecha": compra.fecha,
+                "proveedor": None,
+                "numero_factura": None,
+                "metodo_pago": compra.metodo_pago,
+                "total": compra.precio,
+                "observaciones": None,
+                "usuario": usuarios.get(compra.usuario_id, "Sin usuario"),
+                "lineas": [linea_json(compra)],
+                "comprobantes": 0
+            })
+
+    return render_template(
+        "inventario_historial.html",
+        vista="compras",
+        compras=resultado,
+        pagina_actual=pagina,
+        total_paginas=total_paginas,
+        total_registros=total_registros,
+        categoria_actual="",
+        movimiento_actual=""
+    )
+
 
 @app.route("/fondo")
 def pantalla_fondo():
@@ -9306,6 +9758,14 @@ def listar_movimientos_fondo():
         else_=0.0
     )
 
+    total_lineas_documento = db.session.query(
+        func.coalesce(func.sum(Compra.precio), 0.0)
+    ).filter(
+        Compra.compra_documento_id == CompraDocumento.id
+    ).correlate(
+        CompraDocumento
+    ).scalar_subquery()
+
     def consulta_movimiento(
         id_columna,
         fecha_columna,
@@ -9318,8 +9778,11 @@ def listar_movimientos_fondo():
         caja_columna,
         entrada_columna,
         salida_columna,
-        detalle_columna
+        detalle_columna,
+        documento_columna=None
     ):
+        if documento_columna is None:
+            documento_columna = literal(None, type_=db.Integer)
         consulta = db.session.query(
             id_columna.label("id"),
             fecha_columna.label("fecha"),
@@ -9332,7 +9795,8 @@ def listar_movimientos_fondo():
             caja_columna.label("caja_id"),
             entrada_columna.label("entrada"),
             salida_columna.label("salida"),
-            detalle_columna.label("detalle")
+            detalle_columna.label("detalle"),
+            documento_columna.label("documento_id")
         )
         if desde is not None:
             consulta = consulta.filter(fecha_columna >= desde)
@@ -9459,6 +9923,23 @@ def listar_movimientos_fondo():
                 ),
                 else_=""
             )
+        ).filter(Compra.compra_documento_id.is_(None)),
+        # Compras con documento: UNA fila por compra con la suma de sus
+        # líneas (los saldos siguen saliendo de las filas Compra).
+        consulta_movimiento(
+            CompraDocumento.id,
+            CompraDocumento.fecha,
+            literal("Compra de inventario"),
+            func.coalesce(CompraDocumento.proveedor, literal("")),
+            literal("Inventario"),
+            CompraDocumento.metodo_pago,
+            literal("Proveedor"),
+            CompraDocumento.usuario_id,
+            literal(None, type_=db.Integer),
+            literal(0.0),
+            total_lineas_documento,
+            literal(""),
+            CompraDocumento.id
         ),
         consulta_movimiento(
             TransferenciaFondo.id,
@@ -9530,7 +10011,8 @@ def listar_movimientos_fondo():
         movimientos_unificados.c.entrada,
         movimientos_unificados.c.salida,
         movimientos_unificados.c.detalle,
-        Usuario.usuario
+        Usuario.usuario,
+        movimientos_unificados.c.documento_id
     ).outerjoin(
         Usuario,
         Usuario.id == movimientos_unificados.c.usuario_id
@@ -9559,6 +10041,12 @@ def listar_movimientos_fondo():
         ).all()
     } if conciliacion_ids else {}
 
+    documentos = resumen_documentos_compra([
+        movimiento.documento_id
+        for movimiento in movimientos
+        if movimiento.documento_id is not None
+    ])
+
     resultado = []
     for movimiento in movimientos:
         (
@@ -9573,9 +10061,16 @@ def listar_movimientos_fondo():
             entrada,
             salida,
             detalle_movimiento,
-            usuario
+            usuario,
+            documento_id
         ) = movimiento
         detalle = detalle_movimiento or ""
+        comprobantes = 0
+        if documento_id is not None:
+            resumen = documentos[documento_id]
+            concepto_movimiento = resumen["concepto"]
+            detalle = resumen["detalle"]
+            comprobantes = resumen["comprobantes"]
         if tipo_movimiento == "Conciliación":
             registro = conciliaciones[movimiento_id]
             detalle = (
@@ -9609,7 +10104,9 @@ def listar_movimientos_fondo():
             "caja": caja_id,
             "entrada": valor_json_fondo(entrada),
             "salida": valor_json_fondo(salida),
-            "detalle": detalle
+            "detalle": detalle,
+            "compra_id": documento_id,
+            "comprobantes": comprobantes
         })
 
     return jsonify({
@@ -9637,6 +10134,56 @@ def listar_movimientos_fondo():
                 pagina < total_paginas
         }
     })
+
+
+def texto_productos(cantidad):
+    return f"{cantidad} producto" + ("" if cantidad == 1 else "s")
+
+
+def resumen_documentos_compra(documento_ids):
+    """Concepto ("Proveedor · 3 productos"), detalle y n.º de comprobantes
+    de cada compra con documento, para el historial del Fondo."""
+
+    if not documento_ids:
+        return {}
+    documentos = CompraDocumento.query.filter(
+        CompraDocumento.id.in_(documento_ids)
+    ).all()
+    lineas = defaultdict(list)
+    for documento_id, producto in db.session.query(
+        Compra.compra_documento_id,
+        Compra.producto
+    ).filter(
+        Compra.compra_documento_id.in_(documento_ids)
+    ).order_by(Compra.id):
+        lineas[documento_id].append(producto)
+    comprobantes = dict(db.session.query(
+        CompraComprobante.compra_documento_id,
+        func.count(CompraComprobante.id)
+    ).filter(
+        CompraComprobante.compra_documento_id.in_(documento_ids)
+    ).group_by(CompraComprobante.compra_documento_id).all())
+
+    resumen = {}
+    for documento in documentos:
+        productos = lineas[documento.id]
+        partes = [documento.proveedor] if documento.proveedor else []
+        # Una línea: el nombre del producto; varias: cuántos productos.
+        partes.append(
+            productos[0] if len(productos) == 1
+            else texto_productos(len(productos))
+        )
+        detalle = []
+        if documento.numero_factura:
+            detalle.append(f"Factura N.º {documento.numero_factura}")
+        if len(productos) > 1:
+            detalle.append(", ".join(productos))
+        resumen[documento.id] = {
+            "concepto": " · ".join(partes),
+            "detalle": " · ".join(detalle),
+            "comprobantes": comprobantes.get(documento.id, 0)
+        }
+    return resumen
 
 
 def formato_dinero(valor):

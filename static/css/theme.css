@@ -4213,3 +4213,449 @@ body.con-aviso-cobro .contenido {
         width: 100%;
     }
 }
+
+/* ---------- Compras de inventario: "Nueva compra" ---------- */
+
+.compra-seccion {
+    margin-bottom: 1.25rem;
+    padding: 0;
+    border: 0;
+}
+
+.compra-seccion-titulo {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .6rem;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.compra-cabecera {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .75rem 1rem;
+}
+
+.compra-cabecera-ancha {
+    grid-column: 1 / -1;
+}
+
+.compra-metodo .btn {
+    min-height: 44px;
+}
+
+.compra-lineas {
+    display: grid;
+    gap: .75rem;
+    margin: 0 0 .75rem;
+    padding: 0;
+    list-style: none;
+}
+
+.compra-linea {
+    padding: .85rem;
+    border: 1px solid var(--brand-line);
+    border-radius: var(--brand-radius-sm);
+    background: var(--brand-surface);
+    box-shadow: var(--brand-shadow-sm);
+}
+
+.compra-linea-cabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-bottom: .5rem;
+}
+
+.compra-linea-numero {
+    color: var(--brand-muted);
+    font-size: .85rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+.compra-buscador {
+    position: relative;
+}
+
+.compra-buscador-lista {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 4px);
+    right: 0;
+    left: 0;
+    max-height: 260px;
+    margin: 0;
+    padding: .25rem;
+    overflow-y: auto;
+    list-style: none;
+    border: 1px solid var(--brand-line);
+    border-radius: var(--brand-radius-sm);
+    background: var(--brand-surface);
+    box-shadow: var(--brand-shadow);
+}
+
+.compra-opcion {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    min-height: 44px;
+    padding: .45rem .65rem;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.compra-opcion:hover,
+.compra-opcion.activa {
+    background: var(--brand-wine-soft);
+}
+
+.compra-opcion[aria-disabled="true"] {
+    color: var(--brand-muted);
+    cursor: not-allowed;
+}
+
+.compra-opcion-unidad {
+    flex-shrink: 0;
+    color: var(--brand-muted);
+    font-size: .85rem;
+}
+
+.compra-opcion-nueva {
+    color: var(--brand-wine);
+    font-weight: 600;
+}
+
+.compra-opcion-vacia {
+    padding: .6rem .65rem;
+    color: var(--brand-muted);
+}
+
+.compra-producto-elegido {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+    min-height: 44px;
+}
+
+.compra-producto-nombre {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.compra-producto-nuevo,
+.compra-linea-importes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .75rem;
+    margin-top: .6rem;
+}
+
+.compra-unitario {
+    min-height: 1.2em;
+    margin: .35rem 0 0;
+    color: var(--brand-muted);
+    font-size: .85rem;
+    text-align: right;
+}
+
+.compra-obligatorio {
+    background: var(--brand-line);
+    color: var(--brand-ink);
+    font-weight: 600;
+}
+
+.compra-obligatorio.es-obligatorio {
+    background: var(--brand-wine);
+    color: #fff;
+}
+
+.compra-archivos {
+    display: grid;
+    gap: .5rem;
+    margin: 0 0 .75rem;
+    padding: 0;
+    list-style: none;
+}
+
+.compra-archivo {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .5rem;
+    border: 1px solid var(--brand-line);
+    border-radius: var(--brand-radius-sm);
+    background: var(--brand-surface);
+}
+
+.compra-archivo-error {
+    border-color: #dc3545;
+    background: #fff5f5;
+}
+
+.compra-archivo-vista {
+    display: grid;
+    flex-shrink: 0;
+    width: 56px;
+    height: 56px;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--brand-page);
+    font-size: 1.6rem;
+}
+
+.compra-archivo-vista img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.compra-archivo-datos {
+    display: grid;
+    flex: 1;
+}
+
+.compra-archivo-nombre {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.compra-archivo-estado {
+    color: var(--brand-muted);
+    font-size: .85rem;
+}
+
+.compra-archivo-error .compra-archivo-estado {
+    color: #b02a37;
+}
+
+.compra-archivo-quitar {
+    flex-shrink: 0;
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.compra-boton-archivo {
+    min-height: 44px;
+}
+
+.compra-boton-archivo.disabled {
+    pointer-events: none;
+    opacity: .5;
+}
+
+.compra-pie {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: .75rem;
+}
+
+.compra-pie-resumen {
+    flex: 1;
+    margin: 0;
+}
+
+.compra-total {
+    display: flex;
+    align-items: baseline;
+    gap: .5rem;
+    font-size: 1.05rem;
+}
+
+.compra-total strong {
+    font-size: 1.35rem;
+}
+
+.compra-saldo,
+.compra-falta {
+    color: var(--brand-muted);
+    font-size: .85rem;
+}
+
+.compra-saldo.sin-saldo {
+    color: #b02a37;
+    font-weight: 600;
+}
+
+.compra-falta:empty,
+.compra-saldo:empty {
+    display: none;
+}
+
+.compra-registrar {
+    flex-shrink: 0;
+    min-height: 48px;
+    margin: 0;
+    font-weight: 700;
+}
+
+.compra-enviando .modal-body {
+    pointer-events: none;
+    opacity: .7;
+}
+
+@media (max-width: 575.98px) {
+    .compra-cabecera,
+    .compra-producto-nuevo {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .compra-pie {
+        flex-wrap: wrap;
+    }
+
+    .compra-registrar {
+        width: 100%;
+    }
+}
+
+/* Historial de inventario: pestañas y detalle de una compra. */
+
+.historial-pestanas {
+    gap: .5rem;
+}
+
+.historial-pestanas .nav-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--brand-line);
+    background: var(--brand-surface);
+}
+
+.compra-clip,
+.fondo-clip {
+    white-space: nowrap;
+}
+
+.compra-detalle {
+    display: grid;
+    gap: .75rem;
+}
+
+.compra-detalle-lineas {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.compra-detalle-lineas li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .4rem 0;
+    border-bottom: 1px dashed var(--brand-line);
+}
+
+.compra-detalle-producto {
+    display: grid;
+}
+
+.compra-detalle-producto .text-muted {
+    font-size: .85rem;
+}
+
+.compra-detalle-total {
+    border-bottom: 0 !important;
+    font-size: 1.05rem;
+}
+
+.compra-comprobantes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.compra-comprobante {
+    display: grid;
+    width: 120px;
+    gap: .3rem;
+    color: inherit;
+    text-decoration: none;
+}
+
+.compra-comprobante img,
+.compra-comprobante-pdf {
+    width: 120px;
+    height: 120px;
+    border: 1px solid var(--brand-line);
+    border-radius: var(--brand-radius-sm);
+    object-fit: cover;
+    background: var(--brand-page);
+}
+
+.compra-comprobante-pdf {
+    display: grid;
+    place-items: center;
+    font-size: 2.5rem;
+}
+
+.compra-comprobante-nombre {
+    overflow: hidden;
+    font-size: .8rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.compra-comprobante:hover img,
+.compra-comprobante:hover .compra-comprobante-pdf {
+    border-color: var(--brand-wine);
+}
+
+.fondo-aviso-compras {
+    font-size: .9rem;
+}
+
+/* "Nueva compra" a pantalla completa en móvil (el tema deja los demás
+   modales con 12 px de margen). */
+@media (max-width: 767.98px) {
+    .modal-compra .modal-dialog {
+        width: 100vw;
+        max-width: none;
+        height: 100%;
+        margin: 0;
+    }
+
+    .modal-compra .modal-content {
+        height: 100%;
+        border: 0;
+        border-radius: 0;
+    }
+}
+
+/* El input de archivo está oculto: su foco se ve en el botón (label). */
+.compra-archivo-entrada:focus-visible + .compra-boton-archivo {
+    outline: 3px solid var(--brand-focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 .25rem var(--brand-focus);
+}
+
+/* Tablet: Bootstrap solo agranda modal-lg desde 992 px. */
+@media (min-width: 768px) and (max-width: 991.98px) {
+    .modal-compra .modal-dialog {
+        max-width: calc(100vw - 48px);
+    }
+}
+
+.historial-pestanas .nav-link {
+    color: var(--brand-ink);
+    font-weight: 600;
+}
+
+.historial-pestanas .nav-link.active {
+    border-color: var(--brand-wine);
+    background: var(--brand-wine);
+    color: #fff;
+}
