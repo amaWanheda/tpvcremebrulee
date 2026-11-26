@@ -928,6 +928,15 @@ class Auditoria(db.Model):
     )
 
 
+# Listado de la Auditoría (más recientes primero). También lo crea
+# migrations/2026_05_03_superadmin_crud.sql y el arranque de la app.
+db.Index(
+    "ix_auditoria_fecha_id",
+    Auditoria.fecha.desc(),
+    Auditoria.id.desc()
+)
+
+
 class VersionSesionUsuario(db.Model):
 
     usuario_id = db.Column(

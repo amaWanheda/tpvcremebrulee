@@ -1458,6 +1458,11 @@ def preparar_base_de_datos():
     db.session.execute(text(
         "CREATE INDEX IF NOT EXISTS ix_venta_cuenta_id ON venta (cuenta_id)"
     ))
+    # db.create_all() no añade índices a tablas que ya existían.
+    db.session.execute(text(
+        "CREATE INDEX IF NOT EXISTS ix_auditoria_fecha_id "
+        "ON auditoria (fecha DESC, id DESC)"
+    ))
     db.session.commit()
 
     columnas_producto_imagen = {
@@ -2228,8 +2233,13 @@ def registrar_aviso(producto_id, cantidad, origen, usuario_id=None):
     }.get(dialecto)
 
     if insertar is not None:
-        sentencia = insertar(tabla).values(**valores).on_conflict_do_nothing()
-        if db.session.execute(sentencia).rowcount == 1:
+        # RETURNING explícito: en PostgreSQL SQLAlchemy añade por su cuenta
+        # "RETURNING id" a los INSERT de una fila y entonces rowcount vale
+        # -1. Se creó si devuelve una fila; si chocó con el aviso abierto
+        # (ON CONFLICT DO NOTHING), no devuelve ninguna.
+        sentencia = insertar(tabla).values(**valores).on_conflict_do_nothing(
+        ).returning(tabla.c.id)
+        if db.session.execute(sentencia).first() is not None:
             return True
     elif not AvisoDisponibilidad.query.filter_by(
         producto_id=producto_id,

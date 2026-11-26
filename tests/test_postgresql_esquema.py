@@ -5,13 +5,15 @@ Solo con TEST_DATABASE_URL (PostgreSQL); con SQLite se saltan. Trabajan en
 el esquema temporal de los tests (ver conftest.py).
 """
 
+import os
 import re
 from pathlib import Path
 
 import pytest
 from sqlalchemy import inspect, text
 
-from tests.conftest import USA_POSTGRESQL
+# No se importa tests.conftest: se ejecutaría otra vez como otro módulo.
+USA_POSTGRESQL = bool((os.environ.get("TEST_DATABASE_URL") or "").strip())
 
 pytestmark = pytest.mark.skipif(not USA_POSTGRESQL, reason="solo con TEST_DATABASE_URL (PostgreSQL)")
 
@@ -45,6 +47,9 @@ def esquema_actual(db):
                 i["name"]: (tuple(i["column_names"]), bool(i["unique"]),
                             " ".join(str(i.get("dialect_options", {}).get("postgresql_where") or "").split()) or None)
                 for i in inspector.get_indexes(tabla)
+                # Los índices que respaldan una restricción UNIQUE se comparan
+                # como restricciones, no como índices.
+                if not i.get("duplicates_constraint")
             },
             "unicas": {tuple(u["column_names"]) for u in inspector.get_unique_constraints(tabla)},
             "foraneas": {(tuple(f["constrained_columns"]), f["referred_table"])
@@ -89,10 +94,23 @@ def _where(texto):
     # PostgreSQL devuelve "((estado)::text = 'borrador'::text)".
     if texto is None:
         return None
-    return re.sub(r"[()\s]|::\w+", "", texto)
+    return re.sub(r"[()\s]|::\w+", "", texto).lower()
+
+
+# Diferencias conocidas y aceptadas entre la base migrada y los modelos.
+DIFERENCIAS_PERMITIDAS = {
+    # Columna heredada: 2026_05_03_superadmin_crud.sql la añadió para un
+    # "stock mínimo" que se descartó. Ya no se usa y no está en los modelos
+    # (tiene DEFAULT 0, así que no molesta a las inserciones de la app).
+    "inventario.stock_minimo: está en la base y no en los modelos",
+}
 
 
 def diferencias(db):
+    return [d for d in _diferencias(db) if d not in DIFERENCIAS_PERMITIDAS]
+
+
+def _diferencias(db):
     real, modelos = esquema_actual(db), esquema_modelos(db)
     salida = []
     for tabla in sorted(set(real) - set(modelos)):

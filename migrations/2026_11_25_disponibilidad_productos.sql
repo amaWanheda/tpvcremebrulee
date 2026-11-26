@@ -21,9 +21,14 @@ ALTER TABLE producto
 DO $$
 BEGIN
     IF NOT EXISTS (
+        -- Solo en la tabla producto del esquema actual (puede haber otros
+        -- esquemas en la misma base con una restricción del mismo nombre).
         SELECT 1
-        FROM pg_constraint
-        WHERE conname = 'ck_producto_cantidad_disponible_no_negativa'
+        FROM pg_constraint c
+        JOIN pg_namespace n ON n.oid = c.connamespace
+        WHERE c.conname = 'ck_producto_cantidad_disponible_no_negativa'
+          AND n.nspname = current_schema()
+          AND c.conrelid = 'producto'::regclass
     ) THEN
         ALTER TABLE producto
             ADD CONSTRAINT ck_producto_cantidad_disponible_no_negativa
