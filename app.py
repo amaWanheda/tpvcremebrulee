@@ -20,6 +20,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from hora_negocio import ZONA_HORARIA_NEGOCIO, ahora_negocio, hoy_negocio
+from configuracion_bd import normalizar_url_base_datos
 from calendario_conteo import (
     DIAS_DE_GRACIA,
     apertura as apertura_quincena,
@@ -1116,20 +1117,10 @@ def login():
         "login.html"
     )
 
-database_url = os.environ.get(
+database_url = normalizar_url_base_datos(os.environ.get(
     "DATABASE_URL",
     "sqlite:///tpv.db"
-)
-
-if database_url.startswith(
-    "postgres://"
-):
-
-    database_url = database_url.replace(
-        "postgres://",
-        "postgresql://",
-        1
-    )
+))
 
 app.config[
     "SQLALCHEMY_DATABASE_URI"
@@ -1147,7 +1138,10 @@ app.config[
 
 db.init_app(app)
 
-with app.app_context():
+def preparar_base_de_datos():
+    """Crea las tablas y añade las columnas/índices que falten (y los datos
+    de ejemplo en una base nueva). Idempotente: se puede ejecutar sobre una
+    base vacía o sobre una que ya tenga el esquema."""
 
     db.create_all()
 
@@ -1683,6 +1677,10 @@ with app.app_context():
         db.session.add_all(materias)
 
         db.session.commit()
+
+with app.app_context():
+    preparar_base_de_datos()
+
 
 @app.route("/")
 def inicio():
