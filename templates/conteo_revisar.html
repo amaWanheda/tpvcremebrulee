@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% from "_macros_inventario.html" import dinero, cantidad %}
+
+{% block titulo_barra %}Revisar conteo{% endblock %}
+
+{% block contenido %}
+
+<div class="conteo-cabecera">
+    <div>
+        <h1 class="titulo-pagina mb-1">🔎 Revisar conteo #{{ conteo.id }}</h1>
+        <p class="text-muted mb-0">
+            {{ revision.contados }} de {{ revision.total }} productos contados.
+            Comprueba las diferencias antes de aplicar: el stock pasará a ser lo contado.
+        </p>
+    </div>
+    <a class="btn btn-outline-dark" href="{{ url_for('contar_inventario', conteo_id=conteo.id) }}">← Seguir contando</a>
+</div>
+
+{% if revision.avisos %}
+<div class="alert alert-warning" role="alert">
+    <ul class="mb-0 ps-3">
+        {% for aviso in revision.avisos %}
+        <li>{{ aviso.mensaje }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<div class="conteo-resumen-tarjetas">
+    <div class="conteo-dato">
+        <span>Con diferencia</span>
+        <strong>{{ revision.diferencias|length }}</strong>
+    </div>
+    <div class="conteo-dato">
+        <span>Sin diferencia</span>
+        <strong>{{ revision.sin_diferencia }}</strong>
+    </div>
+    <div class="conteo-dato{% if revision.sin_contar %} conteo-dato-aviso{% endif %}">
+        <span>Sin contar</span>
+        <strong>{{ revision.sin_contar|length }}</strong>
+    </div>
+    <div class="conteo-dato">
+        <span>Valor de las diferencias</span>
+        <strong class="cb-money {{ 'text-danger' if revision.valor_diferencias < 0 else ('text-success' if revision.valor_diferencias > 0 else '') }}">{{ dinero(revision.valor_diferencias, signo=true) }}</strong>
+    </div>
+</div>
+
+<div class="card card-kpi mb-4">
+    <div class="card-body">
+        <h2 class="h5">Diferencias <span class="text-muted fw-normal small">(mayores primero)</span></h2>
+        {% if revision.diferencias %}
+        <div class="table-responsive d-none d-md-block">
+            <table class="table align-middle registros-tabla conteo-tabla">
+                <thead>
+                    <tr>
+                        <th>Producto</th>
+                        <th class="text-end">Sistema → contado</th>
+                        <th class="text-end">Diferencia</th>
+                        <th class="text-end">En dinero</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in revision.diferencias %}
+                    <tr>
+                        <td><strong>{{ d.item.nombre }}</strong> <span class="text-muted small">{{ d.item.categoria }}</span></td>
+                        <td class="text-end">{{ cantidad(d.stock_sistema) }} → <strong>{{ cantidad(d.contado) }}</strong> {{ d.item.unidad }}</td>
+                        <td class="text-end conteo-diferencia {{ 'baja' if d.diferencia < 0 else 'sube' }}">{{ cantidad(d.diferencia, signo=true) }} {{ d.item.unidad }}</td>
+                        <td class="text-end cb-money conteo-diferencia {{ 'baja' if d.diferencia < 0 else 'sube' }}">{{ dinero(d.valor, signo=true) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <ul class="conteo-tarjetas d-md-none" aria-label="Diferencias">
+            {% for d in revision.diferencias %}
+            <li class="conteo-tarjeta">
+                <div class="conteo-tarjeta-linea">
+                    <strong>{{ d.item.nombre }}</strong>
+                    <strong class="cb-money conteo-diferencia {{ 'baja' if d.diferencia < 0 else 'sube' }}">{{ dinero(d.valor, signo=true) }}</strong>
+                </div>
+                <div class="conteo-tarjeta-meta">
+                    Sistema {{ cantidad(d.stock_sistema) }} → contado <strong>{{ cantidad(d.contado) }}</strong> {{ d.item.unidad }}
+                    · <span class="conteo-diferencia {{ 'baja' if d.diferencia < 0 else 'sube' }}">{{ cantidad(d.diferencia, signo=true) }} {{ d.item.unidad }}</span>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted mb-0">Todo lo contado coincide con el sistema.</p>
+        {% endif %}
+    </div>
+</div>
+
+{% if revision.sin_contar %}
+<div class="card card-kpi mb-4 conteo-sin-contar">
+    <div class="card-body">
+        <h2 class="h5">Sin contar ({{ revision.sin_contar|length }})</h2>
+        <p class="mb-2">Estos productos <strong>se dejarán igual</strong>: su stock no cambia al aplicar.</p>
+        <ul class="conteo-sin-contar-lista">
+            {% for fila in revision.sin_contar %}
+            <li>{{ fila.item.nombre }} <span class="text-muted">· {{ fila.item.categoria }}</span></li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+
+<div class="card card-kpi mb-4">
+    <div class="card-body">
+        <label class="form-label" for="conteoComentario">Comentario <span class="text-muted fw-normal">(opcional)</span></label>
+        <textarea id="conteoComentario" class="form-control" rows="2" maxlength="500" placeholder="Ejemplo: contado por Laura y Pedro"></textarea>
+    </div>
+</div>
+
+<div class="conteo-pie">
+    <button type="button" class="btn btn-outline-danger" id="conteoCancelar">Cancelar conteo</button>
+    <button type="button" class="btn btn-primary conteo-revisar" id="conteoAplicar" {% if not revision.contados %}disabled{% endif %}>
+        Aplicar conteo
+    </button>
+</div>
+
+<script>
+(() => {
+    const conteoId = {{ conteo.id|tojson }};
+    const sinContar = {{ revision.sin_contar|length|tojson }};
+    const ajustes = {{ revision.diferencias|length|tojson }};
+    const urlInventario = {{ url_for('pantalla_inventario')|tojson }};
+
+    async function enviar(url, cuerpo) {
+        const respuesta = await fetch(url, {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(cuerpo || {})
+        });
+        const datos = await respuesta.json().catch(() => ({}));
+        return {ok: respuesta.ok && datos.ok, datos};
+    }
+
+    document.getElementById("conteoAplicar").addEventListener("click", async () => {
+        const boton = document.getElementById("conteoAplicar");
+        const partes = [
+            ajustes
+                ? `Se ajustará el stock de ${ajustes} producto(s) a lo contado.`
+                : "No hay diferencias: el stock no cambia.",
+            sinContar ? `${sinContar} producto(s) sin contar se dejarán igual.` : "",
+            "Después no se puede deshacer."
+        ];
+        const confirmado = await window.confirmarAccion(partes.filter(Boolean).join(" "), {
+            titulo: "Aplicar conteo",
+            textoConfirmar: "Aplicar conteo"
+        });
+        if (!confirmado) {
+            return;
+        }
+        boton.disabled = true;
+        boton.textContent = "Aplicando…";
+        const {ok, datos} = await enviar(`/api/inventario/conteos/${conteoId}/aplicar`, {
+            comentario: document.getElementById("conteoComentario").value
+        });
+        if (!ok) {
+            boton.disabled = false;
+            boton.textContent = "Aplicar conteo";
+            await window.mostrarAviso({tipo: "error", titulo: "No se pudo aplicar", mensaje: datos.mensaje || "Inténtalo de nuevo."});
+            return;
+        }
+        window.location.assign(datos.url);
+    });
+
+    document.getElementById("conteoCancelar").addEventListener("click", async () => {
+        const confirmado = await window.confirmarAccion(
+            "¿Cancelar el conteo? Se descartan las cantidades contadas y el stock no cambia.",
+            {destructiva: true, titulo: "Cancelar conteo", textoConfirmar: "Cancelar conteo"}
+        );
+        if (!confirmado) {
+            return;
+        }
+        const {ok, datos} = await enviar(`/api/inventario/conteos/${conteoId}/cancelar`);
+        if (!ok) {
+            await window.mostrarAviso({tipo: "error", titulo: "No se pudo cancelar", mensaje: datos.mensaje || "Inténtalo de nuevo."});
+            return;
+        }
+        window.location.assign(urlInventario);
+    });
+})();
+</script>
+
+{% endblock %}

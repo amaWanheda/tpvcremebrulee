@@ -1,0 +1,36 @@
+{# Formatos comunes de inventario y conteos. #}
+
+{% macro dinero(valor, signo=false) -%}
+{%- if valor is none -%}—
+{%- else -%}
+{%- set v = valor|float -%}
+{%- if signo and v > 0 %}+{% elif v < 0 %}−{% endif -%}
+{{ "${:,.0f}".format(v|abs).replace(",", ".") }}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro cantidad(valor, signo=false) -%}
+{%- if valor is none -%}—
+{%- else -%}
+{%- set v = valor|float -%}
+{%- if signo and v > 0 %}+{% elif v < 0 %}−{% endif -%}
+{%- set a = v|abs -%}
+{%- if a == a|int -%}{{ "{:,}".format(a|int).replace(",", ".") }}
+{%- else -%}{{ ("%.3f"|format(a)).rstrip("0").rstrip(".").replace(".", ",") }}
+{%- endif -%}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro porcentaje(valor) -%}
+{%- if valor is none -%}—
+{%- else -%}{{ ("%.1f"|format(valor|float)).replace(".", ",") }} %
+{%- endif -%}
+{%- endmacro %}
+
+{% macro fecha(valor) -%}
+{%- if valor is none -%}—{%- else -%}{{ valor.strftime("%d/%m/%Y") }}{%- endif -%}
+{%- endmacro %}
+
+{% macro fecha_hora(valor) -%}
+{%- if valor is none -%}—{%- else -%}{{ valor.strftime("%d/%m/%Y %H:%M") }}{%- endif -%}
+{%- endmacro %}

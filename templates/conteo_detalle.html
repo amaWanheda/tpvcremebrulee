@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "_macros_inventario.html" import dinero, cantidad, fecha_hora %}
+
+{% block titulo_barra %}Conteo #{{ conteo.id }}{% endblock %}
+
+{% block contenido %}
+
+<div class="conteo-cabecera">
+    <div>
+        <h1 class="titulo-pagina mb-1">📋 Conteo #{{ conteo.id }}</h1>
+        <p class="text-muted mb-0">
+            {% if conteo.estado == "aplicado" %}
+            Aplicado el {{ fecha_hora(conteo.fecha_aplicacion) }} por {{ aplicado_por }} ·
+            {{ contados }} producto(s) contados, {{ diferencias|length }} con diferencia.
+            {% else %}
+            Conteo cancelado: no cambió el stock.
+            {% endif %}
+        </p>
+        {% if conteo.comentario %}<p class="mb-0 mt-1">💬 {{ conteo.comentario }}</p>{% endif %}
+    </div>
+    <a class="btn btn-outline-dark" href="{{ url_for('historial_inventario', vista='conteos') }}">← Conteos</a>
+</div>
+
+{% if conteo.estado == "aplicado" %}
+<div class="card card-kpi mb-4">
+    <div class="card-body">
+        <h2 class="h5">Resumen del periodo</h2>
+        {% include "_resumen_conteo.html" %}
+    </div>
+</div>
+
+<div class="card card-kpi mb-4">
+    <div class="card-body">
+        <h2 class="h5">Diferencias aplicadas</h2>
+        {% if diferencias %}
+        <div class="table-responsive d-none d-md-block">
+            <table class="table align-middle registros-tabla conteo-tabla">
+                <thead>
+                    <tr>
+                        <th>Producto</th>
+                        <th class="text-end">Sistema → contado</th>
+                        <th class="text-end">Diferencia</th>
+                        <th class="text-end">En dinero</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in diferencias %}
+                    <tr>
+                        <td><strong>{{ d.item.nombre }}</strong></td>
+                        <td class="text-end">{{ cantidad(d.stock_sistema) }} → <strong>{{ cantidad(d.contado) }}</strong> {{ d.item.unidad }}</td>
+                        <td class="text-end conteo-diferencia {{ 'baja' if d.diferencia < 0 else 'sube' }}">{{ cantidad(d.diferencia, signo=true) }} {{ d.item.unidad }}</td>
+                        <td class="text-end cb-money conteo-diferencia {{ 'baja' if d.diferencia < 0 else 'sube' }}">{{ dinero(d.valor, signo=true) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <ul class="conteo-tarjetas d-md-none" aria-label="Diferencias aplicadas">
+            {% for d in diferencias %}
+            <li class="conteo-tarjeta">
+                <div class="conteo-tarjeta-linea">
+                    <strong>{{ d.item.nombre }}</strong>
+                    <strong class="cb-money conteo-diferencia {{ 'baja' if d.diferencia < 0 else 'sube' }}">{{ dinero(d.valor, signo=true) }}</strong>
+                </div>
+                <div class="conteo-tarjeta-meta">
+                    {{ cantidad(d.stock_sistema) }} → <strong>{{ cantidad(d.contado) }}</strong> {{ d.item.unidad }}
+                    · <span class="conteo-diferencia {{ 'baja' if d.diferencia < 0 else 'sube' }}">{{ cantidad(d.diferencia, signo=true) }} {{ d.item.unidad }}</span>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted mb-0">Todo lo contado coincidía con el sistema.</p>
+        {% endif %}
+        {% if sin_contar %}
+        <p class="small text-muted mt-3 mb-0">
+            Sin contar (se dejaron igual): {{ sin_contar|map(attribute="nombre")|join(", ") }}.
+        </p>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}

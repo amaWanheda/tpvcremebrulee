@@ -1,0 +1,79 @@
+{# Historial de inventario, pestaña Conteos: los conteos aplicados. #}
+{% from "_macros_inventario.html" import dinero, porcentaje, fecha, fecha_hora %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h2 class="h4 mb-0">Conteos</h2>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-dark">{{ total_registros }} aplicado{{ "" if total_registros == 1 else "s" }}</span>
+        {% if estado_conteos.borrador %}
+        <a class="btn btn-sm btn-primary" href="{{ url_for('contar_inventario', conteo_id=estado_conteos.borrador.id) }}">
+            📋 Continuar conteo ({{ estado_conteos.borrador.contados }}/{{ estado_conteos.borrador.total }})
+        </a>
+        {% else %}
+        <button type="button" class="btn btn-sm btn-primary" data-iniciar-conteo>📋 Iniciar conteo</button>
+        {% endif %}
+    </div>
+</div>
+
+{% if conteos %}
+<div class="table-responsive d-none d-md-block">
+    <table class="table table-hover align-middle registros-tabla">
+        <thead>
+            <tr>
+                <th>Fecha</th>
+                <th>Periodo</th>
+                <th class="text-end">Consumo</th>
+                <th class="text-end">Ventas</th>
+                <th class="text-end">%</th>
+                <th class="text-end">Ajustes al alza</th>
+                <th class="registros-col-boton"><span class="visually-hidden">Resumen</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for fila in conteos %}
+            {% set c = fila.conteo %}
+            <tr>
+                <td class="registros-col-fecha"><strong>#{{ c.id }}</strong> · {{ fecha_hora(c.fecha_aplicacion) }}</td>
+                <td>{{ fecha(c.periodo_desde) if c.periodo_desde else "Inicio" }} → {{ fecha(c.periodo_hasta) }}</td>
+                <td class="text-end cb-money">{{ "Punto de partida" if fila.resumen.primero else dinero(c.consumo) }}</td>
+                <td class="text-end cb-money">{{ dinero(c.ventas_periodo) }}</td>
+                <td class="text-end">{{ porcentaje(c.porcentaje_consumo) }}</td>
+                <td class="text-end cb-money{% if fila.resumen.al_alza > 0 %} conteo-alza-texto{% endif %}">{{ dinero(fila.resumen.al_alza) }}</td>
+                <td class="registros-col-boton">
+                    <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ url_for('detalle_conteo_inventario', conteo_id=c.id) }}">Ver resumen</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<ul class="registros-tarjetas d-md-none" aria-label="Conteos aplicados">
+    {% for fila in conteos %}
+    {% set c = fila.conteo %}
+    <li class="registro-tarjeta">
+        <div class="registro-linea">
+            <strong class="registro-titulo">Conteo #{{ c.id }} · {{ fecha(c.fecha_aplicacion) }}</strong>
+            <strong>{{ porcentaje(c.porcentaje_consumo) }}</strong>
+        </div>
+        <div class="registro-meta">
+            <span>{{ fecha(c.periodo_desde) if c.periodo_desde else "Inicio" }} → {{ fecha(c.periodo_hasta) }}</span>
+        </div>
+        <dl class="registro-datos mb-2">
+            <dt>Consumo</dt>
+            <dd class="cb-money">{{ "Punto de partida" if fila.resumen.primero else dinero(c.consumo) }}</dd>
+            <dt>Ventas</dt>
+            <dd class="cb-money">{{ dinero(c.ventas_periodo) }}</dd>
+            <dt>Ajustes al alza</dt>
+            <dd class="cb-money{% if fila.resumen.al_alza > 0 %} conteo-alza-texto{% endif %}">{{ dinero(fila.resumen.al_alza) }}</dd>
+        </dl>
+        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('detalle_conteo_inventario', conteo_id=c.id) }}">Ver resumen</a>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<div class="text-center text-muted py-5">
+    <div class="fs-1 mb-3">📋</div>
+    Aún no hay conteos aplicados. El primero servirá como punto de partida.
+</div>
+{% endif %}

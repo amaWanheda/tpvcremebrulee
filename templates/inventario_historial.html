@@ -59,8 +59,12 @@
         → <strong class="cb-money">{{ formato_cop(movimiento.precio_unitario_nuevo) }}</strong>
     </dd>
     {% endif %}
-    {% if movimiento.motivo %}
+    {% if movimiento.motivo_etiqueta %}
     <dt>Motivo</dt>
+    <dd>{{ movimiento.motivo_etiqueta }}</dd>
+    {% endif %}
+    {% if movimiento.motivo %}
+    <dt>{{ "Comentario" if movimiento.motivo_etiqueta else "Motivo" }}</dt>
     <dd>{{ movimiento.motivo }}</dd>
     {% endif %}
 </dl>
@@ -72,7 +76,7 @@
     pagina=numero,
     categoria=categoria_actual or None,
     movimiento=movimiento_actual or None,
-    vista=("compras" if vista == "compras" else None)
+    vista=(vista if vista in ("compras", "conteos") else None)
 ) }}
 {%- endmacro %}
 
@@ -96,21 +100,28 @@
 
 <nav class="nav nav-pills historial-pestanas mb-3" aria-label="Secciones del historial">
     <a
-        class="nav-link{% if vista != 'compras' %} active{% endif %}"
+        class="nav-link{% if vista == 'movimientos' %} active{% endif %}"
         href="{{ url_for('historial_inventario') }}"
-        {% if vista != 'compras' %}aria-current="page"{% endif %}
+        {% if vista == 'movimientos' %}aria-current="page"{% endif %}
     >Movimientos de bodega</a>
     <a
         class="nav-link{% if vista == 'compras' %} active{% endif %}"
         href="{{ url_for('historial_inventario', vista='compras') }}"
         {% if vista == 'compras' %}aria-current="page"{% endif %}
     >🧾 Compras</a>
+    <a
+        class="nav-link{% if vista == 'conteos' %} active{% endif %}"
+        href="{{ url_for('historial_inventario', vista='conteos') }}"
+        {% if vista == 'conteos' %}aria-current="page"{% endif %}
+    >📋 Conteos</a>
 </nav>
 
 <div class="card card-kpi">
     <div class="card-body">
         {% if vista == "compras" %}
         {% include "_historial_compras.html" %}
+        {% elif vista == "conteos" %}
+        {% include "_historial_conteos.html" %}
         {% else %}
         <button
             type="button"
@@ -219,7 +230,10 @@
                         </td>
                         <td>{{ movimiento.usuario }}</td>
                         <td>{{ tipo_movimiento(movimiento) }}</td>
-                        <td class="registros-col-resumen"><strong>{{ movimiento.producto }}</strong></td>
+                        <td class="registros-col-resumen">
+                            <strong>{{ movimiento.producto }}</strong>
+                            {% if movimiento.motivo_etiqueta %}<div class="small text-muted">{{ movimiento.motivo_etiqueta }}</div>{% endif %}
+                        </td>
                         <td class="text-end">{{ variacion(movimiento) }}</td>
                         <td class="registros-col-boton">
                             <button
@@ -249,6 +263,7 @@
                 </div>
                 <div class="registro-meta">
                     {{ tipo_movimiento(movimiento) }}
+                    {% if movimiento.motivo_etiqueta %}<span>{{ movimiento.motivo_etiqueta }} ·</span>{% endif %}
                     <span>{{ movimiento.fecha.strftime("%d/%m/%Y %H:%M") }}</span>
                     · <span class="registro-usuario">{{ movimiento.usuario }}</span>
                 </div>
@@ -319,7 +334,7 @@
         {% endif %}
 
         <p class="text-center text-muted small mb-0 mt-2">
-            Máximo 10 {{ "compras" if vista == "compras" else "cambios" }} por página
+            Máximo 10 {{ {"compras": "compras", "conteos": "conteos"}.get(vista, "cambios") }} por página
         </p>
     </div>
 </div>
@@ -399,5 +414,6 @@ document.querySelectorAll("[data-alternar-filtros]").forEach(boton => {
     });
 });
 </script>
+<script src="{{ url_for('static', filename='js/iniciar_conteo.js') }}"></script>
 
 {% endblock %}

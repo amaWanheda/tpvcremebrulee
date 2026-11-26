@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "_macros_inventario.html" import cantidad, fecha_hora %}
+
+{% block titulo_barra %}Conteo #{{ conteo.id }}{% endblock %}
+
+{% block contenido %}
+
+<div class="conteo-cabecera">
+    <div>
+        <h1 class="titulo-pagina mb-1">📋 Conteo de inventario #{{ conteo.id }}</h1>
+        <p class="text-muted mb-0 small">
+            Iniciado el {{ fecha_hora(conteo.fecha_inicio) }} por {{ iniciado_por }}.
+            Cada cantidad se guarda al salir del campo: puedes contar en varios ratos o desde varios dispositivos.
+        </p>
+    </div>
+    <a class="btn btn-outline-dark oculto-con-barra" href="{{ url_for('pantalla_inventario') }}">← Inventario</a>
+</div>
+
+<div class="conteo-barra" id="conteoBarra">
+    <div class="conteo-progreso">
+        <div class="conteo-progreso-texto">
+            <strong id="conteoProgresoTexto" aria-live="polite">{{ progreso.contados }} de {{ progreso.total }} contados</strong>
+            <span class="conteo-sincronizado" id="conteoSincronizado" aria-live="polite"></span>
+        </div>
+        <div class="progress" role="progressbar" aria-labelledby="conteoProgresoTexto"
+             aria-valuemin="0" aria-valuemax="{{ progreso.total }}" aria-valuenow="{{ progreso.contados }}" id="conteoProgreso">
+            <div class="progress-bar" style="width: {{ (100 * progreso.contados / progreso.total) if progreso.total else 0 }}%"></div>
+        </div>
+    </div>
+    <div class="conteo-herramientas">
+        <label class="visually-hidden" for="conteoBuscar">Buscar producto</label>
+        <input type="search" id="conteoBuscar" class="form-control" placeholder="🔍 Buscar producto" autocomplete="off">
+        <div class="form-check form-switch conteo-interruptor">
+            <input class="form-check-input" type="checkbox" role="switch" id="conteoMostrarStock">
+            <label class="form-check-label" for="conteoMostrarStock">Mostrar stock del sistema</label>
+        </div>
+    </div>
+</div>
+
+<p class="conteo-ciego-aviso" id="conteoCiegoAviso">
+    Conteo ciego: el stock del sistema está oculto para no influir en lo que cuentas.
+</p>
+
+<div id="conteoGrupos">
+    {% for categoria, filas in grupos.items() %}
+    <section class="conteo-grupo" data-grupo>
+        <h2 class="conteo-grupo-titulo">
+            <span>{{ categoria }}</span>
+            <span class="conteo-grupo-cuenta" data-grupo-cuenta></span>
+        </h2>
+        <ul class="conteo-lista">
+            {% for fila in filas %}
+            {% set linea = fila.linea %}
+            {% set item = fila.item %}
+            <li class="conteo-item{% if linea.cantidad_contada is not none %} contado{% endif %}"
+                data-linea="{{ linea.id }}"
+                data-nombre="{{ item.nombre }}"
+                data-entera="{{ 'true' if fila.entera else 'false' }}">
+                <label class="conteo-item-nombre" for="conteoLinea{{ linea.id }}">
+                    <span>{{ item.nombre }}</span>
+                    <span class="conteo-item-stock" data-stock hidden>Sistema: {{ cantidad(item.stock) }} {{ item.unidad }}</span>
+                </label>
+                <div class="conteo-item-campo">
+                    <div class="input-group input-group-lg">
+                        <input
+                            type="number"
+                            id="conteoLinea{{ linea.id }}"
+                            class="form-control conteo-cantidad"
+                            min="0"
+                            step="{{ '1' if fila.entera else 'any' }}"
+                            inputmode="{{ 'numeric' if fila.entera else 'decimal' }}"
+                            value="{{ '' if linea.cantidad_contada is none else (linea.cantidad_contada|int if linea.cantidad_contada == linea.cantidad_contada|int else linea.cantidad_contada) }}"
+                            aria-describedby="conteoEstado{{ linea.id }}"
+                            autocomplete="off"
+                        >
+                        <span class="input-group-text">{{ item.unidad }}</span>
+                    </div>
+                    <span class="conteo-item-estado" id="conteoEstado{{ linea.id }}" aria-live="polite">
+                        {% if linea.cantidad_contada is not none %}✓ Guardado{% else %}Sin contar{% endif %}
+                    </span>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endfor %}
+    <p class="text-center text-muted py-4" id="conteoSinResultados" hidden>Ningún producto coincide con la búsqueda.</p>
+</div>
+
+<div class="conteo-pie">
+    <button type="button" class="btn btn-outline-danger" id="conteoCancelar">Cancelar conteo</button>
+    <a class="btn btn-primary conteo-revisar" href="{{ url_for('revisar_conteo_inventario', conteo_id=conteo.id) }}" id="conteoRevisar">Revisar y aplicar →</a>
+</div>
+
+<script>
+window.CONTEO_INVENTARIO = {
+    id: {{ conteo.id|tojson }},
+    total: {{ progreso.total|tojson }},
+    urlInventario: {{ url_for('pantalla_inventario')|tojson }}
+};
+</script>
+<script src="{{ url_for('static', filename='js/conteo_inventario.js') }}"></script>
+
+{% endblock %}

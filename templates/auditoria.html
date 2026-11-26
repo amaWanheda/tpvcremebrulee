@@ -93,7 +93,10 @@ const VERBOS_AUDITORIA = {
     corregir_medios_pago: "Corrigió el pago de",
     reponer: "Repuso",
     descartar: "Descartó",
-    resolver: "Resolvió"
+    resolver: "Resolvió",
+    iniciar: "Inició",
+    aplicar: "Aplicó",
+    cancelar: "Canceló"
 };
 
 const ENTIDADES_AUDITORIA = {
@@ -102,7 +105,9 @@ const ENTIDADES_AUDITORIA = {
     usuario: "usuario",
     cuenta: "cuenta",
     caja: "caja",
-    aviso_disponibilidad: "aviso de disponibilidad"
+    aviso_disponibilidad: "aviso de disponibilidad",
+    compra: "compra de inventario",
+    conteo_inventario: "conteo de inventario"
 };
 
 const ETIQUETAS_CAMPO_AUDITORIA = {
@@ -140,11 +145,27 @@ const ETIQUETAS_CAMPO_AUDITORIA = {
     motivo: "Motivo del aviso",
     veces_avisado: "Veces avisado",
     resuelto: "Resuelto",
-    resolucion: "Resolución"
+    resolucion: "Resolución",
+    proveedor: "Proveedor",
+    numero_factura: "N.º de factura",
+    observaciones: "Observaciones",
+    lineas: "Productos",
+    comprobantes: "Comprobantes",
+    cantidad: "Cantidad",
+    nuevo: "Producto nuevo",
+    precio_unitario_anterior: "Precio unitario anterior",
+    precio_unitario_nuevo: "Precio unitario nuevo",
+    productos: "Productos",
+    ajustes: "Ajustes de stock",
+    valor_inicial: "Valor inicial",
+    compras_periodo: "Compras del periodo",
+    valor_final: "Valor final",
+    consumo: "Consumo",
+    ventas_periodo: "Ventas del periodo"
 };
 
 const CAMPOS_DINERO_AUDITORIA =
-    /^(precio|precio_unitario|total|valor|monto|importe|apertura|cierre|pago_|efectivo|cambio|diferencia|caja_diferencia|saldo)/;
+    /^(precio|precio_unitario|total|valor|monto|importe|apertura|cierre|pago_|efectivo|cambio|diferencia|caja_diferencia|saldo|consumo|compras_periodo|ventas_periodo)/;
 
 const FECHA_ISO_AUDITORIA =
     /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?$/;

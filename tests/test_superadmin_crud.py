@@ -410,7 +410,8 @@ def test_admin_puede_agregar_inventario_y_ajustar_stock_y_precio():
             "stock_nuevo": 4,
             "precio_unitario": 10,
             "categoria": "Insumos",
-            "motivo": "Conteo",
+            "tipo_motivo": "correccion_error",
+            "comentario": "Se registraron 2 kg de menos",
         },
     )
     cambiar_precio = cliente.post(
@@ -419,7 +420,8 @@ def test_admin_puede_agregar_inventario_y_ajustar_stock_y_precio():
             "stock_nuevo": 4,
             "precio_unitario": 11,
             "categoria": "Insumos",
-            "motivo": "Cambio de precio",
+            "tipo_motivo": "correccion_error",
+            "comentario": "Precio mal digitado en la factura",
         },
     )
     cambiar_categoria = cliente.post(
@@ -507,7 +509,8 @@ def test_cambio_solo_de_precio_se_registra_y_aparece_en_historial():
             "stock_nuevo": 2,
             "precio_unitario": 15,
             "categoria": "Insumos",
-            "motivo": "Actualización del costo por unidad",
+            "tipo_motivo": "correccion_error",
+            "comentario": "Actualización del costo por unidad",
         },
     )
 
@@ -525,6 +528,7 @@ def test_cambio_solo_de_precio_se_registra_y_aparece_en_historial():
     assert ajuste.precio_unitario_nuevo == 15
     assert ajuste.usuario_id == admin.id
     assert ajuste.motivo == "Actualización del costo por unidad"
+    assert ajuste.tipo_motivo == "correccion_error"
     auditoria = Auditoria.query.filter_by(
         entidad="inventario",
         entidad_id=str(articulo.id),
@@ -533,7 +537,7 @@ def test_cambio_solo_de_precio_se_registra_y_aparece_en_historial():
     assert auditoria.usuario_id == admin.id
     assert auditoria.valores_anteriores["precio_unitario"] == 10
     assert auditoria.valores_nuevos["precio_unitario"] == 15
-    assert auditoria.motivo == "Actualización del costo por unidad"
+    assert auditoria.motivo == "Corrección de error · Actualización del costo por unidad"
 
     historial = cliente.get("/inventario/historial?movimiento=precio")
     assert historial.status_code == 200

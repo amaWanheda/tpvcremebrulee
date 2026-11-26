@@ -621,16 +621,107 @@ class AjusteInventario(db.Model):
         nullable=False
     )
 
+    # Comentario libre del ajuste (antes era el único "motivo"). Puede ir
+    # vacío al bajar el stock.
     motivo = db.Column(
         db.String(250),
         nullable=False
+    )
+
+    # Motivo controlado: conteo_fisico, merma_vencimiento, dano,
+    # consumo_interno, correccion_error o carga_inicial. Los ajustes
+    # anteriores a esta columna quedan como "anterior".
+    tipo_motivo = db.Column(
+        db.String(30),
+        nullable=False,
+        default="anterior",
+        server_default="anterior"
     )
 
     usuario_id = db.Column(
         db.Integer,
         db.ForeignKey("usuario.id"),
         nullable=False
-    )    
+    )
+
+class ConteoInventario(db.Model):
+    """Conteo físico del inventario (cada ~15 días).
+
+    Mientras está en "borrador" se van guardando las cantidades contadas;
+    al aplicarlo se crean los ajustes "conteo_fisico" y se guardan los
+    totales del periodo desde el conteo aplicado anterior.
+    """
+
+    __tablename__ = "conteo_inventario"
+    __table_args__ = (
+        # Como máximo un conteo en borrador a la vez.
+        db.Index(
+            "ux_conteo_inventario_borrador",
+            "estado",
+            unique=True,
+            sqlite_where=db.text("estado = 'borrador'"),
+            postgresql_where=db.text("estado = 'borrador'")
+        ),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    estado = db.Column(db.String(20), nullable=False, default="borrador")
+    fecha_inicio = db.Column(db.DateTime, nullable=False, default=ahora_negocio)
+    fecha_aplicacion = db.Column(db.DateTime, nullable=True)
+    usuario_inicio_id = db.Column(
+        db.Integer, db.ForeignKey("usuario.id"), nullable=False
+    )
+    usuario_aplicacion_id = db.Column(
+        db.Integer, db.ForeignKey("usuario.id"), nullable=True
+    )
+    periodo_desde = db.Column(db.DateTime, nullable=True)
+    periodo_hasta = db.Column(db.DateTime, nullable=True)
+    comentario = db.Column(db.String(500), nullable=True)
+
+    # Totales del periodo, guardados al aplicar. En el primer conteo
+    # valor_inicial, consumo y porcentaje_consumo quedan vacíos.
+    valor_inicial = db.Column(db.Numeric(14, 2), nullable=True)
+    compras_periodo = db.Column(db.Numeric(14, 2), nullable=True)
+    ajustes_periodo = db.Column(db.Numeric(14, 2), nullable=True)
+    valor_final = db.Column(db.Numeric(14, 2), nullable=True)
+    consumo = db.Column(db.Numeric(14, 2), nullable=True)
+    ventas_periodo = db.Column(db.Numeric(14, 2), nullable=True)
+    porcentaje_consumo = db.Column(db.Numeric(7, 2), nullable=True)
+
+
+class ConteoInventarioLinea(db.Model):
+
+    __tablename__ = "conteo_inventario_linea"
+    __table_args__ = (
+        db.UniqueConstraint(
+            "conteo_id",
+            "inventario_id",
+            name="uq_conteo_inventario_linea_producto"
+        ),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    conteo_id = db.Column(
+        db.Integer,
+        db.ForeignKey("conteo_inventario.id"),
+        nullable=False,
+        index=True
+    )
+    inventario_id = db.Column(
+        db.Integer, db.ForeignKey("inventario.id"), nullable=False
+    )
+    # Vacía mientras no se ha contado.
+    cantidad_contada = db.Column(db.Float, nullable=True)
+    # Cuándo y quién la contó (para avisar de compras posteriores).
+    fecha_conteo = db.Column(db.DateTime, nullable=True)
+    usuario_conteo_id = db.Column(
+        db.Integer, db.ForeignKey("usuario.id"), nullable=True
+    )
+    # Al aplicar.
+    stock_sistema = db.Column(db.Float, nullable=True)
+    precio_unitario = db.Column(db.Float, nullable=True)
+    diferencia = db.Column(db.Float, nullable=True)
+
 
 class Consumo(db.Model):
 

@@ -1,0 +1,62 @@
+{# Resumen del periodo de un conteo aplicado. Espera `conteo` y `resumen`. #}
+{% from "_macros_inventario.html" import dinero, porcentaje, fecha_hora %}
+
+{% if resumen.primero %}
+<div class="alert alert-info mb-3" role="note">
+    <strong>Primer conteo: sirve como punto de partida.</strong>
+    Desde el próximo conteo se calcularán el consumo y su porcentaje sobre las ventas.
+</div>
+{% endif %}
+
+<dl class="conteo-resumen">
+    <div>
+        <dt>Periodo</dt>
+        <dd>{{ fecha_hora(conteo.periodo_desde) if conteo.periodo_desde else "Inicio de los registros" }} → {{ fecha_hora(conteo.periodo_hasta) }}</dd>
+    </div>
+    <div>
+        <dt>Valor inicial</dt>
+        <dd class="cb-money">{{ dinero(resumen.valor_inicial) }}</dd>
+    </div>
+    <div>
+        <dt>+ Compras del periodo</dt>
+        <dd class="cb-money">{{ dinero(resumen.compras) }}</dd>
+    </div>
+    <div>
+        <dt>− Valor final contado</dt>
+        <dd class="cb-money">{{ dinero(resumen.valor_final) }}</dd>
+    </div>
+    <div class="conteo-resumen-destacado">
+        <dt>= Consumo</dt>
+        <dd class="cb-money">{{ dinero(resumen.consumo) }}</dd>
+    </div>
+    <div>
+        <dt>Ventas del periodo</dt>
+        <dd class="cb-money">{{ dinero(resumen.ventas) }}</dd>
+    </div>
+    <div class="conteo-resumen-destacado">
+        <dt>Consumo / ventas</dt>
+        <dd>{{ porcentaje(resumen.porcentaje) }}</dd>
+    </div>
+</dl>
+<p class="small text-muted mb-3">
+    El consumo incluye lo usado en producción y las mermas: valor inicial + compras − valor final.
+    Las ventas son las de cuentas cobradas (sin anuladas), como en el Fondo.
+</p>
+
+<h3 class="h6">Ajustes manuales del periodo</h3>
+{% if resumen.desglose %}
+<ul class="conteo-desglose">
+    {% for fila in resumen.desglose %}
+    <li class="{{ 'conteo-desglose-alza' if fila.valor > 0 else '' }}">
+        <span>{{ fila.etiqueta }} <span class="text-muted small">({{ fila.ajustes }})</span></span>
+        <strong class="cb-money">{{ dinero(fila.valor, signo=true) }}</strong>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="text-muted small">No hubo ajustes manuales en el periodo.</p>
+{% endif %}
+<div class="conteo-alza{% if resumen.al_alza > 0 %} con-alza{% endif %}">
+    <span>⬆ Ajustes al alza</span>
+    <strong class="cb-money">{{ dinero(resumen.al_alza) }}</strong>
+</div>
