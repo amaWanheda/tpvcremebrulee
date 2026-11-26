@@ -172,6 +172,27 @@ a {
     margin-left: auto;
 }
 
+/* Conteo de inventario pendiente (menú lateral y ☰ de la barra superior). */
+.punto-conteo {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--brand-gold);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .85);
+}
+
+.punto-conteo.es-atrasado {
+    background: #dc3545;
+}
+
+.punto-conteo-menu {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+}
+
 /* ---------- Barra superior ----------
    Roles con menú: por debajo de 1366 px (encima, la barra lateral es fija).
    Cajero (html.con-barra-cajero): solo en móvil (< 768 px) y sin ☰. */
@@ -194,6 +215,7 @@ a {
 }
 
 .barra-superior-menu {
+    position: relative;
     display: inline-flex;
     width: 44px;
     height: 44px;
@@ -460,6 +482,16 @@ body {
     --bs-btn-active-color: var(--brand-wine);
     --bs-btn-active-bg: var(--brand-gold-soft);
     --bs-btn-active-border-color: var(--brand-wine);
+    --bs-btn-disabled-color: #7d6368;
+    --bs-btn-disabled-border-color: rgba(103, 8, 25, .22);
+}
+
+/* Conteo antes de su fecha: desactivado pero con la fecha bien legible. */
+.btn[data-conteo-proximo]:disabled {
+    --bs-btn-disabled-opacity: 1;
+    border-color: rgba(103, 8, 25, .22);
+    background: #f4efef;
+    color: #7d6368;
 }
 
 .btn-danger {
@@ -4992,24 +5024,116 @@ body.con-aviso-cobro .contenido {
     font-weight: 600;
 }
 
-/* Ajustar stock */
-.ajuste-variacion.sube {
-    color: #146c43;
-    font-weight: 600;
-}
-
-.ajuste-variacion.baja {
-    color: #b02a37;
-    font-weight: 600;
-}
-
-.ajuste-variacion:empty {
-    display: none;
-}
-
 /* Debajo de la barra superior (visible por debajo de 1366 px). */
 @media (max-width: 1365.98px) {
     .conteo-barra {
         top: calc(var(--altura-barra) + env(safe-area-inset-top));
     }
+}
+
+/* Nueva compra: precio total ⇄ precio por unidad */
+.compra-linea-importes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.compra-unitario {
+    text-align: left;
+}
+
+.compra-aviso-conteo {
+    margin: .5rem 0 0;
+    padding: .35rem .6rem;
+    border: 1px solid var(--brand-gold);
+    border-radius: 8px;
+    background: var(--brand-gold-soft);
+    color: var(--brand-gold-dark);
+    font-size: .875rem;
+    font-weight: 600;
+}
+
+.compra-aviso-precio {
+    padding: .35rem .6rem;
+    border: 1px solid var(--brand-gold);
+    border-radius: 8px;
+    background: var(--brand-gold-soft);
+    color: var(--brand-gold-dark);
+    font-weight: 600;
+}
+
+@media (max-width: 575.98px) {
+    .compra-linea-importes {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .compra-linea-importes > :first-child {
+        grid-column: 1 / -1;
+    }
+}
+
+/* Compras anuladas (historial de inventario y Fondo) */
+.compra-anulada .compra-titulo,
+.compra-anulada .compra-importe,
+.fondo-fila-anulada .fondo-col-concepto strong,
+.fondo-mov-anulada .fondo-mov-concepto {
+    color: var(--brand-muted);
+    text-decoration: line-through;
+}
+
+.compra-etiqueta-anulada,
+.fondo-anulada {
+    display: inline-block;
+    text-decoration: none;
+    vertical-align: middle;
+}
+
+.fondo-fila-anulada del.fondo-importe,
+.fondo-mov-anulada del.fondo-importe {
+    color: var(--brand-muted);
+}
+
+.compra-no-anulable {
+    max-width: 260px;
+    white-space: normal;
+}
+
+/* Conteo inicial */
+.conteo-inicial-ayuda {
+    padding: .6rem .8rem;
+    border-left: 4px solid var(--brand-gold);
+    border-radius: 8px;
+    background: var(--brand-gold-soft);
+}
+
+.conteo-precio-etiqueta {
+    margin: .5rem 0 .25rem;
+    font-size: .9rem;
+}
+
+.conteo-item.pide-precio {
+    border-left-color: var(--brand-gold);
+}
+
+.conteo-item.pide-precio.contado {
+    border-left-color: #198754;
+}
+
+.conteo-anadido {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+}
+
+.conteo-anadido .conteo-item-nombre,
+.conteo-anadido-datos {
+    grid-column: 1;
+}
+
+.conteo-anadido-datos {
+    display: grid;
+    font-size: .95rem;
+}
+
+.conteo-anadido [data-quitar-articulo] {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    min-height: 44px;
 }

@@ -20,6 +20,16 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from hora_negocio import ZONA_HORARIA_NEGOCIO, ahora_negocio, hoy_negocio
+from calendario_conteo import (
+    DIAS_DE_GRACIA,
+    apertura as apertura_quincena,
+    fecha_corte,
+    nombre_quincena,
+    quincena_de,
+    quincena_mas_cercana,
+    siguiente_quincena,
+    texto_dias,
+)
 from almacenamiento_imagenes import (
     ErrorAlmacenamiento,
     ImagenNoValida,
@@ -49,6 +59,7 @@ from models import (
     CompraDocumento,
     ConciliacionFondo,
     ConteoInventario,
+    ConteoInventarioArticulo,
     ConteoInventarioLinea,
     Consumo,
     Cuenta,
@@ -128,8 +139,9 @@ UBICACIONES_FONDO = ("Efectivo", "Banco")
 COMPROBANTE_OBLIGATORIO_DESDE = 50000
 MAXIMO_LINEAS_COMPRA = 50
 
-# Motivos controlados de los ajustes de inventario. "conteo_fisico" solo lo
-# usa el conteo; "anterior" es el de los ajustes previos a los motivos.
+# Etiquetas de los motivos de AjusteInventario (historial). Hoy solo el
+# conteo crea ajustes ("conteo_fisico"); el resto son de ajustes manuales
+# anteriores, que se siguen mostrando.
 MOTIVOS_AJUSTE = {
     "conteo_fisico": "Conteo físico",
     "merma_vencimiento": "Merma o vencimiento",
@@ -139,16 +151,28 @@ MOTIVOS_AJUSTE = {
     "carga_inicial": "Carga inicial",
     "anterior": "Otro (anterior)",
 }
-MOTIVOS_AJUSTE_INDIVIDUAL = (
-    "merma_vencimiento", "dano", "consumo_interno",
-    "correccion_error", "carga_inicial"
+MENSAJE_AJUSTE_DESHABILITADO = (
+    "El stock se corrige con el conteo quincenal; las compras se registran "
+    "en «Nueva compra»"
 )
-# Únicos motivos que pueden subir el stock o cambiar el precio a mano.
-MOTIVOS_AJUSTE_AL_ALZA = ("correccion_error", "carga_inicial")
-MINIMO_COMENTARIO_AJUSTE = 10
-MENSAJE_USA_NUEVA_COMPRA = (
-    "Para registrar mercancía nueva usa «Nueva compra», con su factura"
+MENSAJE_CREAR_ARTICULO_DESHABILITADO = (
+    "Los artículos nuevos se crean registrando su compra en «Nueva compra»"
 )
+MENSAJE_PERIODO_CERRADO = (
+    "Ese periodo ya se contó; la diferencia se corregirá en el próximo conteo"
+)
+MOTIVO_ANULACION_MINIMO = 10
+MOTIVO_ANULACION_MAXIMO = 250
+# Conteo adelantado por el SuperAdmin: comentario obligatorio.
+COMENTARIO_CONTEO_FORZADO_MINIMO = 10
+COMENTARIO_CONTEO_FORZADO_MAXIMO = 250
+MENSAJE_CASILLA_COMPRAS = (
+    "Marca «He comprobado que todas las compras de esta quincena están "
+    "registradas» antes de aplicar el conteo"
+)
+# Aviso (no bloquea) si el precio unitario de una línea se aleja más de esto
+# del precio actual del artículo.
+VARIACION_PRECIO_AVISO = 50
 # Unidades que se cuentan en enteros.
 UNIDADES_ENTERAS = ("und", "unidad", "unidades", "u")
 MENSAJE_UNICO_SUPERADMIN = "Solo puede existir un SuperAdmin"
@@ -626,6 +650,19 @@ def obtener_cuentas_confirmadas_fondo(desde=None, hasta_exclusivo=None):
     return resultado
 
 
+def compra_vigente():
+    """Condición: la línea Compra no pertenece a una compra anulada."""
+
+    return or_(
+        Compra.compra_documento_id.is_(None),
+        Compra.compra_documento_id.in_(
+            db.session.query(CompraDocumento.id).filter(
+                CompraDocumento.estado != "anulada"
+            )
+        )
+    )
+
+
 def componentes_fondo(desde=None, hasta_exclusivo=None):
 
     ventas_directas = db.session.query(
@@ -719,7 +756,7 @@ def componentes_fondo(desde=None, hasta_exclusivo=None):
     compras_query = db.session.query(
         Compra.metodo_pago,
         Compra.precio
-    )
+    ).filter(compra_vigente())
     if desde is not None:
         compras_query = compras_query.filter(Compra.fecha >= desde)
     if hasta_exclusivo is not None:
@@ -1017,6 +1054,20 @@ def setup():
         "setup.html"
     )
 
+def conteo_pendiente_menu():
+    """Calendario del conteo si hay uno pendiente en fecha (desde 1 día
+    antes del corte hasta aplicarlo); None si no o si el rol no cuenta."""
+
+    if session.get("rol") not in ROLES_INVENTARIO:
+        return None
+    try:
+        calendario = calendario_conteo()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return None
+    return calendario if calendario["pendiente"] else None
+
+
 @app.context_processor
 def datos_usuario():
 
@@ -1047,6 +1098,11 @@ def datos_usuario():
             session.get("rol") == "Administrador",
 
         "umbral_pocas_unidades": UMBRAL_POCAS_UNIDADES,
+        "comentario_conteo_minimo": COMENTARIO_CONTEO_FORZADO_MINIMO,
+        "comentario_conteo_maximo": COMENTARIO_CONTEO_FORZADO_MAXIMO,
+
+        # Punto en "Inventario" (menú lateral y ☰) mientras toca contar.
+        "conteo_pendiente": conteo_pendiente_menu(),
 
         # El navegador decide "hoy" con la hora del negocio (no con la suya).
         "ahora_negocio_iso": ahora_negocio().isoformat(timespec="seconds")
@@ -1307,6 +1363,39 @@ with app.app_context():
             )
         )
         db.session.commit()
+
+    # Inventario simplificado (anulación de compras y conteo inicial).
+    for tabla, columna, definicion in (
+        ("compra_documento", "estado",
+         "VARCHAR(20) NOT NULL DEFAULT 'vigente'"),
+        ("compra_documento", "fecha_anulacion", "TIMESTAMP"),
+        ("compra_documento", "anulada_por_id",
+         "INTEGER REFERENCES usuario(id)"),
+        ("compra_documento", "motivo_anulacion", "VARCHAR(250)"),
+        ("compra", "inventario_id", "INTEGER REFERENCES inventario(id)"),
+        ("compra", "precio_unitario_anterior", "FLOAT"),
+        ("conteo_inventario", "inicial", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("conteo_inventario_linea", "precio_unitario_contado", "FLOAT"),
+        # Calendario quincenal del conteo.
+        ("conteo_inventario", "anio", "INTEGER"),
+        ("conteo_inventario", "mes", "INTEGER"),
+        ("conteo_inventario", "quincena", "INTEGER"),
+    ):
+        columnas_tabla = {
+            columna_existente["name"]
+            for columna_existente in inspect(db.engine).get_columns(tabla)
+        }
+        if columna not in columnas_tabla:
+            db.session.execute(text(
+                f"ALTER TABLE {tabla} ADD COLUMN {columna} {definicion}"
+            ))
+            db.session.commit()
+    # Índice parcial (SQLite y PostgreSQL): una quincena, un conteo aplicado.
+    db.session.execute(text(
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_conteo_inventario_quincena_aplicada "
+        "ON conteo_inventario (anio, mes, quincena) WHERE estado = 'aplicado'"
+    ))
+    db.session.commit()
 
     columnas_movimiento_fondo = [
         columna["name"]
@@ -2785,9 +2874,9 @@ def editar_inventario_superadmin(inventario_id):
             return jsonify({
                 "ok": False,
                 "mensaje": (
-                    "El precio unitario sale de las compras. Para "
-                    "corregirlo usa «Ajustar stock» con «Corrección de "
-                    "error» o «Carga inicial»"
+                    "El precio unitario sale de las compras. Si una compra "
+                    "tiene un error, el SuperAdmin puede anularla y "
+                    "registrarla bien"
                 )
             }), 400
 
@@ -4468,12 +4557,6 @@ def pantalla_inventario():
         "inventario.html",
         config_compra=configuracion_formulario_compra(),
         estado_conteos=estado_conteos_inventario(),
-        motivos_ajuste=[
-            (tipo, MOTIVOS_AJUSTE[tipo]) for tipo in MOTIVOS_AJUSTE_INDIVIDUAL
-        ],
-        motivos_al_alza=MOTIVOS_AJUSTE_AL_ALZA,
-        minimo_comentario_ajuste=MINIMO_COMENTARIO_AJUSTE,
-        mensaje_usa_nueva_compra=MENSAJE_USA_NUEVA_COMPRA,
         abrir_nueva_compra=request.args.get("compra") == "nueva",
         inventario=inventario,
         grupos_inventario=agrupar_inventario_para_vista(
@@ -4551,173 +4634,16 @@ def pantalla_consumos():
     "/api/superadmin/inventario",
     methods=["POST"]
 )
-@roles_required("SuperAdmin", "Administrador")
 def crear_item_inventario():
+    """Deshabilitado: los artículos nuevos entran con su compra (o en el
+    conteo inicial)."""
 
-    data = request.get_json()
-
-    if not isinstance(data, dict):
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Los datos del producto no son válidos"
-        }), 400
-
-    nombre = data.get("nombre")
-    unidad = data.get("unidad")
-    if not isinstance(nombre, str) or not isinstance(unidad, str):
-        return jsonify({
-            "ok": False,
-            "mensaje": "El nombre y la unidad deben ser texto"
-        }), 400
-    nombre = nombre.strip()
-    unidad = unidad.strip()
-
-    categoria = normalizar_categoria_inventario(
-        data.get("categoria")
-    )
-
-    try:
-        cantidad = parsear_float(
-            data.get("cantidad"),
-            "La cantidad",
-            minimo=0
-        )
-        precio_unitario = parsear_float(
-            data.get("precio_unitario"),
-            "El valor unitario",
-            minimo=0
-        )
-    except ValueError as exc:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": str(exc)
-        }), 400
-
-    if not nombre:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Escribe el nombre del producto"
-        }), 400
-
-    if len(nombre) > 100:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "El nombre no puede superar 100 caracteres"
-        }), 400
-
-    if not unidad:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Escribe la unidad del producto"
-        }), 400
-
-    if len(unidad) > 20:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "La unidad no puede superar 20 caracteres"
-        }), 400
-
-    if categoria is None:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Escribe una categoría de hasta 50 caracteres"
-        }), 400
-
-    if not isfinite(cantidad) or cantidad <= 0:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "La cantidad debe ser mayor que cero"
-        }), 400
-
-    if precio_unitario <= 0:
-        return jsonify({
-            "ok": False,
-            "mensaje": "El valor unitario debe ser mayor que cero"
-        }), 400
-
-    existente = Inventario.query.filter(
-        func.lower(Inventario.nombre) == nombre.lower()
-    ).first()
-
-    if existente:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Ya existe un producto con ese nombre"
-        }), 409
-
-    item = Inventario(
-        nombre=nombre,
-        stock=cantidad,
-        categoria=categoria,
-        unidad=unidad,
-        precio_compra=precio_unitario * cantidad,
-        precio_unitario=precio_unitario
-    )
-
-    db.session.add(item)
-    try:
-        db.session.flush()
-        if cantidad > 0:
-            db.session.add(
-                AjusteInventario(
-                    inventario_id=item.id,
-                    producto=item.nombre,
-                    stock_anterior=0,
-                    stock_nuevo=cantidad,
-                    variacion=cantidad,
-                    unidad=item.unidad,
-                    motivo="Producto agregado al inventario",
-                    usuario_id=session["usuario_id"]
-                )
-            )
-        registrar_auditoria(
-            "inventario",
-            item.id,
-            "crear",
-            nuevos=snapshot_modelo(
-                item,
-                (
-                    "nombre",
-                    "categoria",
-                    "unidad",
-                    "stock",
-                    "precio_unitario",
-                    "activo",
-                    "archivado"
-                )
-            )
-        )
-        db.session.commit()
-    except SQLAlchemyError:
-        db.session.rollback()
-        app.logger.exception("No se pudo crear el artículo de inventario")
-        return jsonify({
-            "ok": False,
-            "mensaje": "No se pudo crear el artículo de inventario"
-        }), 500
-
+    if "usuario_id" not in session:
+        return jsonify({"ok": False, "mensaje": "Sesión no iniciada"}), 401
     return jsonify({
-        "ok": True,
-        "mensaje": "Producto agregado al inventario",
-        "producto": {
-            "id": item.id,
-            "nombre": item.nombre,
-            "cantidad": item.stock,
-            "unidad": item.unidad,
-            "categoria": item.categoria,
-            "precio_unitario": item.precio_unitario,
-            "valor_total": item.stock * item.precio_unitario
-        }
-    })
+        "ok": False,
+        "mensaje": MENSAJE_CREAR_ARTICULO_DESHABILITADO
+    }), 410
 
 @app.route(
     "/setup",
@@ -8352,6 +8278,24 @@ def leer_fecha_compra(valor):
     return datetime.combine(dia, ahora.time().replace(microsecond=0))
 
 
+def fecha_compra_fuera_de_periodo_cerrado(fecha):
+    """Una compra no puede caer en un periodo ya contado: su día no puede
+    ser anterior a la aplicación del último conteo. Si es ese mismo día,
+    queda como mínimo a la hora de la aplicación (entra en el periodo
+    siguiente)."""
+
+    ultimo = ultimo_conteo_aplicado()
+    if ultimo is None or ultimo.fecha_aplicacion is None:
+        return fecha
+    aplicado = ultimo.fecha_aplicacion
+    if fecha.date() < aplicado.date():
+        raise CompraNoValida(
+            f"Ese periodo ya se contó el {aplicado.strftime('%d/%m')}; "
+            "registra la compra con fecha posterior"
+        )
+    return max(fecha, aplicado)
+
+
 def validar_lineas_compra(lineas):
     """Valida las líneas con las reglas de la compra de un producto.
 
@@ -8534,16 +8478,20 @@ def aplicar_linea_compra(linea, documento):
         linea["precio_unitario_nuevo"] = item.precio_unitario
     else:
         linea["precio_unitario_nuevo"] = precio / cantidad
-        db.session.add(Inventario(
+        item = Inventario(
             nombre=linea["nombre"],
             stock=cantidad,
             categoria=linea["categoria"],
             unidad=linea["unidad"],
             precio_compra=precio,
             precio_unitario=precio / cantidad
-        ))
+        )
+        db.session.add(item)
+        db.session.flush()
 
     db.session.add(Compra(
+        inventario_id=item.id,
+        precio_unitario_anterior=linea.get("precio_unitario_anterior"),
         fecha=documento.fecha,
         producto=linea["nombre"],
         cantidad=cantidad,
@@ -8592,7 +8540,9 @@ def registrar_compra_inventario():
             raise CompraNoValida(
                 "Selecciona si la compra se paga en efectivo o banco"
             )
-        fecha = leer_fecha_compra(cabecera.get("fecha"))
+        fecha = fecha_compra_fuera_de_periodo_cerrado(
+            leer_fecha_compra(cabecera.get("fecha"))
+        )
         proveedor = _texto_opcional(
             cabecera.get("proveedor"), 120, "El proveedor"
         )
@@ -8801,238 +8751,17 @@ def comprobante_local(ruta):
     "/api/inventario/<int:inventario_id>/ajuste",
     methods=["POST"]
 )
-def ajustar_inventario(
-    inventario_id
-):
-    """Ajuste individual de stock con motivo controlado.
-
-    - Bajar: cualquier motivo individual; comentario opcional.
-    - Subir: solo "correccion_error" o "carga_inicial", con comentario
-      (mínimo 10 caracteres). La mercancía nueva entra por «Nueva compra».
-    - Precio unitario: solo con esos dos motivos y comentario; si no, sale
-      de las compras (costo promedio ponderado).
-    - "conteo_fisico" lo usa solo el conteo de inventario.
-    """
+def ajustar_inventario(inventario_id):
+    """Deshabilitado: el stock solo entra por compras y se corrige con el
+    conteo quincenal (AjusteInventario lo crea solo el conteo)."""
 
     if "usuario_id" not in session:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "Sesión no iniciada"
-        }), 401
-
-    if session.get("rol") not in [
-        "SuperAdmin",
-        "Administrador"
-    ]:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": "No autorizado"
-        }), 403
-
-    item = db.session.get(
-        Inventario,
-        inventario_id
-    )
-
-    if not item:
-
-        return jsonify({
-            "ok": False,
-            "mensaje":
-                "Producto de inventario no encontrado"
-        }), 404
-
-    data = obtener_json_dict()
-    if data is None:
-        return jsonify({
-            "ok": False,
-            "mensaje": "Los datos del ajuste no son válidos"
-        }), 400
-
-    tipo_motivo = str(data.get("tipo_motivo") or "").strip()
-    comentario = data.get("comentario", data.get("motivo", ""))
-    comentario = comentario.strip() if isinstance(comentario, str) else ""
-    if len(comentario) > 250:
-        return jsonify({
-            "ok": False,
-            "mensaje": "El comentario no puede superar 250 caracteres"
-        }), 400
-
-    categoria = normalizar_categoria_inventario(
-        data.get(
-            "categoria",
-            item.categoria or "Otros"
-        )
-    )
-
-    if categoria is None:
-
-        return jsonify({
-            "ok": False,
-            "mensaje":
-                "Escribe una categoría de hasta 50 caracteres"
-        }), 400
-
-    try:
-        stock_nuevo = parsear_float(
-            data.get("stock_nuevo", item.stock),
-            "El nuevo stock",
-            minimo=0
-        )
-        precio_unitario_nuevo = (
-            item.precio_unitario
-            if data.get("precio_unitario") in (None, "")
-            else parsear_float(
-                data.get("precio_unitario"),
-                "El valor unitario",
-                minimo=0
-            )
-        )
-    except ValueError as exc:
-
-        return jsonify({
-            "ok": False,
-            "mensaje": str(exc)
-        }), 400
-
-    stock_anterior = item.stock
-    precio_unitario_anterior = item.precio_unitario
-    anteriores = snapshot_modelo(
-        item,
-        ("nombre", "categoria", "unidad", "stock", "precio_unitario")
-    )
-
-    variacion = (
-        stock_nuevo -
-        stock_anterior
-    )
-
-    precio_cambio = (
-        round(precio_unitario_nuevo, 2) !=
-        round(precio_unitario_anterior, 2)
-    )
-
-    categoria_cambio = (
-        categoria != (item.categoria or "Otros")
-    )
-
-    if (
-        session.get("rol") == "Administrador"
-        and categoria_cambio
-    ):
-        return jsonify({
-            "ok": False,
-            "mensaje": "Los administradores solo pueden ajustar existencias"
-        }), 403
-
-    if variacion == 0 and not categoria_cambio and not precio_cambio:
-
-        return jsonify({
-            "ok": False,
-            "mensaje":
-                "No hay cambios para guardar"
-        }), 400
-
-    if variacion != 0 or precio_cambio:
-
-        if tipo_motivo == "conteo_fisico":
-            return jsonify({
-                "ok": False,
-                "mensaje": (
-                    "El conteo físico se registra desde "
-                    "«Conteo de inventario»"
-                )
-            }), 400
-        if tipo_motivo not in MOTIVOS_AJUSTE_INDIVIDUAL:
-            return jsonify({
-                "ok": False,
-                "mensaje": "Elige el motivo del ajuste"
-            }), 400
-
-        if variacion > 0 and tipo_motivo not in MOTIVOS_AJUSTE_AL_ALZA:
-            return jsonify({
-                "ok": False,
-                "mensaje": MENSAJE_USA_NUEVA_COMPRA
-            }), 400
-
-        if precio_cambio and tipo_motivo not in MOTIVOS_AJUSTE_AL_ALZA:
-            return jsonify({
-                "ok": False,
-                "mensaje": (
-                    "El precio unitario sale de las compras. Solo se "
-                    "puede cambiar con «Corrección de error» o "
-                    "«Carga inicial»"
-                )
-            }), 400
-
-        if (
-            (variacion > 0 or precio_cambio)
-            and len(comentario) < MINIMO_COMENTARIO_AJUSTE
-        ):
-            return jsonify({
-                "ok": False,
-                "mensaje": (
-                    "Explica el ajuste en el comentario (mínimo "
-                    f"{MINIMO_COMENTARIO_AJUSTE} caracteres)"
-                )
-            }), 400
-
-        ajuste = AjusteInventario(
-            inventario_id=item.id,
-            producto=item.nombre,
-            stock_anterior=stock_anterior,
-            stock_nuevo=stock_nuevo,
-            precio_unitario_anterior=precio_unitario_anterior,
-            precio_unitario_nuevo=precio_unitario_nuevo,
-            variacion=variacion,
-            unidad=item.unidad,
-            motivo=comentario,
-            tipo_motivo=tipo_motivo,
-            usuario_id=session["usuario_id"]
-        )
-
-        db.session.add(ajuste)
-        item.stock = stock_nuevo
-        item.precio_unitario = precio_unitario_nuevo
-
-    item.categoria = categoria
-    etiqueta_motivo = MOTIVOS_AJUSTE.get(tipo_motivo)
-    registrar_auditoria(
-        "inventario",
-        item.id,
-        "ajustar",
-        anteriores=anteriores,
-        nuevos=snapshot_modelo(
-            item,
-            ("nombre", "categoria", "unidad", "stock", "precio_unitario")
-        ),
-        motivo=(
-            " · ".join(p for p in (etiqueta_motivo, comentario) if p)
-            if (variacion != 0 or precio_cambio)
-            else None
-        )
-    )
-
-    try:
-        db.session.commit()
-    except SQLAlchemyError:
-        db.session.rollback()
-        app.logger.exception("No se pudo guardar el ajuste de inventario")
-        return jsonify({
-            "ok": False,
-            "mensaje": "No se pudo guardar el ajuste de inventario"
-        }), 500
-
+        return jsonify({"ok": False, "mensaje": "Sesión no iniciada"}), 401
     return jsonify({
-        "ok": True,
-        "mensaje": (
-            "Inventario actualizado correctamente"
-            if variacion != 0 or precio_cambio
-            else "Categoría actualizada correctamente"
-        )
-    })
+        "ok": False,
+        "mensaje": MENSAJE_AJUSTE_DESHABILITADO
+    }), 410
+
 
 @app.route("/inventario/compras")
 def historial_compras_inventario():
@@ -9112,15 +8841,24 @@ def historial_inventario():
         literal("Otros")
     )
 
+    compra_anulada = CompraDocumento.estado == "anulada"
     compras = db.session.query(
         Compra.id.label("id"),
         Compra.fecha.label("fecha"),
         Compra.producto.label("producto"),
         Compra.cantidad.label("variacion"),
         Compra.unidad.label("unidad"),
-        literal("Entrada").label("tipo"),
-        literal("aumento").label("movimiento"),
-        literal("Compra registrada").label("motivo"),
+        case((compra_anulada, "Compra anulada"), else_="Entrada").label("tipo"),
+        case((compra_anulada, "anulada"), else_="aumento").label("movimiento"),
+        case(
+            (
+                compra_anulada,
+                literal("Anulada: ") + func.coalesce(
+                    CompraDocumento.motivo_anulacion, ""
+                )
+            ),
+            else_="Compra registrada"
+        ).label("motivo"),
         literal(None, type_=db.String).label("tipo_motivo"),
         Compra.usuario_id.label("usuario_id"),
         categoria_inventario.label("categoria"),
@@ -9132,6 +8870,9 @@ def historial_inventario():
         Inventario,
         func.lower(Inventario.nombre) ==
         func.lower(Compra.producto)
+    ).outerjoin(
+        CompraDocumento,
+        CompraDocumento.id == Compra.compra_documento_id
     )
 
     ajuste_con_cambio_precio = (
@@ -9344,6 +9085,47 @@ def conteo_en_borrador():
     return ConteoInventario.query.filter_by(estado="borrador").first()
 
 
+def es_conteo_inicial(conteo):
+    """El primero que se aplica: mientras no hay ninguno aplicado, el
+    borrador es el conteo inicial (carga lo que ya hay en bodega)."""
+
+    if conteo.estado == "borrador":
+        return ultimo_conteo_aplicado() is None
+    return bool(conteo.inicial)
+
+
+def nombre_conteo(conteo):
+    return "Conteo inicial" if es_conteo_inicial(conteo) else f"Conteo #{conteo.id}"
+
+
+def articulos_anadidos(conteo_id):
+    return ConteoInventarioArticulo.query.filter_by(
+        conteo_id=conteo_id
+    ).order_by(ConteoInventarioArticulo.id).all()
+
+
+def precios_pendientes(conteo_id):
+    """Artículos sin precio, contados con más de 0 y sin precio indicado."""
+
+    return [
+        item.nombre
+        for linea, item in lineas_conteo(conteo_id)
+        if (
+            linea.cantidad_contada is not None
+            and linea.cantidad_contada > 0
+            and (item.precio_unitario or 0) <= 0
+            and not (linea.precio_unitario_contado or 0) > 0
+        )
+    ]
+
+
+def leer_precio_unitario(valor, nombre="El precio por unidad"):
+    precio = parsear_float(valor, nombre, minimo=0)
+    if not isfinite(precio) or precio <= 0:
+        raise ValueError(f"{nombre} debe ser mayor que cero")
+    return round(precio, 2)
+
+
 def progreso_conteo(conteo_id):
     total, contados = db.session.query(
         func.count(ConteoInventarioLinea.id),
@@ -9387,7 +9169,9 @@ def inicio_de_los_registros():
 
 
 def compras_del_periodo(desde, hasta_exclusivo):
-    consulta = db.session.query(func.coalesce(func.sum(Compra.precio), 0))
+    consulta = db.session.query(
+        func.coalesce(func.sum(Compra.precio), 0)
+    ).filter(compra_vigente())
     if desde is not None:
         consulta = consulta.filter(Compra.fecha >= desde)
     return decimal_fondo(
@@ -9469,12 +9253,88 @@ def texto_hace_dias(fecha):
     return f"hace {dias} días"
 
 
+def quincena_conteo(conteo):
+    """(anio, mes, quincena) del conteo. Los aplicados antes del calendario
+    no la tienen guardada: se deduce del corte más cercano a su aplicación."""
+
+    if conteo.anio and conteo.mes and conteo.quincena:
+        return (conteo.anio, conteo.mes, conteo.quincena)
+    if conteo.fecha_aplicacion is not None:
+        return quincena_mas_cercana(conteo.fecha_aplicacion.date())
+    return None
+
+
+def nombre_quincena_conteo(conteo):
+    quincena = quincena_conteo(conteo)
+    return nombre_quincena(*quincena) if quincena else None
+
+
+def calendario_conteo(ultimo=None, consultar=True):
+    """Quincena pendiente más antigua sin contar y su situación hoy.
+
+    Sin ningún conteo aplicado toca el conteo inicial (cualquier día, para
+    la quincena en curso).
+    """
+
+    hoy = hoy_negocio()
+    if consultar and ultimo is None:
+        ultimo = ultimo_conteo_aplicado()
+    if ultimo is None:
+        quincena = quincena_de(hoy)
+        return {
+            "inicial": True,
+            "quincena": quincena,
+            "nombre": nombre_quincena(*quincena),
+            "en_ventana": True,
+            "pendiente": False,
+        }
+
+    quincena = siguiente_quincena(*quincena_conteo(ultimo))
+    corte = fecha_corte(*quincena)
+    desde = apertura_quincena(*quincena)
+    dias = (corte - hoy).days
+    retraso = max(0, -dias)
+    en_ventana = hoy >= desde
+    return {
+        "inicial": False,
+        "quincena": quincena,
+        "nombre": nombre_quincena(*quincena),
+        "nombre_corto": nombre_quincena(
+            *quincena, con_anio=quincena[0] != hoy.year
+        ),
+        "corte": corte,
+        "apertura": desde,
+        "dias": dias,
+        "en_ventana": en_ventana,
+        # Pendiente "en fecha": desde la apertura hasta que se aplique.
+        "pendiente": en_ventana,
+        "toca": dias <= 0,
+        "retraso": retraso,
+        "atrasado": retraso > DIAS_DE_GRACIA,
+        "texto_proximo": (
+            f"Próximo conteo: {corte.strftime('%d/%m/%Y')} ({texto_dias(dias)})"
+            if dias >= 0
+            else f"Conteo pendiente desde el {corte.strftime('%d/%m/%Y')}"
+        ),
+    }
+
+
+def mensaje_conteo_fuera_de_fecha(calendario):
+    return (
+        f"Aún no toca: el conteo de la {calendario['nombre']} se puede "
+        f"iniciar desde el {calendario['apertura'].strftime('%d/%m/%Y')}"
+    )
+
+
 def estado_conteos_inventario():
-    """Para la pantalla de inventario: borrador abierto y último conteo."""
+    """Para la pantalla de inventario: borrador abierto, último conteo y
+    calendario quincenal."""
 
     borrador = conteo_en_borrador()
     ultimo = ultimo_conteo_aplicado()
     return {
+        "calendario": calendario_conteo(ultimo, consultar=False),
+        "inicial": ultimo is None,
         "borrador": (
             {"id": borrador.id, **progreso_conteo(borrador.id)}
             if borrador else None
@@ -9564,6 +9424,11 @@ def revision_conteo(conteo):
         if abs(diferencia) <= TOLERANCIA_DIFERENCIA:
             sin_diferencia += 1
             continue
+        precio = (
+            item.precio_unitario
+            if (item.precio_unitario or 0) > 0
+            else (linea.precio_unitario_contado or 0)
+        )
         diferencias.append({
             "linea": linea,
             "item": item,
@@ -9571,12 +9436,15 @@ def revision_conteo(conteo):
             "contado": linea.cantidad_contada,
             "diferencia": diferencia,
             "valor": decimal_fondo(
-                Decimal(str(diferencia)) *
-                Decimal(str(item.precio_unitario or 0))
+                Decimal(str(diferencia)) * Decimal(str(precio))
             )
         })
     diferencias.sort(key=lambda d: (-abs(d["valor"]), -abs(d["diferencia"])))
+    inicial = es_conteo_inicial(conteo)
     return {
+        "inicial": inicial,
+        "articulos": articulos_anadidos(conteo.id) if inicial else [],
+        "precios_pendientes": precios_pendientes(conteo.id) if inicial else [],
         "diferencias": diferencias,
         "sin_diferencia": sin_diferencia,
         "sin_contar": sin_contar,
@@ -9591,12 +9459,8 @@ def revision_conteo(conteo):
 def resumen_periodo_conteo(conteo):
     """Totales guardados al aplicar + desglose de ajustes del periodo."""
 
-    ajustes = (
-        ajustes_del_periodo(conteo.periodo_desde, conteo.periodo_hasta)
-        if conteo.periodo_hasta else
-        {"desglose": [], "al_alza": Decimal("0.00"), "total": Decimal("0.00")}
-    )
     return {
+        "quincena": nombre_quincena_conteo(conteo),
         "primero": conteo.valor_inicial is None,
         "valor_inicial": conteo.valor_inicial,
         "compras": conteo.compras_periodo,
@@ -9604,9 +9468,7 @@ def resumen_periodo_conteo(conteo):
         "valor_final": conteo.valor_final,
         "consumo": conteo.consumo,
         "ventas": conteo.ventas_periodo,
-        "porcentaje": conteo.porcentaje_consumo,
-        "desglose": ajustes["desglose"],
-        "al_alza": ajustes["al_alza"]
+        "porcentaje": conteo.porcentaje_consumo
     }
 
 
@@ -9640,6 +9502,41 @@ def iniciar_conteo_inventario():
             "conteo_id": abierto.id
         }), 409
 
+    # Calendario: desde 1 día antes del corte de la quincena pendiente más
+    # antigua (o después, atrasado). El conteo inicial, cualquier día. El
+    # SuperAdmin puede adelantarlo con un comentario.
+    data = obtener_json_dict() or {}
+    calendario = calendario_conteo()
+    forzado = False
+    comentario = ""
+    if not calendario["en_ventana"]:
+        if not data.get("forzar"):
+            return jsonify({
+                "ok": False,
+                "mensaje": mensaje_conteo_fuera_de_fecha(calendario)
+            }), 400
+        if session.get("rol") != "SuperAdmin":
+            return jsonify({
+                "ok": False,
+                "mensaje": "Solo el SuperAdmin puede iniciar un conteo fuera de fecha"
+            }), 403
+        comentario = data.get("comentario")
+        comentario = " ".join(comentario.split()) if isinstance(comentario, str) else ""
+        if not (
+            COMENTARIO_CONTEO_FORZADO_MINIMO
+            <= len(comentario)
+            <= COMENTARIO_CONTEO_FORZADO_MAXIMO
+        ):
+            return jsonify({
+                "ok": False,
+                "mensaje": (
+                    "Explica por qué se adelanta el conteo (entre "
+                    f"{COMENTARIO_CONTEO_FORZADO_MINIMO} y "
+                    f"{COMENTARIO_CONTEO_FORZADO_MAXIMO} caracteres)"
+                )
+            }), 400
+        forzado = True
+
     articulos = Inventario.query.filter(
         Inventario.archivado.isnot(True)
     ).order_by(Inventario.nombre).all()
@@ -9649,10 +9546,14 @@ def iniciar_conteo_inventario():
             "mensaje": "No hay productos en el inventario para contar"
         }), 400
 
+    anio, mes, quincena = calendario["quincena"]
     conteo = ConteoInventario(
         estado="borrador",
         fecha_inicio=ahora_negocio(),
-        usuario_inicio_id=session["usuario_id"]
+        usuario_inicio_id=session["usuario_id"],
+        anio=anio,
+        mes=mes,
+        quincena=quincena
     )
     try:
         db.session.add(conteo)
@@ -9665,7 +9566,12 @@ def iniciar_conteo_inventario():
             "conteo_inventario",
             conteo.id,
             "iniciar",
-            nuevos={"productos": len(articulos)}
+            nuevos={
+                "productos": len(articulos),
+                "quincena": calendario["nombre"],
+                **({"fuera_de_fecha": True} if forzado else {})
+            },
+            motivo=comentario or None
         )
         db.session.commit()
     except IntegrityError:
@@ -9701,7 +9607,11 @@ def estado_conteo_inventario(conteo_id):
         "ok": True,
         "estado": conteo.estado,
         "lineas": [
-            {"id": linea.id, "cantidad_contada": linea.cantidad_contada}
+            {
+                "id": linea.id,
+                "cantidad_contada": linea.cantidad_contada,
+                "precio_unitario": linea.precio_unitario_contado
+            }
             for linea in lineas
         ],
         "progreso": progreso_conteo(conteo.id)
@@ -9730,14 +9640,38 @@ def guardar_linea_conteo(conteo_id, linea_id):
         }), 409
 
     data = obtener_json_dict()
-    if data is None or "cantidad_contada" not in data:
+    if data is None or not (
+        "cantidad_contada" in data or "precio_unitario" in data
+    ):
         return jsonify({
             "ok": False,
             "mensaje": "Indica la cantidad contada"
         }), 400
 
-    valor = data["cantidad_contada"]
-    if valor is None or valor == "":
+    item = db.session.get(Inventario, linea.inventario_id)
+    if "precio_unitario" in data:
+        if not es_conteo_inicial(conteo) or (item.precio_unitario or 0) > 0:
+            return jsonify({
+                "ok": False,
+                "mensaje": (
+                    "El precio unitario sale de las compras; solo se indica "
+                    "en el conteo inicial para artículos sin precio"
+                )
+            }), 400
+        if data["precio_unitario"] in (None, ""):
+            linea.precio_unitario_contado = None
+        else:
+            try:
+                linea.precio_unitario_contado = leer_precio_unitario(
+                    data["precio_unitario"]
+                )
+            except ValueError as exc:
+                return jsonify({"ok": False, "mensaje": str(exc)}), 400
+
+    valor = data.get("cantidad_contada")
+    if "cantidad_contada" not in data:
+        cantidad = linea.cantidad_contada
+    elif valor is None or valor == "":
         cantidad = None
     else:
         try:
@@ -9749,7 +9683,6 @@ def guardar_linea_conteo(conteo_id, linea_id):
                 "ok": False,
                 "mensaje": "La cantidad contada no es válida"
             }), 400
-        item = db.session.get(Inventario, linea.inventario_id)
         if es_unidad_entera(item.unidad) and cantidad != int(cantidad):
             return jsonify({
                 "ok": False,
@@ -9757,11 +9690,12 @@ def guardar_linea_conteo(conteo_id, linea_id):
             }), 400
         cantidad = round(cantidad, 3)
 
-    linea.cantidad_contada = cantidad
-    linea.fecha_conteo = ahora_negocio() if cantidad is not None else None
-    linea.usuario_conteo_id = (
-        session["usuario_id"] if cantidad is not None else None
-    )
+    if "cantidad_contada" in data:
+        linea.cantidad_contada = cantidad
+        linea.fecha_conteo = ahora_negocio() if cantidad is not None else None
+        linea.usuario_conteo_id = (
+            session["usuario_id"] if cantidad is not None else None
+        )
     try:
         db.session.commit()
     except SQLAlchemyError:
@@ -9774,9 +9708,160 @@ def guardar_linea_conteo(conteo_id, linea_id):
 
     return jsonify({
         "ok": True,
-        "linea": {"id": linea.id, "cantidad_contada": linea.cantidad_contada},
+        "linea": {
+            "id": linea.id,
+            "cantidad_contada": linea.cantidad_contada,
+            "precio_unitario": linea.precio_unitario_contado
+        },
         "progreso": progreso_conteo(conteo_id)
     })
+
+
+class ArticuloDuplicado(Exception):
+    """Un artículo añadido en el conteo ya existe en el inventario."""
+
+
+MOTIVO_CARGA_INICIAL = "Carga inicial"
+
+
+def conteo_inicial_editable(conteo_id):
+    """(conteo, None) si es un conteo inicial en borrador; si no,
+    (None, respuesta de error)."""
+
+    conteo = db.session.get(ConteoInventario, conteo_id)
+    if conteo is None:
+        return None, (jsonify({"ok": False, "mensaje": "El conteo no existe"}), 404)
+    if conteo.estado != "borrador":
+        return None, (jsonify({
+            "ok": False,
+            "mensaje": "Este conteo ya no está en curso"
+        }), 409)
+    if not es_conteo_inicial(conteo):
+        return None, (jsonify({
+            "ok": False,
+            "mensaje": (
+                "Solo en el conteo inicial se añaden artículos; los nuevos "
+                "entran registrando su compra"
+            )
+        }), 400)
+    return conteo, None
+
+
+@app.route(
+    "/api/inventario/conteos/<int:conteo_id>/articulos",
+    methods=["POST"]
+)
+def anadir_articulo_conteo(conteo_id):
+    """Conteo inicial: artículo que ya estaba en bodega (se crea al
+    aplicar). Mismas reglas de nombre que en las compras."""
+
+    error = respuesta_inventario_no_autorizado()
+    if error:
+        return error
+    conteo, error = conteo_inicial_editable(conteo_id)
+    if error:
+        return error
+
+    data = obtener_json_dict()
+    if data is None:
+        return jsonify({"ok": False, "mensaje": "Los datos no son válidos"}), 400
+    nombre = data.get("nombre")
+    unidad = data.get("unidad")
+    nombre = " ".join(nombre.split()) if isinstance(nombre, str) else ""
+    unidad = unidad.strip() if isinstance(unidad, str) else ""
+    categoria = normalizar_categoria_inventario(data.get("categoria"))
+    if not nombre or len(nombre) > 100:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Escribe el nombre del artículo (hasta 100 caracteres)"
+        }), 400
+    if not unidad or len(unidad) > 20:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Escribe la unidad (hasta 20 caracteres)"
+        }), 400
+    if categoria is None or not str(data.get("categoria") or "").strip():
+        return jsonify({
+            "ok": False,
+            "mensaje": "Escribe una categoría de hasta 50 caracteres"
+        }), 400
+    try:
+        cantidad = parsear_float(data.get("cantidad"), "La cantidad", minimo=0)
+        precio = leer_precio_unitario(data.get("precio_unitario"))
+    except ValueError as exc:
+        return jsonify({"ok": False, "mensaje": str(exc)}), 400
+    if not isfinite(cantidad) or cantidad <= 0 or cantidad > CANTIDAD_MAXIMA_CONTEO:
+        return jsonify({
+            "ok": False,
+            "mensaje": "La cantidad debe ser mayor que cero"
+        }), 400
+    if es_unidad_entera(unidad) and cantidad != int(cantidad):
+        return jsonify({
+            "ok": False,
+            "mensaje": f"{nombre} se cuenta en unidades enteras"
+        }), 400
+    if Inventario.query.filter(
+        func.lower(Inventario.nombre) == nombre.lower()
+    ).first():
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                f"«{nombre}» ya existe en el inventario: cuéntalo en su línea"
+            )
+        }), 400
+    if ConteoInventarioArticulo.query.filter(
+        ConteoInventarioArticulo.conteo_id == conteo.id,
+        func.lower(ConteoInventarioArticulo.nombre) == nombre.lower()
+    ).first():
+        return jsonify({
+            "ok": False,
+            "mensaje": f"«{nombre}» ya está añadido en este conteo"
+        }), 400
+
+    articulo = ConteoInventarioArticulo(
+        conteo_id=conteo.id,
+        nombre=nombre,
+        categoria=categoria,
+        unidad=unidad,
+        cantidad=round(cantidad, 3),
+        precio_unitario=precio,
+        usuario_id=session["usuario_id"],
+        fecha=ahora_negocio()
+    )
+    db.session.add(articulo)
+    db.session.commit()
+    return jsonify({
+        "ok": True,
+        "mensaje": f"«{nombre}» añadido al conteo",
+        "articulo": {
+            "id": articulo.id,
+            "nombre": articulo.nombre,
+            "categoria": articulo.categoria,
+            "unidad": articulo.unidad,
+            "cantidad": articulo.cantidad,
+            "precio_unitario": articulo.precio_unitario
+        }
+    })
+
+
+@app.route(
+    "/api/inventario/conteos/<int:conteo_id>/articulos/<int:articulo_id>",
+    methods=["DELETE"]
+)
+def quitar_articulo_conteo(conteo_id, articulo_id):
+
+    error = respuesta_inventario_no_autorizado()
+    if error:
+        return error
+    conteo, error = conteo_inicial_editable(conteo_id)
+    if error:
+        return error
+    articulo = db.session.get(ConteoInventarioArticulo, articulo_id)
+    if articulo is None or articulo.conteo_id != conteo.id:
+        return jsonify({"ok": False, "mensaje": "El artículo no existe"}), 404
+    db.session.delete(articulo)
+    db.session.commit()
+    return jsonify({"ok": True, "mensaje": "Artículo quitado del conteo"})
 
 
 @app.route(
@@ -9795,15 +9880,38 @@ def aplicar_conteo_inventario(conteo_id):
     if conteo is None:
         return jsonify({"ok": False, "mensaje": "El conteo no existe"}), 404
 
+    if conteo.estado != "borrador":
+        return jsonify({
+            "ok": False,
+            "mensaje": "Este conteo ya se aplicó o se canceló"
+        }), 409
+
     data = obtener_json_dict() or {}
     comentario = data.get("comentario")
     comentario = comentario.strip()[:500] if isinstance(comentario, str) else ""
 
-    if not progreso_conteo(conteo.id)["contados"]:
+    inicial = es_conteo_inicial(conteo)
+    anadidos = articulos_anadidos(conteo.id) if inicial else []
+    if not progreso_conteo(conteo.id)["contados"] and not anadidos:
         return jsonify({
             "ok": False,
             "mensaje": "Cuenta al menos un producto antes de aplicar"
         }), 400
+    if data.get("compras_comprobadas") is not True:
+        return jsonify({"ok": False, "mensaje": MENSAJE_CASILLA_COMPRAS}), 400
+
+    # Quincena: el inicial, la que está en curso al aplicarlo; los demás,
+    # la pendiente más antigua (la misma con la que se inició).
+    anio, mes, quincena = calendario_conteo()["quincena"]
+    if inicial:
+        pendientes = precios_pendientes(conteo.id)
+        if pendientes:
+            return jsonify({
+                "ok": False,
+                "mensaje": (
+                    "Falta el precio por unidad de: " + ", ".join(pendientes)
+                )
+            }), 400
 
     ahora = ahora_negocio()
     try:
@@ -9811,7 +9919,11 @@ def aplicar_conteo_inventario(conteo_id):
             "estado": "aplicado",
             "fecha_aplicacion": ahora,
             "usuario_aplicacion_id": session["usuario_id"],
-            "comentario": comentario or None
+            "comentario": comentario or None,
+            "inicial": inicial,
+            "anio": anio,
+            "mes": mes,
+            "quincena": quincena
         }):
             db.session.rollback()
             return jsonify({
@@ -9826,6 +9938,9 @@ def aplicar_conteo_inventario(conteo_id):
             else inicio_de_los_registros()
         )
 
+        comentario_ajuste = (
+            f"Conteo inicial #{conteo.id}" if inicial else f"Conteo #{conteo.id}"
+        )
         ajustes = 0
         for linea, item in lineas_conteo(conteo.id):
             if linea.cantidad_contada is None:
@@ -9833,26 +9948,95 @@ def aplicar_conteo_inventario(conteo_id):
             diferencia = linea.cantidad_contada - item.stock
             if abs(diferencia) <= TOLERANCIA_DIFERENCIA:
                 diferencia = 0.0
+            precio_anterior = item.precio_unitario
+            # Conteo inicial: precio de los artículos que no tenían.
+            precio_nuevo = (
+                linea.precio_unitario_contado
+                if (
+                    inicial
+                    and (precio_anterior or 0) <= 0
+                    and (linea.precio_unitario_contado or 0) > 0
+                )
+                else precio_anterior
+            )
             linea.stock_sistema = item.stock
-            linea.precio_unitario = item.precio_unitario
+            linea.precio_unitario = precio_nuevo
             linea.diferencia = diferencia
-            if diferencia:
+            if diferencia or precio_nuevo != precio_anterior:
+                anteriores = snapshot_modelo(
+                    item, ("nombre", "stock", "precio_unitario")
+                )
                 db.session.add(AjusteInventario(
                     fecha=ahora,
                     inventario_id=item.id,
                     producto=item.nombre,
                     stock_anterior=item.stock,
                     stock_nuevo=linea.cantidad_contada,
-                    precio_unitario_anterior=item.precio_unitario,
-                    precio_unitario_nuevo=item.precio_unitario,
+                    precio_unitario_anterior=precio_anterior,
+                    precio_unitario_nuevo=precio_nuevo,
                     variacion=diferencia,
                     unidad=item.unidad,
-                    motivo=f"Conteo #{conteo.id}",
+                    motivo=comentario_ajuste,
                     tipo_motivo="conteo_fisico",
                     usuario_id=session["usuario_id"]
                 ))
                 item.stock = linea.cantidad_contada
+                item.precio_unitario = precio_nuevo
+                if inicial:
+                    registrar_auditoria(
+                        "inventario",
+                        item.id,
+                        "ajustar",
+                        anteriores=anteriores,
+                        nuevos=snapshot_modelo(
+                            item, ("nombre", "stock", "precio_unitario")
+                        ),
+                        motivo=MOTIVO_CARGA_INICIAL
+                    )
                 ajustes += 1
+
+        # Conteo inicial: artículos que ya estaban en bodega.
+        for anadido in anadidos:
+            if Inventario.query.filter(
+                func.lower(Inventario.nombre) == anadido.nombre.lower()
+            ).first():
+                raise ArticuloDuplicado(anadido.nombre)
+            item = Inventario(
+                nombre=anadido.nombre,
+                categoria=anadido.categoria,
+                unidad=anadido.unidad,
+                stock=anadido.cantidad,
+                precio_unitario=anadido.precio_unitario,
+                precio_compra=anadido.cantidad * anadido.precio_unitario
+            )
+            db.session.add(item)
+            db.session.flush()
+            anadido.inventario_id = item.id
+            db.session.add(AjusteInventario(
+                fecha=ahora,
+                inventario_id=item.id,
+                producto=item.nombre,
+                stock_anterior=0,
+                stock_nuevo=item.stock,
+                precio_unitario_anterior=None,
+                precio_unitario_nuevo=item.precio_unitario,
+                variacion=item.stock,
+                unidad=item.unidad,
+                motivo=comentario_ajuste,
+                tipo_motivo="conteo_fisico",
+                usuario_id=session["usuario_id"]
+            ))
+            registrar_auditoria(
+                "inventario",
+                item.id,
+                "crear",
+                nuevos=snapshot_modelo(
+                    item,
+                    ("nombre", "categoria", "unidad", "stock", "precio_unitario")
+                ),
+                motivo=MOTIVO_CARGA_INICIAL
+            )
+            ajustes += 1
         db.session.flush()
 
         valor_final = valor_inventario_actual()
@@ -9879,6 +10063,10 @@ def aplicar_conteo_inventario(conteo_id):
             conteo.id,
             "aplicar",
             nuevos={
+                "inicial": inicial,
+                "quincena": nombre_quincena(anio, mes, quincena),
+                "compras_comprobadas": True,
+                "articulos_anadidos": len(anadidos),
                 "ajustes": ajustes,
                 "valor_inicial": (
                     float(conteo.valor_inicial)
@@ -9892,9 +10080,28 @@ def aplicar_conteo_inventario(conteo_id):
                 ),
                 "ventas_periodo": float(ventas)
             },
-            motivo=comentario or None
+            motivo=(MOTIVO_CARGA_INICIAL if inicial else comentario or None)
         )
         db.session.commit()
+    except ArticuloDuplicado as exc:
+        db.session.rollback()
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                f"«{exc}» ya existe en el inventario: quítalo de los "
+                "artículos añadidos y cuéntalo en su línea"
+            )
+        }), 409
+    except IntegrityError:
+        # Índice único: ya hay un conteo aplicado de esa quincena.
+        db.session.rollback()
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "Ya hay un conteo aplicado de la "
+                f"{nombre_quincena(anio, mes, quincena)}"
+            )
+        }), 409
     except SQLAlchemyError:
         db.session.rollback()
         app.logger.exception("No se pudo aplicar el conteo")
@@ -9966,16 +10173,24 @@ def contar_inventario(conteo_id):
     if conteo.estado != "borrador":
         return redirect(url_for("detalle_conteo_inventario", conteo_id=conteo.id))
 
+    inicial = es_conteo_inicial(conteo)
     grupos = {}
     for linea, item in lineas_conteo(conteo.id):
         grupos.setdefault(item.categoria or "Otros", []).append({
             "linea": linea,
             "item": item,
-            "entera": es_unidad_entera(item.unidad)
+            "entera": es_unidad_entera(item.unidad),
+            # Conteo inicial: los que no tienen precio lo piden aquí.
+            "pide_precio": inicial and (item.precio_unitario or 0) <= 0
         })
     return render_template(
         "conteo_inventario.html",
         conteo=conteo,
+        inicial=inicial,
+        nombre_conteo=nombre_conteo(conteo),
+        quincena=nombre_quincena_conteo(conteo),
+        articulos=articulos_anadidos(conteo.id) if inicial else [],
+        categorias=obtener_categorias_inventario(),
         grupos=grupos,
         progreso=progreso_conteo(conteo.id),
         iniciado_por=nombre_usuario(conteo.usuario_inicio_id)
@@ -9996,6 +10211,8 @@ def revisar_conteo_inventario(conteo_id):
     return render_template(
         "conteo_revisar.html",
         conteo=conteo,
+        nombre_conteo=nombre_conteo(conteo),
+        quincena=nombre_quincena_conteo(conteo),
         revision=revision_conteo(conteo)
     )
 
@@ -10035,12 +10252,196 @@ def detalle_conteo_inventario(conteo_id):
     return render_template(
         "conteo_detalle.html",
         conteo=conteo,
+        nombre_conteo=nombre_conteo(conteo),
+        quincena=nombre_quincena_conteo(conteo),
+        articulos=articulos_anadidos(conteo.id) if conteo.inicial else [],
         resumen=resumen_periodo_conteo(conteo),
         diferencias=diferencias,
         sin_contar=sin_contar,
         contados=contados,
         aplicado_por=nombre_usuario(conteo.usuario_aplicacion_id)
     )
+
+
+def compra_anulable(documento, ultimo_conteo=None, consultar=True):
+    """(anulable, motivo si no). Solo compras vigentes del periodo abierto
+    (posteriores a la aplicación del último conteo)."""
+
+    if documento.estado == "anulada":
+        return False, "Esta compra ya está anulada"
+    if consultar:
+        ultimo_conteo = ultimo_conteo_aplicado()
+    if (
+        ultimo_conteo is not None
+        and documento.fecha <= ultimo_conteo.fecha_aplicacion
+    ):
+        return False, MENSAJE_PERIODO_CERRADO
+    return True, None
+
+
+def articulo_de_linea(compra):
+    """El artículo al que sumó la línea (por id; las antiguas, por nombre)."""
+
+    if compra.inventario_id is not None:
+        item = db.session.get(Inventario, compra.inventario_id)
+        if item is not None:
+            return item
+    return Inventario.query.filter(
+        func.lower(Inventario.nombre) == (compra.producto or "").lower()
+    ).first()
+
+
+def deshacer_linea_compra(compra):
+    """Resta la cantidad comprada y deshace el costo promedio ponderado.
+
+    Precio = (stock × precio − total de la línea) / (stock − cantidad). Si
+    el stock resultante es ≤ 0 o el precio sale ≤ 0, se restaura el precio
+    que tenía el artículo justo antes de la compra (guardado en la línea).
+    Devuelve el detalle para la auditoría y un aviso si el stock no llegaba.
+    """
+
+    item = articulo_de_linea(compra)
+    if item is None:
+        return {
+            "producto": compra.producto,
+            "aviso": (
+                f"«{compra.producto}» ya no existe en el inventario: "
+                "no se cambió ningún stock"
+            )
+        }
+
+    stock = item.stock or 0
+    precio = item.precio_unitario or 0
+    cantidad = compra.cantidad
+    restante = stock - cantidad
+    aviso = None
+    if restante < -TOLERANCIA_DIFERENCIA:
+        aviso = (
+            f"{item.nombre}: solo quedaban {formato_cantidad(stock)} "
+            f"{item.unidad} de los {formato_cantidad(cantidad)} comprados; "
+            "el stock queda en 0"
+        )
+
+    precio_nuevo = None
+    metodo = "promedio"
+    if restante > TOLERANCIA_DIFERENCIA:
+        calculado = (stock * precio - compra.precio) / restante
+        if calculado > 0:
+            precio_nuevo = calculado
+    if precio_nuevo is None:
+        metodo = "anterior"
+        precio_nuevo = (
+            compra.precio_unitario_anterior
+            if compra.precio_unitario_anterior is not None
+            else precio
+        )
+        if compra.precio_unitario_anterior is None:
+            metodo = "sin_cambio"
+
+    detalle = {
+        "producto": item.nombre,
+        "stock_anterior": stock,
+        "stock_nuevo": max(0.0, restante),
+        "precio_unitario_anterior": round(precio, 2),
+        "precio_unitario_nuevo": round(precio_nuevo, 2),
+        "precio_restaurado": metodo
+    }
+    item.stock = max(0.0, restante)
+    item.precio_unitario = precio_nuevo
+    if aviso:
+        detalle["aviso"] = aviso
+    return detalle
+
+
+def formato_cantidad(valor):
+    valor = float(valor or 0)
+    if valor == int(valor):
+        return f"{int(valor):,}".replace(",", ".")
+    return f"{valor:.3f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+@app.route("/api/compras/<int:documento_id>/anular", methods=["POST"])
+def anular_compra(documento_id):
+    """Anula una compra del periodo abierto (solo SuperAdmin).
+
+    No borra nada: el documento queda "anulada" con quién, cuándo y por
+    qué; sus comprobantes se conservan. El dinero vuelve al Fondo (las
+    compras anuladas dejan de sumar), y el stock y el precio unitario de
+    cada artículo se deshacen. Todo en una transacción.
+    """
+
+    if "usuario_id" not in session:
+        return jsonify({"ok": False, "mensaje": "Sesión no iniciada"}), 401
+    if session.get("rol") != "SuperAdmin":
+        return jsonify({"ok": False, "mensaje": "No autorizado"}), 403
+
+    documento = db.session.get(CompraDocumento, documento_id)
+    if documento is None:
+        return jsonify({"ok": False, "mensaje": "La compra no existe"}), 404
+
+    data = obtener_json_dict() or {}
+    motivo = data.get("motivo")
+    motivo = " ".join(motivo.split()) if isinstance(motivo, str) else ""
+    if not (
+        MOTIVO_ANULACION_MINIMO <= len(motivo) <= MOTIVO_ANULACION_MAXIMO
+    ):
+        return jsonify({
+            "ok": False,
+            "mensaje": (
+                "Escribe el motivo de la anulación (entre "
+                f"{MOTIVO_ANULACION_MINIMO} y {MOTIVO_ANULACION_MAXIMO} "
+                "caracteres)"
+            )
+        }), 400
+
+    try:
+        bloquear_operacion_fondo()
+        db.session.refresh(documento)
+        anulable, mensaje = compra_anulable(documento)
+        if not anulable:
+            db.session.rollback()
+            return jsonify({"ok": False, "mensaje": mensaje}), 400
+
+        lineas = Compra.query.filter_by(
+            compra_documento_id=documento.id
+        ).order_by(Compra.id).all()
+        detalles = [deshacer_linea_compra(linea) for linea in lineas]
+        avisos = [d["aviso"] for d in detalles if d.get("aviso")]
+
+        documento.estado = "anulada"
+        documento.fecha_anulacion = ahora_negocio()
+        documento.anulada_por_id = session["usuario_id"]
+        documento.motivo_anulacion = motivo
+        registrar_auditoria(
+            "compra",
+            documento.id,
+            "anular",
+            anteriores={"estado": "vigente"},
+            nuevos={
+                "estado": "anulada",
+                "total": float(documento.total),
+                "metodo_pago": documento.metodo_pago,
+                "lineas": detalles
+            },
+            motivo=motivo
+        )
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        app.logger.exception("No se pudo anular la compra")
+        return jsonify({
+            "ok": False,
+            "mensaje": "No se pudo anular la compra. Inténtalo de nuevo"
+        }), 500
+
+    return jsonify({
+        "ok": True,
+        "mensaje": (
+            f"Se devolvieron {formato_dinero(decimal_fondo(documento.total))} "
+            f"a {documento.metodo_pago} y se descontó el stock"
+        ),
+        "avisos": avisos
+    })
 
 
 CONTEOS_POR_PAGINA = 10
@@ -10096,12 +10497,30 @@ def configuracion_formulario_compra():
             func.max(CompraDocumento.fecha).desc()
         ).limit(50)
     ]
+    # La fecha no puede ser anterior al último conteo aplicado.
+    ultimo = ultimo_conteo_aplicado()
+    # Conteo en borrador: artículos ya contados (aviso en el formulario).
+    borrador = conteo_en_borrador()
+    contados = [
+        inventario_id for (inventario_id,) in db.session.query(
+            ConteoInventarioLinea.inventario_id
+        ).filter(
+            ConteoInventarioLinea.conteo_id == borrador.id,
+            ConteoInventarioLinea.cantidad_contada.isnot(None)
+        )
+    ] if borrador else []
     return {
+        "fecha_minima": (
+            ultimo.fecha_aplicacion.date().isoformat()
+            if ultimo and ultimo.fecha_aplicacion else None
+        ),
+        "contados_en_conteo": contados,
         "obligatorio_desde": COMPROBANTE_OBLIGATORIO_DESDE,
         "maximo_comprobantes": MAXIMO_COMPROBANTES,
         "maximo_pdf": TAMANO_MAXIMO_PDF,
         "maximo_total": TAMANO_MAXIMO_TOTAL,
         "maximo_lineas": MAXIMO_LINEAS_COMPRA,
+        "variacion_aviso": VARIACION_PRECIO_AVISO,
         "hoy": hoy_negocio().isoformat(),
         "proveedores": proveedores,
         "productos": [
@@ -10109,7 +10528,8 @@ def configuracion_formulario_compra():
                 "id": item.id,
                 "nombre": item.nombre,
                 "unidad": item.unidad,
-                "categoria": item.categoria
+                "categoria": item.categoria,
+                "precio_unitario": round(item.precio_unitario or 0, 2)
             }
             for item in Inventario.query.filter(
                 Inventario.archivado.isnot(True)
@@ -10178,9 +10598,12 @@ def historial_compras_vista():
     sueltas = {
         c.id: c for c in Compra.query.filter(Compra.id.in_(ids_suelta))
     } if ids_suelta else {}
+    ultimo_conteo = ultimo_conteo_aplicado()
 
     ids_usuario = {
         d.usuario_id for d in documentos.values()
+    } | {
+        d.anulada_por_id for d in documentos.values() if d.anulada_por_id
     } | {
         c.usuario_id for c in sueltas.values() if c.usuario_id
     }
@@ -10215,7 +10638,14 @@ def historial_compras_vista():
                 "observaciones": documento.observaciones,
                 "usuario": usuarios.get(documento.usuario_id, "Sin usuario"),
                 "lineas": [linea_json(c) for c in lineas[documento.id]],
-                "comprobantes": comprobantes.get(documento.id, 0)
+                "comprobantes": comprobantes.get(documento.id, 0),
+                "anulada": documento.estado == "anulada",
+                "motivo_anulacion": documento.motivo_anulacion,
+                "fecha_anulacion": documento.fecha_anulacion,
+                "anulada_por": usuarios.get(documento.anulada_por_id),
+                "anulable": compra_anulable(
+                    documento, ultimo_conteo, consultar=False
+                )
             })
         else:
             compra = sueltas[fila.id]
@@ -10230,13 +10660,17 @@ def historial_compras_vista():
                 "observaciones": None,
                 "usuario": usuarios.get(compra.usuario_id, "Sin usuario"),
                 "lineas": [linea_json(compra)],
-                "comprobantes": 0
+                "comprobantes": 0,
+                "anulada": False,
+                "anulable": (False, None)
             })
 
     return render_template(
         "inventario_historial.html",
         vista="compras",
         compras=resultado,
+        motivo_anulacion_minimo=MOTIVO_ANULACION_MINIMO,
+        motivo_anulacion_maximo=MOTIVO_ANULACION_MAXIMO,
         pagina_actual=pagina,
         total_paginas=total_paginas,
         total_registros=total_registros,
@@ -10970,11 +11404,15 @@ def listar_movimientos_fondo():
         ) = movimiento
         detalle = detalle_movimiento or ""
         comprobantes = 0
+        anulada = False
+        motivo_anulacion = None
         if documento_id is not None:
             resumen = documentos[documento_id]
             concepto_movimiento = resumen["concepto"]
             detalle = resumen["detalle"]
             comprobantes = resumen["comprobantes"]
+            anulada = resumen["anulada"]
+            motivo_anulacion = resumen["motivo_anulacion"]
         if tipo_movimiento == "Conciliación":
             registro = conciliaciones[movimiento_id]
             detalle = (
@@ -11010,7 +11448,10 @@ def listar_movimientos_fondo():
             "salida": valor_json_fondo(salida),
             "detalle": detalle,
             "compra_id": documento_id,
-            "comprobantes": comprobantes
+            "comprobantes": comprobantes,
+            # Anulada: se muestra tachada; no cuenta en los saldos.
+            "anulada": anulada,
+            "motivo_anulacion": motivo_anulacion
         })
 
     return jsonify({
@@ -11082,10 +11523,15 @@ def resumen_documentos_compra(documento_ids):
             detalle.append(f"Factura N.º {documento.numero_factura}")
         if len(productos) > 1:
             detalle.append(", ".join(productos))
+        anulada = documento.estado == "anulada"
+        if anulada:
+            detalle.insert(0, f"Anulada: {documento.motivo_anulacion}")
         resumen[documento.id] = {
             "concepto": " · ".join(partes),
             "detalle": " · ".join(detalle),
-            "comprobantes": comprobantes.get(documento.id, 0)
+            "comprobantes": comprobantes.get(documento.id, 0),
+            "anulada": anulada,
+            "motivo_anulacion": documento.motivo_anulacion if anulada else None
         }
     return resumen
 

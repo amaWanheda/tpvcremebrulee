@@ -48,6 +48,36 @@ def almacenamiento(monkeypatch):
     return falso
 
 
+class Reloj:
+    """Reloj del negocio controlable: fija la hora local (Bogotá) y avanza
+    1 ms en cada lectura, como el tiempo real."""
+
+    def __init__(self, monkeypatch):
+        import hora_negocio
+
+        self.actual = None
+        monkeypatch.setattr(hora_negocio, "_ahora_utc", self._leer)
+
+    def _leer(self):
+        from datetime import timedelta
+
+        self.actual += timedelta(milliseconds=1)
+        return self.actual
+
+    def fijar(self, local):
+        """local: datetime sin zona, en hora de Bogotá."""
+        from datetime import timezone
+
+        from hora_negocio import ZONA_HORARIA_NEGOCIO
+
+        self.actual = local.replace(tzinfo=ZONA_HORARIA_NEGOCIO).astimezone(timezone.utc)
+
+
+@pytest.fixture
+def reloj(monkeypatch):
+    return Reloj(monkeypatch)
+
+
 @pytest.fixture(autouse=True)
 def isolated_database():
     from app import app, db

@@ -37,7 +37,7 @@ def tabla(html):
 
 
 def tarjetas(html):
-    return bloque(html, '<div class="inventario-tarjetas d-md-none">', 'id="modalNuevoProducto"')
+    return bloque(html, '<div class="inventario-tarjetas d-md-none">', 'id="categoriasInventario"')
 
 
 def sembrar_basico():
@@ -86,7 +86,7 @@ def test_tabla_y_tarjetas_tienen_los_mismos_productos_y_acciones():
     html = html_inventario()
 
     for vista in (tabla(html), tarjetas(html)):
-        assert vista.count("data-ajuste") == 3
+        assert "data-ajuste" not in vista
         assert vista.count("data-editar-inventario") == 3
         assert vista.count("data-archivar-inventario") == 3
         for nombre in ("Leche entera", "Queso crema", "Harina"):

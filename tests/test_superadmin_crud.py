@@ -379,7 +379,7 @@ def test_admin_puede_crear_producto_editar_solo_precio_y_cambiar_estado():
     assert db.session.get(Producto, producto.id).activo is True
 
 
-def test_admin_puede_agregar_inventario_y_ajustar_stock_y_precio():
+def test_crear_articulo_y_ajustar_stock_fuera_de_una_compra_devuelven_410():
     admin = crear_usuario("Administrador")
     articulo = Inventario(
         nombre="Harina",
@@ -394,53 +394,22 @@ def test_admin_puede_agregar_inventario_y_ajustar_stock_y_precio():
     cliente = app.test_client()
     iniciar_sesion(cliente, admin)
 
-    crear = cliente.post(
-        "/api/superadmin/inventario",
-        json={
-            "nombre": "Azucar",
-            "unidad": "kg",
-            "categoria": "Insumos",
-            "cantidad": 1,
-            "precio_unitario": 5,
-        },
-    )
-    ajustar_stock = cliente.post(
+    for ruta in ("/api/superadmin/inventario", "/api/inventario"):
+        crear = cliente.post(ruta, json={
+            "nombre": "Azucar", "unidad": "kg", "categoria": "Insumos",
+            "cantidad": 1, "precio_unitario": 5,
+        })
+        assert crear.status_code == 410
+        assert crear.json["mensaje"] == (
+            "Los artículos nuevos se crean registrando su compra en «Nueva compra»")
+    ajustar = cliente.post(
         "/api/inventario/{}/ajuste".format(articulo.id),
-        json={
-            "stock_nuevo": 4,
-            "precio_unitario": 10,
-            "categoria": "Insumos",
-            "tipo_motivo": "correccion_error",
-            "comentario": "Se registraron 2 kg de menos",
-        },
+        json={"stock_nuevo": 4, "tipo_motivo": "correccion_error",
+              "comentario": "Se registraron 2 kg de menos"},
     )
-    cambiar_precio = cliente.post(
-        "/api/inventario/{}/ajuste".format(articulo.id),
-        json={
-            "stock_nuevo": 4,
-            "precio_unitario": 11,
-            "categoria": "Insumos",
-            "tipo_motivo": "correccion_error",
-            "comentario": "Precio mal digitado en la factura",
-        },
-    )
-    cambiar_categoria = cliente.post(
-        "/api/inventario/{}/ajuste".format(articulo.id),
-        json={
-            "stock_nuevo": 4,
-            "precio_unitario": 10,
-            "categoria": "Otra",
-            "motivo": "Cambio de categoría",
-        },
-    )
-
-    assert crear.status_code == 200 and crear.json["ok"]
-    assert ajustar_stock.status_code == 200 and ajustar_stock.json["ok"]
-    assert cambiar_precio.status_code == 200 and cambiar_precio.json["ok"]
-    assert cambiar_categoria.status_code == 403
-    assert db.session.get(Inventario, articulo.id).stock == 4
-    assert db.session.get(Inventario, articulo.id).precio_unitario == 11
-    assert db.session.get(Inventario, articulo.id).categoria == "Insumos"
+    assert ajustar.status_code == 410
+    assert Inventario.query.count() == 1
+    assert db.session.get(Inventario, articulo.id).stock == 2
 
 
 def test_inventario_muestra_total_general_y_total_de_categoria():
@@ -488,7 +457,7 @@ def test_inventario_muestra_total_general_y_total_de_categoria():
     )
 
 
-def test_cambio_solo_de_precio_se_registra_y_aparece_en_historial():
+def test_cambio_de_precio_antiguo_sigue_apareciendo_en_historial():
     admin = crear_usuario("Administrador")
     articulo = Inventario(
         nombre="Harina",
@@ -496,55 +465,27 @@ def test_cambio_solo_de_precio_se_registra_y_aparece_en_historial():
         categoria="Insumos",
         unidad="kg",
         precio_compra=20,
-        precio_unitario=10,
+        precio_unitario=15,
     )
     db.session.add(articulo)
+    db.session.flush()
+    db.session.add(AjusteInventario(
+        inventario_id=articulo.id, producto="Harina", variacion=0, unidad="kg",
+        stock_anterior=2, stock_nuevo=2, precio_unitario_anterior=10,
+        precio_unitario_nuevo=15, motivo="Actualización del costo por unidad",
+        tipo_motivo="correccion_error", usuario_id=admin.id,
+    ))
     db.session.commit()
     cliente = app.test_client()
     iniciar_sesion(cliente, admin)
 
-    respuesta = cliente.post(
-        "/api/inventario/{}/ajuste".format(articulo.id),
-        json={
-            "stock_nuevo": 2,
-            "precio_unitario": 15,
-            "categoria": "Insumos",
-            "tipo_motivo": "correccion_error",
-            "comentario": "Actualización del costo por unidad",
-        },
-    )
-
-    assert respuesta.status_code == 200
-    assert respuesta.json["ok"] is True
-    assert db.session.get(Inventario, articulo.id).stock == 2
-    assert db.session.get(Inventario, articulo.id).precio_unitario == 15
-
-    ajuste = AjusteInventario.query.filter_by(
-        inventario_id=articulo.id
-    ).one()
-    assert ajuste.stock_anterior == 2
-    assert ajuste.stock_nuevo == 2
-    assert ajuste.precio_unitario_anterior == 10
-    assert ajuste.precio_unitario_nuevo == 15
-    assert ajuste.usuario_id == admin.id
-    assert ajuste.motivo == "Actualización del costo por unidad"
-    assert ajuste.tipo_motivo == "correccion_error"
-    auditoria = Auditoria.query.filter_by(
-        entidad="inventario",
-        entidad_id=str(articulo.id),
-        accion="ajustar",
-    ).one()
-    assert auditoria.usuario_id == admin.id
-    assert auditoria.valores_anteriores["precio_unitario"] == 10
-    assert auditoria.valores_nuevos["precio_unitario"] == 15
-    assert auditoria.motivo == "Corrección de error · Actualización del costo por unidad"
-
     historial = cliente.get("/inventario/historial?movimiento=precio")
+    html = historial.get_data(as_text=True)
     assert historial.status_code == 200
-    assert "Cambio de precio" in historial.get_data(as_text=True)
-    assert "$10 COP" in historial.get_data(as_text=True)
-    assert "$15 COP" in historial.get_data(as_text=True)
-    assert ajuste.motivo in historial.get_data(as_text=True)
+    assert "Cambio de precio" in html
+    assert "$10 COP" in html and "$15 COP" in html
+    assert "Corrección de error" in html
+    assert "Actualización del costo por unidad" in html
 
 
 def test_admin_gestiona_usuarios_solo_con_permisos_de_cajero_y_consulta():

@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 {% from "_macros_inventario.html" import dinero, cantidad, fecha_hora %}
 
-{% block titulo_barra %}Conteo #{{ conteo.id }}{% endblock %}
+{% block titulo_barra %}{{ nombre_conteo }}{% endblock %}
 
 {% block contenido %}
 
 <div class="conteo-cabecera">
     <div>
-        <h1 class="titulo-pagina mb-1">📋 Conteo #{{ conteo.id }}</h1>
+        <h1 class="titulo-pagina mb-1">📋 {{ nombre_conteo }}</h1>
         <p class="text-muted mb-0">
+            {% if quincena %}<span class="conteo-quincena fw-semibold">{{ quincena|capitalize }}</span> ·{% endif %}
             {% if conteo.estado == "aplicado" %}
             Aplicado el {{ fecha_hora(conteo.fecha_aplicacion) }} por {{ aplicado_por }} ·
             {{ contados }} producto(s) contados, {{ diferencias|length }} con diferencia.
@@ -71,6 +72,17 @@
         </ul>
         {% else %}
         <p class="text-muted mb-0">Todo lo contado coincidía con el sistema.</p>
+        {% endif %}
+        {% if articulos %}
+        <h3 class="h6 mt-3">Artículos añadidos (carga inicial)</h3>
+        <ul class="conteo-desglose">
+            {% for articulo in articulos %}
+            <li>
+                <span><strong>{{ articulo.nombre }}</strong></span>
+                <span>{{ cantidad(articulo.cantidad) }} {{ articulo.unidad }} × {{ dinero(articulo.precio_unitario) }}</span>
+            </li>
+            {% endfor %}
+        </ul>
         {% endif %}
         {% if sin_contar %}
         <p class="small text-muted mt-3 mb-0">

@@ -12,7 +12,7 @@
     const CLAVE_MOSTRAR_STOCK = "tpv.conteoMostrarStock";
     const INTERVALO_SINCRONIZAR = 20000;
     const $ = id => document.getElementById(id);
-    const items = [...document.querySelectorAll(".conteo-item")];
+    const items = [...document.querySelectorAll(".conteo-item[data-linea]")];
     const porLinea = new Map(items.map(item => [Number(item.dataset.linea), item]));
     const estado = new Map();   // linea → {guardado, pendiente, guardando}
     let saliendo = false;
@@ -32,6 +32,35 @@
     function valorCampo(item) {
         const texto = campo(item).value.trim().replace(",", ".");
         return texto === "" ? null : Number(texto);
+    }
+
+    // Conteo inicial: precio por unidad de los artículos sin precio.
+    function campoPrecio(item) {
+        return item.querySelector(".conteo-precio");
+    }
+
+    function valorPrecio(item) {
+        const entrada = campoPrecio(item);
+        if (!entrada) {
+            return undefined;
+        }
+        const texto = entrada.value.trim().replace(",", ".");
+        return texto === "" ? null : Number(texto);
+    }
+
+    // Lo que hay en pantalla, comparable con lo guardado.
+    function claveItem(item) {
+        return JSON.stringify([valorCampo(item), valorPrecio(item) ?? null]);
+    }
+
+    function textoGuardado(item, cantidad) {
+        if (cantidad === null) {
+            return ["Sin contar", ""];
+        }
+        if (campoPrecio(item) && cantidad > 0 && !(valorPrecio(item) > 0)) {
+            return ["✓ Guardado · falta el precio por unidad", "pendiente"];
+        }
+        return ["✓ Guardado", "guardado"];
     }
 
     function mostrarEstado(item, texto, clase = "") {
@@ -64,9 +93,11 @@
 
     async function guardar(item) {
         const linea = Number(item.dataset.linea);
-        const info = estado.get(linea) || {guardado: undefined};
+        const info = estado.get(linea) || {clave: undefined};
         estado.set(linea, info);
         const valor = valorCampo(item);
+        const precio = valorPrecio(item);
+        const clave = claveItem(item);
 
         if (valor !== null && (!Number.isFinite(valor) || valor < 0)) {
             mostrarEstado(item, "Cantidad no válida", "error");
@@ -76,7 +107,11 @@
             mostrarEstado(item, "Se cuenta en unidades enteras", "error");
             return;
         }
-        if (info.guardado === valor && !info.pendiente) {
+        if (precio !== undefined && precio !== null && (!Number.isFinite(precio) || precio <= 0)) {
+            mostrarEstado(item, "El precio debe ser mayor que cero", "error");
+            return;
+        }
+        if (info.clave === clave && !info.pendiente) {
             return;
         }
         if (info.guardando) {
@@ -93,7 +128,11 @@
                 {
                     method: "PUT",
                     headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify({cantidad_contada: valor})
+                    body: JSON.stringify(
+                        precio === undefined
+                            ? {cantidad_contada: valor}
+                            : {cantidad_contada: valor, precio_unitario: precio}
+                    )
                 }
             );
             const datos = await respuesta.json();
@@ -107,22 +146,18 @@
                 mostrarEstado(item, datos.mensaje || "No se guardó. Reintenta", "error");
                 return;
             }
-            info.guardado = datos.linea.cantidad_contada;
-            item.classList.toggle("contado", info.guardado !== null);
-            mostrarEstado(
-                item,
-                info.guardado === null ? "Sin contar" : "✓ Guardado",
-                info.guardado === null ? "" : "guardado"
-            );
+            info.clave = clave;
+            item.classList.toggle("contado", datos.linea.cantidad_contada !== null);
+            mostrarEstado(item, ...textoGuardado(item, datos.linea.cantidad_contada));
             pintarProgreso(datos.progreso);
         } catch (error) {
             info.pendiente = true;
             mostrarEstado(item, "Sin conexión: se guardará al reintentar", "error");
         } finally {
             info.guardando = false;
-            if (info.pendiente && valorCampo(item) !== info.guardado) {
+            if (info.pendiente && claveItem(item) !== info.clave) {
                 guardar(item);
-            } else if (valorCampo(item) === info.guardado) {
+            } else if (claveItem(item) === info.clave) {
                 info.pendiente = false;
             }
         }
@@ -141,21 +176,29 @@
                 window.location.reload();
                 return;
             }
-            datos.lineas.forEach(({id, cantidad_contada: cantidad}) => {
+            datos.lineas.forEach(({id, cantidad_contada: cantidad, precio_unitario: precio}) => {
                 const item = porLinea.get(id);
-                if (!item || document.activeElement === campo(item)) {
+                if (
+                    !item ||
+                    document.activeElement === campo(item) ||
+                    (campoPrecio(item) && document.activeElement === campoPrecio(item))
+                ) {
                     return;
                 }
                 const info = estado.get(id) || {};
                 if (info.guardando || info.pendiente) {
                     return;
                 }
-                if (valorCampo(item) !== cantidad) {
+                const remota = JSON.stringify([cantidad, campoPrecio(item) ? precio : null]);
+                if (claveItem(item) !== remota) {
                     campo(item).value = cantidad === null ? "" : String(cantidad);
+                    if (campoPrecio(item)) {
+                        campoPrecio(item).value = precio === null ? "" : String(precio);
+                    }
                     item.classList.toggle("contado", cantidad !== null);
-                    mostrarEstado(item, cantidad === null ? "Sin contar" : "✓ Guardado (otro dispositivo)", cantidad === null ? "" : "guardado");
+                    mostrarEstado(item, ...textoGuardado(item, cantidad));
                 }
-                estado.set(id, {...info, guardado: cantidad});
+                estado.set(id, {...info, clave: remota});
             });
             pintarProgreso(datos.progreso);
             $("conteoSincronizado").textContent = "";
@@ -167,14 +210,19 @@
     items.forEach(item => {
         const entrada = campo(item);
         const linea = Number(item.dataset.linea);
-        estado.set(linea, {guardado: valorCampo(item)});
-        entrada.addEventListener("change", () => guardar(item));
-        entrada.addEventListener("blur", () => guardar(item));
-        entrada.addEventListener("input", () => {
-            const info = estado.get(linea);
-            if (valorCampo(item) !== info.guardado) {
-                mostrarEstado(item, "Sin guardar", "pendiente");
-            }
+        estado.set(linea, {clave: claveItem(item)});
+        if (valorCampo(item) !== null) {
+            mostrarEstado(item, ...textoGuardado(item, valorCampo(item)));
+        }
+        [entrada, campoPrecio(item)].filter(Boolean).forEach(control => {
+            control.addEventListener("change", () => guardar(item));
+            control.addEventListener("blur", () => guardar(item));
+            control.addEventListener("input", () => {
+                const info = estado.get(linea);
+                if (claveItem(item) !== info.clave) {
+                    mostrarEstado(item, "Sin guardar", "pendiente");
+                }
+            });
         });
         entrada.addEventListener("keydown", evento => {
             if (evento.key !== "Enter") {
@@ -233,7 +281,7 @@
     $("conteoRevisar").addEventListener("click", async evento => {
         const pendientes = items.filter(item => {
             const info = estado.get(Number(item.dataset.linea)) || {};
-            return valorCampo(item) !== info.guardado || info.guardando;
+            return claveItem(item) !== info.clave || info.guardando;
         });
         if (!pendientes.length) {
             return;
@@ -268,13 +316,78 @@
         }
         const sinGuardar = items.some(item => {
             const info = estado.get(Number(item.dataset.linea)) || {};
-            return valorCampo(item) !== info.guardado;
+            return claveItem(item) !== info.clave;
         });
         if (sinGuardar) {
             evento.preventDefault();
             evento.returnValue = "";
         }
     });
+
+    if (CONTEO.inicial) {
+        const modalArticulo = window.bootstrap.Modal.getOrCreateInstance($("modalArticuloConteo"));
+        const errorArticulo = $("errorArticuloConteo");
+
+        $("conteoAnadirArticulo").addEventListener("click", () => {
+            $("formularioArticuloConteo").reset();
+            errorArticulo.hidden = true;
+            modalArticulo.show();
+        });
+        $("modalArticuloConteo").addEventListener("shown.bs.modal", () => $("articuloConteoNombre").focus());
+
+        $("formularioArticuloConteo").addEventListener("submit", async evento => {
+            evento.preventDefault();
+            const boton = $("guardarArticuloConteo");
+            const datos = {
+                nombre: $("articuloConteoNombre").value.trim(),
+                categoria: $("articuloConteoCategoria").value.trim(),
+                unidad: $("articuloConteoUnidad").value.trim(),
+                cantidad: $("articuloConteoCantidad").value,
+                precio_unitario: $("articuloConteoPrecio").value
+            };
+            if (Object.values(datos).some(valor => String(valor).trim() === "")) {
+                errorArticulo.textContent = "Completa todos los campos: nombre, categoría, unidad, cantidad y precio por unidad.";
+                errorArticulo.hidden = false;
+                errorArticulo.focus();
+                return;
+            }
+            boton.disabled = true;
+            try {
+                const respuesta = await fetch(`/api/inventario/conteos/${CONTEO.id}/articulos`, {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify(datos)
+                });
+                const resultado = await respuesta.json().catch(() => ({}));
+                if (!respuesta.ok || !resultado.ok) {
+                    errorArticulo.textContent = resultado.mensaje || "No se pudo añadir el artículo.";
+                    errorArticulo.hidden = false;
+                    errorArticulo.focus();
+                    return;
+                }
+                saliendo = true;
+                window.location.reload();
+            } catch (error) {
+                errorArticulo.textContent = "No se pudo conectar con el servidor.";
+                errorArticulo.hidden = false;
+            } finally {
+                boton.disabled = false;
+            }
+        });
+
+        document.querySelectorAll("[data-quitar-articulo]").forEach(boton => {
+            boton.addEventListener("click", async () => {
+                const respuesta = await fetch(
+                    `/api/inventario/conteos/${CONTEO.id}/articulos/${boton.dataset.quitarArticulo}`,
+                    {method: "DELETE"}
+                );
+                if (respuesta.ok) {
+                    saliendo = true;
+                    window.location.reload();
+                }
+            });
+        });
+    }
 
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {

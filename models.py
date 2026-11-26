@@ -507,6 +507,16 @@ class Compra(db.Model):
         index=True
     )
 
+    # Artículo al que sumó la línea y su precio unitario justo antes de
+    # esta compra (para deshacer el costo promedio si se anula). Vacíos en
+    # las compras anteriores a estas columnas.
+    inventario_id = db.Column(
+        db.Integer,
+        db.ForeignKey("inventario.id"),
+        nullable=True
+    )
+    precio_unitario_anterior = db.Column(db.Float, nullable=True)
+
 
 class CompraDocumento(db.Model):
     """Cabecera de una compra de inventario (una factura del proveedor)."""
@@ -536,6 +546,22 @@ class CompraDocumento(db.Model):
         default=ahora_negocio,
         nullable=False
     )
+
+    # "vigente" o "anulada". Una compra anulada no se borra: deja de contar
+    # en el Fondo, el stock y los informes, y conserva sus comprobantes.
+    estado = db.Column(
+        db.String(20),
+        nullable=False,
+        default="vigente",
+        server_default="vigente"
+    )
+    fecha_anulacion = db.Column(db.DateTime, nullable=True)
+    anulada_por_id = db.Column(
+        db.Integer,
+        db.ForeignKey("usuario.id"),
+        nullable=True
+    )
+    motivo_anulacion = db.Column(db.String(250), nullable=True)
 
 
 class CompraComprobante(db.Model):
@@ -662,10 +688,25 @@ class ConteoInventario(db.Model):
             sqlite_where=db.text("estado = 'borrador'"),
             postgresql_where=db.text("estado = 'borrador'")
         ),
+        # No hay dos conteos aplicados de la misma quincena.
+        db.Index(
+            "ux_conteo_inventario_quincena_aplicada",
+            "anio",
+            "mes",
+            "quincena",
+            unique=True,
+            sqlite_where=db.text("estado = 'aplicado'"),
+            postgresql_where=db.text("estado = 'aplicado'")
+        ),
     )
 
     id = db.Column(db.Integer, primary_key=True)
     estado = db.Column(db.String(20), nullable=False, default="borrador")
+    # Quincena a la que pertenece (calendario fijo: corte el 15 y el
+    # último día del mes). Vacía en los conteos anteriores al calendario.
+    anio = db.Column(db.Integer, nullable=True)
+    mes = db.Column(db.Integer, nullable=True)
+    quincena = db.Column(db.Integer, nullable=True)  # 1 | 2
     fecha_inicio = db.Column(db.DateTime, nullable=False, default=ahora_negocio)
     fecha_aplicacion = db.Column(db.DateTime, nullable=True)
     usuario_inicio_id = db.Column(
@@ -677,6 +718,14 @@ class ConteoInventario(db.Model):
     periodo_desde = db.Column(db.DateTime, nullable=True)
     periodo_hasta = db.Column(db.DateTime, nullable=True)
     comentario = db.Column(db.String(500), nullable=True)
+    # Conteo inicial (el primero que se aplica): carga lo que ya había en
+    # bodega, con precios y artículos nuevos.
+    inicial = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False,
+        server_default=db.text("false")
+    )
 
     # Totales del periodo, guardados al aplicar. En el primer conteo
     # valor_inicial, consumo y porcentaje_consumo quedan vacíos.
@@ -717,10 +766,43 @@ class ConteoInventarioLinea(db.Model):
     usuario_conteo_id = db.Column(
         db.Integer, db.ForeignKey("usuario.id"), nullable=True
     )
+    # Solo en el conteo inicial: precio por unidad de los artículos que no
+    # tenían precio (obligatorio si se contó más de 0).
+    precio_unitario_contado = db.Column(db.Float, nullable=True)
     # Al aplicar.
     stock_sistema = db.Column(db.Float, nullable=True)
     precio_unitario = db.Column(db.Float, nullable=True)
     diferencia = db.Column(db.Float, nullable=True)
+
+
+class ConteoInventarioArticulo(db.Model):
+    """Artículo que ya estaba en bodega y se añade en el conteo inicial.
+
+    El artículo de inventario se crea al aplicar el conteo.
+    """
+
+    __tablename__ = "conteo_inventario_articulo"
+
+    id = db.Column(db.Integer, primary_key=True)
+    conteo_id = db.Column(
+        db.Integer,
+        db.ForeignKey("conteo_inventario.id"),
+        nullable=False,
+        index=True
+    )
+    nombre = db.Column(db.String(100), nullable=False)
+    categoria = db.Column(db.String(50), nullable=False)
+    unidad = db.Column(db.String(20), nullable=False)
+    cantidad = db.Column(db.Float, nullable=False)
+    precio_unitario = db.Column(db.Float, nullable=False)
+    usuario_id = db.Column(
+        db.Integer, db.ForeignKey("usuario.id"), nullable=False
+    )
+    fecha = db.Column(db.DateTime, nullable=False, default=ahora_negocio)
+    # Artículo creado al aplicar.
+    inventario_id = db.Column(
+        db.Integer, db.ForeignKey("inventario.id"), nullable=True
+    )
 
 
 class Consumo(db.Model):

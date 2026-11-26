@@ -1,0 +1,38 @@
+{# SuperAdmin: iniciar el conteo antes de su fecha (comentario obligatorio,
+   queda en la Auditoría). Lo abre iniciar_conteo.js ([data-forzar]). #}
+<div class="modal fade" id="modalConteoForzado" tabindex="-1" aria-labelledby="modalConteoForzadoTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" id="formularioConteoForzado" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modalConteoForzadoTitulo">Adelantar el conteo</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning small" role="note">
+                    El conteo de la <strong data-conteo-forzado-quincena></strong> se puede iniciar desde el
+                    <strong data-conteo-forzado-apertura></strong>. Si lo inicias ahora, quedará asignado a esa
+                    quincena y las compras que se hagan hasta el corte entrarán en el periodo siguiente.
+                </div>
+                <div class="alert alert-danger" id="errorConteoForzado" role="alert" tabindex="-1" hidden></div>
+                <label class="form-label" for="conteoForzadoComentario">Por qué se adelanta</label>
+                <textarea
+                    id="conteoForzadoComentario"
+                    class="form-control"
+                    rows="3"
+                    minlength="{{ comentario_conteo_minimo }}"
+                    maxlength="{{ comentario_conteo_maximo }}"
+                    data-minimo="{{ comentario_conteo_minimo }}"
+                    data-maximo="{{ comentario_conteo_maximo }}"
+                    placeholder="Ejemplo: cerramos por vacaciones del 14 al 20"
+                    aria-describedby="conteoForzadoContador"
+                    required
+                ></textarea>
+                <div class="form-text" id="conteoForzadoContador" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary" id="confirmarConteoForzado" disabled>Iniciar conteo</button>
+            </div>
+        </form>
+    </div>
+</div>

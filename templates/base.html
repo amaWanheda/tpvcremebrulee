@@ -106,6 +106,9 @@
         data-bs-target="#sidebar"
     >
         ☰
+        {%- if conteo_pendiente %}
+        <span class="punto-conteo punto-conteo-menu{% if conteo_pendiente.atrasado %} es-atrasado{% endif %}" data-punto-conteo title="Conteo de inventario pendiente"><span class="visually-hidden">Conteo de inventario pendiente</span></span>
+        {%- endif %}
     </button>
     {% endif %}
     <div class="barra-superior-titulo">{% block titulo_barra %}Crème Brûlée{% endblock %}</div>
@@ -208,6 +211,10 @@
 
 <a href="/inventario" {% if request.path == "/inventario" %}aria-current="page" class="active"{% endif %}>
     📦 Inventario
+    {%- if conteo_pendiente %}
+    <!-- Conteo de la quincena pendiente: desde 1 día antes del corte hasta aplicarlo. -->
+    <span class="punto-conteo sidebar-contador{% if conteo_pendiente.atrasado %} es-atrasado{% endif %}" data-punto-conteo title="Toca el conteo de la {{ conteo_pendiente.nombre_corto }}"><span class="visually-hidden">Conteo de la {{ conteo_pendiente.nombre_corto }} pendiente</span></span>
+    {%- endif %}
 </a>
 
 <a href="/fondo" {% if request.path == "/fondo" %}aria-current="page" class="active"{% endif %}>

@@ -15,7 +15,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 PAGINAS = [
     ("/dashboard", "Caja", "📥", "abrirBandejaTransferencias"),
     ("/productos", "Carta", "+ Producto", None),
-    ("/inventario", "Inventario", "+ Producto", "abrirNuevoProductoBtn"),
+    ("/inventario", "Inventario", "🧾 Compra", "abrirNuevaCompraBtn"),
     ("/inventario/historial", "Historial", None, None),
     ("/supervision-cajas", "Supervisión", "📥", "abrirHistorialTransferencias"),
     ("/fondo", "Fondo", None, None),

@@ -32,6 +32,8 @@
     let registrada = false;
     let contadorLinea = 0;
     let contadorArchivo = 0;
+    // Artículos ya contados en el conteo en borrador (aviso por línea).
+    const contadosEnConteo = new Set((CONFIG.contados_en_conteo || []).map(Number));
 
     const instanciaModal = window.bootstrap?.Modal
         ? window.bootstrap.Modal.getOrCreateInstance(modal)
@@ -54,6 +56,12 @@
             minimumFractionDigits: decimales,
             maximumFractionDigits: decimales
         });
+    }
+
+    // "2026-11-15" → "15/11".
+    function fechaCorta(iso) {
+        const [, mes, dia] = iso.split("-");
+        return `${dia}/${mes}`;
     }
 
     function megas(bytes) {
@@ -101,7 +109,9 @@
     function crearLinea() {
         const n = ++contadorLinea;
         const li = plantillaLinea.content.firstElementChild.cloneNode(true);
-        const estado = {producto: null, activo: -1, opciones: []};
+        // fuente: el último importe escrito ("total" o "unitario"); el
+        // otro se calcula a partir de él y de la cantidad.
+        const estado = {producto: null, activo: -1, opciones: [], fuente: "total"};
         lineas.set(li, estado);
 
         const campo = li.querySelector(".compra-buscador-campo");
@@ -111,6 +121,7 @@
             lista: `compraLinea${n}Opciones`,
             cantidad: `compraLinea${n}Cantidad`,
             precio: `compraLinea${n}Precio`,
+            unitario: `compraLinea${n}PrecioUnitario`,
             unidad: `compraLinea${n}Unidad`,
             categoria: `compraLinea${n}Categoria`
         };
@@ -118,12 +129,18 @@
         listaOpciones.id = ids.lista;
         campo.setAttribute("aria-controls", ids.lista);
         li.querySelector(".compra-producto > .form-label").htmlFor = ids.producto;
-        const [etiquetaCantidad, etiquetaPrecio] =
+        const [etiquetaCantidad, etiquetaPrecio, etiquetaUnitario] =
             li.querySelectorAll(".compra-linea-importes .form-label");
         li.querySelector(".compra-cantidad").id = ids.cantidad;
         etiquetaCantidad.htmlFor = ids.cantidad;
         li.querySelector(".compra-precio").id = ids.precio;
         etiquetaPrecio.htmlFor = ids.precio;
+        li.querySelector(".compra-precio-unitario").id = ids.unitario;
+        etiquetaUnitario.htmlFor = ids.unitario;
+        li.querySelector(".compra-unitario").id = `compraLinea${n}Variacion`;
+        li.querySelector(".compra-precio-unitario").setAttribute(
+            "aria-describedby", `compraLinea${n}Variacion`
+        );
         const [etiquetaUnidad, etiquetaCategoria] =
             li.querySelectorAll(".compra-producto-nuevo .form-label");
         li.querySelector(".compra-nuevo-unidad").id = ids.unidad;
@@ -167,6 +184,21 @@
             (siguiente?.querySelector("input") || $("compraAnadirLinea")).focus();
         });
 
+        // Precio total ⇄ precio por unidad (redondeo a pesos). Se envía el
+        // total de la línea, como siempre.
+        const campoCantidad = li.querySelector(".compra-cantidad");
+        const campoTotal = li.querySelector(".compra-precio");
+        const campoUnitario = li.querySelector(".compra-precio-unitario");
+        campoTotal.addEventListener("input", () => {
+            estado.fuente = "total";
+            enlazarImportes(li);
+        });
+        campoUnitario.addEventListener("input", () => {
+            estado.fuente = "unitario";
+            enlazarImportes(li);
+        });
+        campoCantidad.addEventListener("input", () => enlazarImportes(li));
+
         li.querySelectorAll("input").forEach(entrada =>
             entrada.addEventListener("input", actualizar)
         );
@@ -175,6 +207,43 @@
         renumerar();
         actualizar();
         return li;
+    }
+
+    function enlazarImportes(li) {
+        const estado = lineas.get(li);
+        const cantidad = numero(li.querySelector(".compra-cantidad"));
+        const campoTotal = li.querySelector(".compra-precio");
+        const campoUnitario = li.querySelector(".compra-precio-unitario");
+        if (!(cantidad > 0)) {
+            return;
+        }
+        if (estado.fuente === "unitario") {
+            const unitario = numero(campoUnitario);
+            campoTotal.value = campoUnitario.value === "" ? "" : String(Math.round(unitario * cantidad));
+        } else {
+            const total = numero(campoTotal);
+            campoUnitario.value = campoTotal.value === "" ? "" : String(Math.round(total / cantidad));
+        }
+    }
+
+    // "Antes $3.600/kg → ahora $3.800/kg, +5,6 %" y aviso si pasa de ±50 %.
+    function variacionPrecio(estado, cantidad, total, unidad) {
+        const anterior = estado.producto && !estado.producto.nuevo
+            ? Number(estado.producto.precio_unitario) || 0
+            : 0;
+        if (!(anterior > 0) || !(cantidad > 0) || !(total > 0)) {
+            return {texto: "", aviso: false};
+        }
+        const ahora = total / cantidad;
+        const cambio = (ahora - anterior) / anterior * 100;
+        const signo = cambio > 0 ? "+" : cambio < 0 ? "−" : "";
+        const porcentaje = Math.abs(cambio).toLocaleString("es-CO", {maximumFractionDigits: 1});
+        const aviso = Math.abs(cambio) > CONFIG.variacion_aviso;
+        return {
+            texto: `Antes ${dinero(anterior)}/${unidad} → ahora ${dinero(ahora)}/${unidad}, ${signo}${porcentaje} %` +
+                (aviso ? ` · ⚠ revisa: cambia más del ${CONFIG.variacion_aviso} %` : ""),
+            aviso
+        };
     }
 
     function renumerar() {
@@ -501,10 +570,17 @@
             total += precio > 0 ? precio : 0;
 
             li.querySelector(".compra-cantidad-unidad").textContent = unidad || "—";
-            li.querySelector(".compra-unitario").textContent =
-                cantidad > 0 && precio > 0 && unidad
-                    ? `= ${dinero(precio / cantidad)} por ${unidad}`
-                    : "";
+            li.querySelector(".compra-precio-unitario-etiqueta").textContent =
+                `Precio por ${unidad || "unidad"}`;
+            const variacion = variacionPrecio(estado, cantidad, precio, unidad);
+            const nota = li.querySelector(".compra-unitario");
+            nota.textContent = variacion.texto;
+            nota.classList.toggle("compra-aviso-precio", variacion.aviso);
+            // Conteo en borrador: este artículo ya se contó.
+            li.querySelector(".compra-aviso-conteo").hidden = !(
+                estado.producto && !estado.producto.nuevo &&
+                contadosEnConteo.has(Number(estado.producto.id))
+            );
 
             const completa = estado.producto && cantidad > 0 && precio > 0 &&
                 (!estado.producto.nuevo || (
@@ -543,7 +619,14 @@
         cajaSaldo.classList.toggle("sin-saldo", sinSaldo);
 
         let falta = "";
-        if (!lineas.size) {
+        const fecha = $("compraFecha").value;
+        if (!fecha) {
+            falta = "Indica la fecha de la compra.";
+        } else if (fecha > CONFIG.hoy) {
+            falta = "La fecha de la compra no puede ser futura.";
+        } else if (CONFIG.fecha_minima && fecha < CONFIG.fecha_minima) {
+            falta = `Ese periodo ya se contó el ${fechaCorta(CONFIG.fecha_minima)}; registra la compra con fecha posterior.`;
+        } else if (!lineas.size) {
             falta = "Añade al menos un producto.";
         } else if (incompleta) {
             falta = `Completa el producto ${incompleta}: producto, cantidad y precio.`;
@@ -693,7 +776,11 @@
     // ---------- Inicio ----------
 
     $("compraFecha").value = CONFIG.hoy;
+    ["input", "change"].forEach(tipo => $("compraFecha").addEventListener(tipo, actualizar));
     $("compraFecha").max = CONFIG.hoy;
+    if (CONFIG.fecha_minima) {
+        $("compraFecha").min = CONFIG.fecha_minima;
+    }
     $("compraProveedores").replaceChildren(...CONFIG.proveedores.map(proveedor => {
         const opcion = document.createElement("option");
         opcion.value = proveedor;

@@ -34,3 +34,43 @@
 {% macro fecha_hora(valor) -%}
 {%- if valor is none -%}—{%- else -%}{{ valor.strftime("%d/%m/%Y %H:%M") }}{%- endif -%}
 {%- endmacro %}
+
+{# Botón del conteo según el calendario quincenal: continuar el borrador,
+   iniciar (en fecha o el conteo inicial) o, antes de la ventana,
+   desactivado con la fecha del próximo; el SuperAdmin puede adelantarlo. #}
+{% macro boton_conteo(estado_conteos, clases, superadmin=false, id=none) -%}
+{%- set cal = estado_conteos.calendario -%}
+{% if estado_conteos.borrador %}
+<a href="{{ url_for('contar_inventario', conteo_id=estado_conteos.borrador.id) }}" class="{{ clases }}"{% if id %} id="{{ id }}"{% endif %}>
+    📋 Continuar conteo ({{ estado_conteos.borrador.contados }}/{{ estado_conteos.borrador.total }})
+</a>
+{% elif cal.en_ventana %}
+<button type="button" class="{{ clases }}"{% if id %} id="{{ id }}"{% endif %} data-iniciar-conteo data-quincena="{{ cal.nombre }}"{% if cal.inicial %} data-inicial{% endif %}>
+    📋 {{ "Conteo inicial" if cal.inicial else "Conteo de inventario" }}
+</button>
+{% else %}
+<button type="button" class="{{ clases }}"{% if id %} id="{{ id }}"{% endif %} disabled data-conteo-proximo>
+    📋 {{ cal.texto_proximo }}
+</button>
+{% if superadmin %}
+<button type="button" class="btn btn-sm btn-link conteo-adelantar" data-iniciar-conteo data-forzar data-quincena="{{ cal.nombre }}" data-apertura="{{ cal.apertura.strftime('%d/%m/%Y') }}">
+    Adelantar conteo…
+</button>
+{% endif %}
+{% endif %}
+{%- endmacro %}
+
+{# Recordatorio del conteo quincenal (bajo «Último conteo…»). #}
+{% macro recordatorio_conteo(cal, con_proximo=true) -%}
+{% if not cal.inicial %}
+{% if con_proximo or cal.en_ventana %}
+<p class="small mb-0 mt-1 inventario-proximo-conteo{% if cal.toca %} fw-semibold{% endif %}">{{ cal.texto_proximo }}</p>
+{% endif %}
+{% if cal.toca %}
+<div class="alert {{ 'alert-danger' if cal.atrasado else 'alert-warning' }} conteo-recordatorio mt-2 mb-0" role="status">
+    {% if cal.atrasado %}<strong class="d-block">Conteo atrasado {{ cal.retraso }} días</strong>{% endif %}
+    Toca el conteo de la {{ cal.nombre_corto }}: comprueba que todas las compras de la quincena están registradas y después cuenta.
+</div>
+{% endif %}
+{% endif %}
+{%- endmacro %}

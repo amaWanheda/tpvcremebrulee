@@ -18,7 +18,9 @@
 
 {# Variación de stock con signo y color (precio: sin variación de stock). #}
 {% macro variacion(movimiento) -%}
-{%- if movimiento.movimiento == "precio" -%}
+{%- if movimiento.movimiento == "anulada" -%}
+<del class="registro-variacion registro-variacion-neutra">+{{ cantidad(movimiento.variacion) }} {{ movimiento.unidad }}</del>
+{%- elif movimiento.movimiento == "precio" -%}
 <span class="registro-variacion registro-variacion-neutra">—</span>
 {%- elif movimiento.variacion > 0 -%}
 <span class="registro-variacion registro-variacion-sube">+{{ cantidad(movimiento.variacion) }} {{ movimiento.unidad }}</span>
@@ -29,7 +31,9 @@
 
 {% macro tipo_movimiento(movimiento) -%}
 {%- set etiqueta = "Compra" if movimiento.tipo == "Entrada" else movimiento.tipo -%}
-{%- if movimiento.movimiento == "precio" -%}
+{%- if movimiento.movimiento == "anulada" -%}
+<span class="badge bg-secondary">⊘ {{ etiqueta }}</span>
+{%- elif movimiento.movimiento == "precio" -%}
 <span class="badge bg-warning text-dark">↔ {{ etiqueta }}</span>
 {%- elif movimiento.movimiento == "aumento" -%}
 <span class="badge bg-success">↑ {{ etiqueta }}</span>
@@ -414,6 +418,9 @@ document.querySelectorAll("[data-alternar-filtros]").forEach(boton => {
     });
 });
 </script>
+{% if is_superadmin and estado_conteos and not estado_conteos.calendario.en_ventana and not estado_conteos.borrador %}
+{% include "_modal_conteo_forzado.html" %}
+{% endif %}
 <script src="{{ url_for('static', filename='js/iniciar_conteo.js') }}"></script>
 
 {% endblock %}

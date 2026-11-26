@@ -1,5 +1,6 @@
 import io
 import json
+from datetime import datetime
 
 import pytest
 
@@ -72,7 +73,8 @@ def contar(cliente, conteo, item, cantidad):
 
 def aplicar(cliente, conteo, comentario=""):
     respuesta = cliente.post(
-        f"/api/inventario/conteos/{conteo.id}/aplicar", json={"comentario": comentario}
+        f"/api/inventario/conteos/{conteo.id}/aplicar",
+        json={"comentario": comentario, "compras_comprobadas": True}
     )
     assert respuesta.status_code == 200, respuesta.get_json()
     db.session.expire_all()
@@ -115,108 +117,19 @@ def venta(usuario, total, estado="confirmada"):
     db.session.commit()
 
 
-# ---------- Ajustes con motivos controlados ----------
+# ---------- Ajustes manuales: deshabilitados ----------
 
-@pytest.mark.parametrize("tipo", ["merma_vencimiento", "dano", "consumo_interno"])
-def test_subir_stock_con_motivo_no_permitido_da_400(tipo):
+def test_el_ajuste_manual_devuelve_410():
     cliente, _ = cliente_con()
     harina = articulo("Harina", 10, 2000)
-
-    respuesta = ajustar(cliente, harina, 12, tipo, "Encontré dos bolsas más")
-
-    assert respuesta.status_code == 400
-    assert respuesta.get_json()["mensaje"] == (
-        "Para registrar mercancía nueva usa «Nueva compra», con su factura")
+    for stock_nuevo, tipo in ((12, "correccion_error"), (8, "merma_vencimiento")):
+        respuesta = ajustar(cliente, harina, stock_nuevo, tipo, "Comentario suficientemente largo")
+        assert respuesta.status_code == 410
+        assert respuesta.get_json()["mensaje"] == (
+            "El stock se corrige con el conteo quincenal; las compras se "
+            "registran en «Nueva compra»")
     assert stock(harina) == 10
     assert AjusteInventario.query.count() == 0
-
-
-@pytest.mark.parametrize("tipo", ["correccion_error", "carga_inicial"])
-def test_subir_stock_con_correccion_o_carga_exige_comentario(tipo):
-    cliente, _ = cliente_con()
-    harina = articulo("Harina", 10, 2000)
-
-    for comentario in ("", "corto"):
-        respuesta = ajustar(cliente, harina, 12, tipo, comentario)
-        assert respuesta.status_code == 400
-        assert "mínimo 10" in respuesta.get_json()["mensaje"]
-    assert stock(harina) == 10
-
-    respuesta = ajustar(cliente, harina, 12, tipo, "Se registraron 2 kg de menos")
-    assert respuesta.status_code == 200, respuesta.get_json()
-    assert stock(harina) == 12
-    ajuste = AjusteInventario.query.one()
-    assert (ajuste.tipo_motivo, ajuste.variacion, ajuste.motivo) == (
-        tipo, 2, "Se registraron 2 kg de menos")
-
-
-@pytest.mark.parametrize(
-    "tipo", ["merma_vencimiento", "dano", "consumo_interno", "correccion_error", "carga_inicial"]
-)
-def test_bajar_stock_con_cualquier_motivo_sin_comentario(tipo):
-    cliente, _ = cliente_con()
-    harina = articulo("Harina", 10, 2000)
-
-    respuesta = ajustar(cliente, harina, 7.5, tipo)
-
-    assert respuesta.status_code == 200, respuesta.get_json()
-    assert stock(harina) == 7.5
-    ajuste = AjusteInventario.query.one()
-    assert ajuste.tipo_motivo == tipo
-    assert ajuste.precio_unitario_anterior == ajuste.precio_unitario_nuevo == 2000
-
-
-def test_bajar_stock_sin_motivo_da_400():
-    cliente, _ = cliente_con()
-    harina = articulo("Harina", 10, 2000)
-    for tipo in (None, "", "inventado", "anterior"):
-        respuesta = ajustar(cliente, harina, 9, tipo)
-        assert respuesta.status_code == 400
-        assert "motivo" in respuesta.get_json()["mensaje"]
-
-
-def test_conteo_fisico_no_se_elige_en_el_ajuste_individual():
-    cliente, _ = cliente_con()
-    harina = articulo("Harina", 10, 2000)
-
-    for nuevo in (8, 12):
-        respuesta = ajustar(cliente, harina, nuevo, "conteo_fisico", "Conté la bodega entera")
-        assert respuesta.status_code == 400
-        assert "Conteo de inventario" in respuesta.get_json()["mensaje"]
-    assert stock(harina) == 10
-
-    html = cliente.get("/inventario").get_data(as_text=True)
-    modal = html[html.index('id="tipoMotivoAjuste"'):html.index("</select>", html.index('id="tipoMotivoAjuste"'))]
-    assert "conteo_fisico" not in modal
-    for valor in ("merma_vencimiento", "dano", "consumo_interno", "correccion_error", "carga_inicial"):
-        assert f'value="{valor}"' in modal
-
-
-def test_precio_solo_con_carga_inicial_o_correccion():
-    cliente, admin = cliente_con()
-    harina = articulo("Harina", 10, 2000)
-
-    respuesta = ajustar(cliente, harina, 10, "merma_vencimiento", "Cambio de proveedor", precio_unitario=2500)
-    assert respuesta.status_code == 400
-    assert "sale de las compras" in respuesta.get_json()["mensaje"]
-
-    respuesta = ajustar(cliente, harina, 9, "dano", "", precio_unitario=2500)
-    assert respuesta.status_code == 400
-
-    respuesta = ajustar(cliente, harina, 10, "correccion_error", "corto", precio_unitario=2500)
-    assert respuesta.status_code == 400
-    db.session.expire_all()
-    assert db.session.get(Inventario, harina.id).precio_unitario == 2000
-
-    respuesta = ajustar(cliente, harina, 10, "correccion_error",
-                        "Precio mal digitado en la factura", precio_unitario=2500)
-    assert respuesta.status_code == 200, respuesta.get_json()
-    db.session.expire_all()
-    assert db.session.get(Inventario, harina.id).precio_unitario == 2500
-    auditoria = Auditoria.query.filter_by(entidad="inventario", accion="ajustar").one()
-    assert auditoria.valores_anteriores["precio_unitario"] == 2000
-    assert auditoria.valores_nuevos["precio_unitario"] == 2500
-    assert auditoria.motivo == "Corrección de error · Precio mal digitado en la factura"
 
 
 def test_la_edicion_de_producto_ya_no_cambia_el_precio():
@@ -227,6 +140,7 @@ def test_la_edicion_de_producto_ya_no_cambia_el_precio():
                               json={"nombre": "Harina de trigo", "precio_unitario": 9999})
     assert respuesta.status_code == 400
     assert "sale de las compras" in respuesta.get_json()["mensaje"]
+    assert "Ajustar stock" not in respuesta.get_json()["mensaje"]
     db.session.expire_all()
     item = db.session.get(Inventario, harina.id)
     assert (item.nombre, item.precio_unitario) == ("Harina", 2000)
@@ -259,9 +173,13 @@ def test_ajustes_antiguos_se_muestran_como_otro_anterior():
         stock_anterior=11, stock_nuevo=10, motivo="Se cayó una bolsa",
         usuario_id=admin.id,
     ))
+    db.session.add(AjusteInventario(
+        inventario_id=harina.id, producto="Harina", variacion=-1, unidad="kg",
+        stock_anterior=10, stock_nuevo=9, motivo="Harina con gorgojo",
+        tipo_motivo="merma_vencimiento", usuario_id=admin.id,
+    ))
     db.session.commit()
-    assert AjusteInventario.query.one().tipo_motivo == "anterior"
-    ajustar(cliente, harina, 9, "merma_vencimiento", "Harina con gorgojo")
+    assert AjusteInventario.query.first().tipo_motivo == "anterior"
 
     html = cliente.get("/inventario/historial").get_data(as_text=True)
     assert "Otro (anterior)" in html
@@ -347,7 +265,8 @@ def test_aplicar_solo_ajusta_lineas_contadas_con_diferencia():
     assert (stock(harina), stock(leche), stock(azucar)) == (8, 5, 4)
     ajuste = AjusteInventario.query.one()
     assert (ajuste.inventario_id, ajuste.tipo_motivo, ajuste.variacion, ajuste.motivo) == (
-        harina.id, "conteo_fisico", -2, f"Conteo #{conteo.id}")
+        harina.id, "conteo_fisico", -2, f"Conteo inicial #{conteo.id}")
+    assert conteo.inicial is True
     assert linea_de(conteo, harina).diferencia == -2
     assert linea_de(conteo, harina).stock_sistema == 10
     assert linea_de(conteo, leche).diferencia == 0
@@ -410,11 +329,12 @@ def test_sin_conteos_el_valor_es_estimado():
     articulo("Harina", 10, 2000)
     html = cliente.get("/inventario").get_data(as_text=True)
     assert "Aún no hay conteos: el valor es estimado" in html
-    assert "📋 Conteo de inventario" in html
+    assert "📋 Conteo inicial" in html
 
 
-def test_segundo_conteo_con_compras_merma_ventas_y_alza():
-    cliente, admin = cliente_con()
+def test_segundo_conteo_con_compras_ventas_y_compra_anulada(reloj):
+    reloj.fijar(datetime(2026, 11, 10, 10, 0))
+    cliente, admin = cliente_con("SuperAdmin")
     dotar_fondo(cliente)
     harina = articulo("Harina", 10, 2000)
     leche = articulo("Leche", 5, 3000, unidad="l")
@@ -425,40 +345,44 @@ def test_segundo_conteo_con_compras_merma_ventas_y_alza():
     primero = aplicar(cliente, primero)
     assert float(primero.valor_final) == 31000
 
-    # Entre conteos: compra, merma, corrección al alza y ventas.
+    # Entre conteos: compra de harina, compra de leche anulada y ventas.
     comprar(cliente, harina, 10, 25000)            # harina 18 a 41000/18
-    assert ajustar(cliente, leche, 4, "merma_vencimiento", "Leche vencida").status_code == 200
-    assert ajustar(cliente, leche, 6, "correccion_error",
-                   "Faltaba registrar 2 litros").status_code == 200
+    comprar(cliente, leche, 2, 6000)
+    from models import CompraDocumento
+    anulada = CompraDocumento.query.order_by(CompraDocumento.id.desc()).first()
+    respuesta = cliente.post(f"/api/compras/{anulada.id}/anular",
+                             json={"motivo": "Se registró dos veces la misma factura"})
+    assert respuesta.status_code == 200, respuesta.get_json()
     venta(admin, 50000)
     venta(admin, 99999, estado="anulada")
     venta(admin, 12345, estado="cancelada")
 
+    reloj.fijar(datetime(2026, 11, 29, 10, 0))  # ventana de la 2.ª quincena
     segundo = iniciar(cliente)
     contar(cliente, segundo, harina, 12)
-    contar(cliente, segundo, leche, 6)
+    contar(cliente, segundo, leche, 4)
     segundo = aplicar(cliente, segundo)
 
+    assert segundo.inicial is False
     assert segundo.periodo_desde == primero.fecha_aplicacion
     assert segundo.periodo_hasta == segundo.fecha_aplicacion
     assert float(segundo.valor_inicial) == 31000
-    assert float(segundo.compras_periodo) == 25000
-    assert float(segundo.valor_final) == pytest.approx(12 * 41000 / 18 + 6 * 3000, abs=0.01)
-    assert float(segundo.consumo) == pytest.approx(31000 + 25000 - (12 * 41000 / 18 + 6 * 3000), abs=0.01)
+    assert float(segundo.compras_periodo) == 25000   # sin la anulada
+    valor_final = 12 * 41000 / 18 + 4 * 3000
+    assert float(segundo.valor_final) == pytest.approx(valor_final, abs=0.01)
+    assert float(segundo.consumo) == pytest.approx(31000 + 25000 - valor_final, abs=0.01)
     assert float(segundo.ventas_periodo) == 50000
-    assert float(segundo.porcentaje_consumo) == pytest.approx(21.33, abs=0.01)
-    # Ajustes manuales valorados: merma −3.000 y corrección +6.000.
-    assert float(segundo.ajustes_periodo) == 3000
+    assert float(segundo.porcentaje_consumo) == pytest.approx(
+        (31000 + 25000 - valor_final) / 50000 * 100, abs=0.01)
 
     html = cliente.get(f"/inventario/conteos/{segundo.id}").get_data(as_text=True)
-    assert "Mermas y vencimientos" in html and "−$3.000" in html
-    assert "Correcciones de error" in html and "+$6.000" in html
-    assert "Ajustes al alza" in html and "$6.000" in html
-    assert "21,3 %" in html
+    assert "Ajustes al alza" not in html and "Mermas y vencimientos" not in html
+    assert "33,3 %" in html
 
     lista = cliente.get("/inventario/historial?vista=conteos").get_data(as_text=True)
     assert "Punto de partida" in lista
-    assert "$10.667" in lista and "$50.000" in lista and "21,3 %" in lista
+    assert "$16.667" in lista and "$50.000" in lista and "33,3 %" in lista
+    assert "Ajustes al alza" not in lista
 
 
 def test_aviso_de_compra_posterior_a_contar():
@@ -496,8 +420,9 @@ def test_cajero_y_consulta_no_acceden(rol):
                     json={"cantidad_contada": 1}),
         cliente.post(f"/api/inventario/conteos/{conteo.id}/aplicar"),
         cliente.post(f"/api/inventario/conteos/{conteo.id}/cancelar"),
-        cliente.post(f"/api/inventario/{harina.id}/ajuste",
-                     json={"stock_nuevo": 1, "tipo_motivo": "dano"}),
+        cliente.post(f"/api/inventario/conteos/{conteo.id}/articulos",
+                     json={"nombre": "X", "categoria": "Y", "unidad": "kg",
+                           "cantidad": 1, "precio_unitario": 1}),
     ]
     assert [r.status_code for r in peticiones] == [403] * len(peticiones)
     for ruta in (f"/inventario/conteos/{conteo.id}/contar",

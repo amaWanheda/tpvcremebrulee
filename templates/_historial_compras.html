@@ -29,8 +29,55 @@
 {%- endif -%}
 {%- endmacro %}
 
+{% macro etiqueta_anulada(compra) -%}
+{%- if compra.anulada %} <span class="badge bg-secondary compra-etiqueta-anulada">Anulada</span>{% endif -%}
+{%- endmacro %}
+
+{# ⋮ de una compra con documento: «Anular compra», solo para SuperAdmin. #}
+{% macro menu_compra(compra) -%}
+{%- if is_superadmin and compra.documento_id and not compra.anulada -%}
+<div class="dropdown cb-actions-dropdown">
+    <button
+        type="button"
+        class="btn btn-sm btn-outline-primary cb-actions-toggle"
+        data-bs-toggle="dropdown"
+        data-bs-boundary="viewport"
+        aria-label="Acciones de la compra de {{ titulo_compra(compra) }}"
+        aria-haspopup="true"
+        aria-expanded="false"
+    >⋮</button>
+    <div class="dropdown-menu dropdown-menu-end cb-actions-menu" role="group" aria-label="Acciones disponibles">
+        {% if compra.anulable[0] %}
+        <button
+            type="button"
+            class="btn btn-sm btn-outline-danger dropdown-item cb-action-menu-item cb-action-destructive"
+            data-cb-action-icon="⊘"
+            data-anular-compra="{{ compra.documento_id }}"
+            data-titulo="{{ titulo_compra(compra) }}"
+            data-total="{{ dinero(compra.total) }}"
+            data-metodo="{{ compra.metodo_pago }}"
+            data-productos="{{ productos(compra) }}"
+        >Anular compra</button>
+        {% else %}
+        <span class="dropdown-item-text small text-muted compra-no-anulable">
+            No se puede anular: {{ compra.anulable[1] }}
+        </span>
+        {% endif %}
+    </div>
+</div>
+{%- endif -%}
+{%- endmacro %}
+
 {% macro detalle_compra(compra, sufijo) -%}
 <div class="compra-detalle">
+    {% if compra.anulada %}
+    <div class="alert alert-secondary mb-0 compra-anulada-aviso" role="note">
+        <strong>Compra anulada</strong>
+        el {{ compra.fecha_anulacion.strftime("%d/%m/%Y %H:%M") }}{% if compra.anulada_por %} por {{ compra.anulada_por }}{% endif %}.
+        Motivo: {{ compra.motivo_anulacion }}.
+        <span class="d-block small mt-1">No cuenta en el Fondo ni en el inventario; los comprobantes se conservan.</span>
+    </div>
+    {% endif %}
     <dl class="registro-datos">
         {% if compra.numero_factura %}
         <dt>N.º de factura</dt>
@@ -97,17 +144,18 @@
         </thead>
         <tbody>
             {% for compra in compras %}
-            <tr>
+            <tr class="{{ 'compra-anulada' if compra.anulada else '' }}">
                 <td class="registros-col-fecha">{{ compra.fecha.strftime("%d/%m/%Y %H:%M") }}</td>
                 <td class="registros-col-resumen">
-                    <strong>{{ titulo_compra(compra) }}</strong> {{ clip(compra) }}
+                    <strong class="compra-titulo">{{ titulo_compra(compra) }}</strong> {{ clip(compra) }}{{ etiqueta_anulada(compra) }}
                     {% if compra.numero_factura %}<div class="small text-muted">Factura N.º {{ compra.numero_factura }}</div>{% endif %}
                 </td>
                 <td>{{ productos(compra) }}</td>
                 <td>{{ compra.metodo_pago }}</td>
                 <td>{{ compra.usuario }}</td>
-                <td class="text-end cb-money"><strong>{{ dinero(compra.total) }}</strong></td>
+                <td class="text-end cb-money"><strong class="compra-importe">{{ dinero(compra.total) }}</strong></td>
                 <td class="registros-col-boton">
+                    <div class="d-flex justify-content-end align-items-center gap-1">
                     <button
                         type="button"
                         class="btn btn-sm btn-outline-primary registro-ver-cambios"
@@ -115,6 +163,8 @@
                         aria-expanded="false"
                         aria-controls="compraFila{{ compra.clave }}"
                     >Ver detalle</button>
+                    {{ menu_compra(compra) }}
+                    </div>
                 </td>
             </tr>
             <tr class="registros-fila-detalle" id="compraFila{{ compra.clave }}" hidden>
@@ -128,10 +178,10 @@
 <!-- Móvil -->
 <ul class="registros-tarjetas d-md-none" aria-label="Compras">
     {% for compra in compras %}
-    <li class="registro-tarjeta">
+    <li class="registro-tarjeta{{ ' compra-anulada' if compra.anulada else '' }}">
         <div class="registro-linea">
-            <strong class="registro-titulo">{{ titulo_compra(compra) }} {{ clip(compra) }}</strong>
-            <strong class="cb-money">{{ dinero(compra.total) }}</strong>
+            <strong class="registro-titulo"><span class="compra-titulo">{{ titulo_compra(compra) }}</span> {{ clip(compra) }}{{ etiqueta_anulada(compra) }}</strong>
+            <strong class="cb-money compra-importe">{{ dinero(compra.total) }}</strong>
         </div>
         <div class="registro-meta">
             <span>{{ compra.fecha.strftime("%d/%m/%Y %H:%M") }}</span>
@@ -139,6 +189,7 @@
             · <span>{{ compra.metodo_pago }}</span>
             · <span class="registro-usuario">{{ compra.usuario }}</span>
         </div>
+        <div class="d-flex align-items-center gap-2">
         <button
             type="button"
             class="btn btn-sm btn-outline-primary registro-ver-cambios"
@@ -146,6 +197,8 @@
             aria-expanded="false"
             aria-controls="compraTarjeta{{ compra.clave }}"
         >Ver detalle</button>
+        {{ menu_compra(compra) }}
+        </div>
         <div class="registro-detalle" id="compraTarjeta{{ compra.clave }}" hidden>
             {{ detalle_compra(compra, "Tarjeta" ~ compra.clave) }}
         </div>
@@ -157,4 +210,123 @@
     <div class="fs-1 mb-3">🧾</div>
     Todavía no hay compras registradas.
 </div>
+{% endif %}
+
+{% if is_superadmin %}
+<div class="modal fade" id="modalAnularCompra" tabindex="-1" aria-labelledby="modalAnularCompraTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content" id="formularioAnularCompra" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modalAnularCompraTitulo">Anular compra</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2"><strong id="anularCompraResumen"></strong></p>
+                <div class="alert alert-warning small" role="note">
+                    <strong>Qué va a pasar:</strong>
+                    <ul class="mb-0 ps-3">
+                        <li>El dinero (<span id="anularCompraTotal"></span>) vuelve a <span id="anularCompraMetodo"></span> en el Fondo.</li>
+                        <li>El stock de cada producto baja lo que se compró (nunca por debajo de 0) y su precio unitario vuelve al de antes de la compra.</li>
+                        <li>La compra no se borra: queda tachada como «Anulada», con su motivo y sus comprobantes.</li>
+                        <li>No se puede deshacer. Si era un error, registra después la compra bien.</li>
+                    </ul>
+                </div>
+                <div class="alert alert-danger" id="errorAnularCompra" role="alert" tabindex="-1" hidden></div>
+                <label class="form-label" for="anularCompraMotivo">Motivo de la anulación</label>
+                <textarea
+                    id="anularCompraMotivo"
+                    class="form-control"
+                    rows="3"
+                    minlength="{{ motivo_anulacion_minimo }}"
+                    maxlength="{{ motivo_anulacion_maximo }}"
+                    placeholder="Ejemplo: se digitó 380.000 en vez de 38.000"
+                    aria-describedby="anularCompraContador"
+                    required
+                ></textarea>
+                <div class="form-text" id="anularCompraContador" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-danger" id="confirmarAnularCompra" disabled>Anular compra</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(() => {
+    const MINIMO = {{ motivo_anulacion_minimo|tojson }};
+    const MAXIMO = {{ motivo_anulacion_maximo|tojson }};
+    const modal = document.getElementById("modalAnularCompra");
+    const instancia = bootstrap.Modal.getOrCreateInstance(modal);
+    const motivo = document.getElementById("anularCompraMotivo");
+    const boton = document.getElementById("confirmarAnularCompra");
+    const error = document.getElementById("errorAnularCompra");
+    let compraId = null;
+
+    function actualizarContador() {
+        const largo = motivo.value.trim().length;
+        document.getElementById("anularCompraContador").textContent =
+            largo < MINIMO
+                ? `Mínimo ${MINIMO} caracteres (llevas ${largo}).`
+                : `${largo} de ${MAXIMO} caracteres.`;
+        boton.disabled = largo < MINIMO || largo > MAXIMO;
+    }
+
+    document.querySelectorAll("[data-anular-compra]").forEach(opcion => {
+        opcion.addEventListener("click", () => {
+            compraId = opcion.dataset.anularCompra;
+            document.getElementById("anularCompraResumen").textContent =
+                `${opcion.dataset.titulo} · ${opcion.dataset.productos} · ${opcion.dataset.total}`;
+            document.getElementById("anularCompraTotal").textContent = opcion.dataset.total;
+            document.getElementById("anularCompraMetodo").textContent = opcion.dataset.metodo;
+            motivo.value = "";
+            error.hidden = true;
+            actualizarContador();
+            instancia.show();
+        });
+    });
+    modal.addEventListener("shown.bs.modal", () => motivo.focus());
+    motivo.addEventListener("input", actualizarContador);
+
+    document.getElementById("formularioAnularCompra").addEventListener("submit", async evento => {
+        evento.preventDefault();
+        if (boton.disabled) {
+            return;
+        }
+        boton.disabled = true;
+        boton.textContent = "Anulando…";
+        try {
+            const respuesta = await fetch(`/api/compras/${compraId}/anular`, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({motivo: motivo.value})
+            });
+            const datos = await respuesta.json().catch(() => ({}));
+            if (!respuesta.ok || !datos.ok) {
+                error.textContent = datos.mensaje || "No se pudo anular la compra.";
+                error.hidden = false;
+                error.focus();
+                return;
+            }
+            modal.addEventListener("hidden.bs.modal", async () => {
+                await window.mostrarAviso({
+                    tipo: datos.avisos && datos.avisos.length ? "advertencia" : "exito",
+                    titulo: "Compra anulada",
+                    mensaje: [datos.mensaje, ...(datos.avisos || [])].join(". "),
+                    textoBoton: "Entendido"
+                });
+                window.location.reload();
+            }, {once: true});
+            instancia.hide();
+        } catch (fallo) {
+            error.textContent = "No se pudo conectar con el servidor.";
+            error.hidden = false;
+        } finally {
+            boton.textContent = "Anular compra";
+            actualizarContador();
+        }
+    });
+})();
+</script>
 {% endif %}

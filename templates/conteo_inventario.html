@@ -1,17 +1,25 @@
 {% extends "base.html" %}
-{% from "_macros_inventario.html" import cantidad, fecha_hora %}
+{% from "_macros_inventario.html" import cantidad, dinero, fecha_hora %}
 
-{% block titulo_barra %}Conteo #{{ conteo.id }}{% endblock %}
+{% block titulo_barra %}{{ nombre_conteo }}{% endblock %}
 
 {% block contenido %}
 
 <div class="conteo-cabecera">
     <div>
-        <h1 class="titulo-pagina mb-1">📋 Conteo de inventario #{{ conteo.id }}</h1>
+        <h1 class="titulo-pagina mb-1">📋 {{ "Conteo inicial" if inicial else "Conteo de inventario #" ~ conteo.id }}</h1>
         <p class="text-muted mb-0 small">
+            {% if quincena %}<span class="conteo-quincena fw-semibold">{{ quincena|capitalize }}</span> ·{% endif %}
             Iniciado el {{ fecha_hora(conteo.fecha_inicio) }} por {{ iniciado_por }}.
             Cada cantidad se guarda al salir del campo: puedes contar en varios ratos o desde varios dispositivos.
         </p>
+        {% if inicial %}
+        <p class="mb-0 mt-2 conteo-inicial-ayuda">
+            <strong>Carga de lo que ya hay en bodega.</strong>
+            Los artículos sin precio piden su precio por unidad, y puedes añadir los que aún no están en el inventario.
+            Desde el próximo conteo, el stock solo entra por compras.
+        </p>
+        {% endif %}
     </div>
     <a class="btn btn-outline-dark oculto-con-barra" href="{{ url_for('pantalla_inventario') }}">← Inventario</a>
 </div>
@@ -52,7 +60,7 @@
             {% for fila in filas %}
             {% set linea = fila.linea %}
             {% set item = fila.item %}
-            <li class="conteo-item{% if linea.cantidad_contada is not none %} contado{% endif %}"
+            <li class="conteo-item{% if linea.cantidad_contada is not none %} contado{% endif %}{% if fila.pide_precio %} pide-precio{% endif %}"
                 data-linea="{{ linea.id }}"
                 data-nombre="{{ item.nombre }}"
                 data-entera="{{ 'true' if fila.entera else 'false' }}">
@@ -75,6 +83,25 @@
                         >
                         <span class="input-group-text">{{ item.unidad }}</span>
                     </div>
+                    {% if fila.pide_precio %}
+                    <label class="form-label conteo-precio-etiqueta" for="conteoPrecio{{ linea.id }}">
+                        Precio por {{ item.unidad }} <span class="text-muted fw-normal">(obligatorio si hay existencias)</span>
+                    </label>
+                    <div class="input-group">
+                        <span class="input-group-text">$</span>
+                        <input
+                            type="number"
+                            id="conteoPrecio{{ linea.id }}"
+                            class="form-control conteo-precio"
+                            min="0"
+                            step="any"
+                            inputmode="decimal"
+                            value="{{ '' if linea.precio_unitario_contado is none else (linea.precio_unitario_contado|int if linea.precio_unitario_contado == linea.precio_unitario_contado|int else linea.precio_unitario_contado) }}"
+                            aria-describedby="conteoEstado{{ linea.id }}"
+                            autocomplete="off"
+                        >
+                    </div>
+                    {% endif %}
                     <span class="conteo-item-estado" id="conteoEstado{{ linea.id }}" aria-live="polite">
                         {% if linea.cantidad_contada is not none %}✓ Guardado{% else %}Sin contar{% endif %}
                     </span>
@@ -87,6 +114,76 @@
     <p class="text-center text-muted py-4" id="conteoSinResultados" hidden>Ningún producto coincide con la búsqueda.</p>
 </div>
 
+{% if inicial %}
+<section class="conteo-grupo conteo-anadidos" aria-labelledby="conteoAnadidosTitulo">
+    <h2 class="conteo-grupo-titulo" id="conteoAnadidosTitulo">
+        <span>Añadidos en este conteo</span>
+        <span class="conteo-grupo-cuenta">{{ articulos|length }}</span>
+    </h2>
+    {% if articulos %}
+    <ul class="conteo-lista">
+        {% for articulo in articulos %}
+        <li class="conteo-item contado conteo-anadido">
+            <div class="conteo-item-nombre">
+                <span>{{ articulo.nombre }}</span>
+                <span class="conteo-item-stock">{{ articulo.categoria }}</span>
+            </div>
+            <div class="conteo-anadido-datos">
+                <strong>{{ cantidad(articulo.cantidad) }} {{ articulo.unidad }}</strong>
+                <span>a {{ dinero(articulo.precio_unitario) }} por {{ articulo.unidad }}</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-danger" data-quitar-articulo="{{ articulo.id }}" aria-label="Quitar {{ articulo.nombre }}">✕ Quitar</button>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-muted small">Si en la bodega hay algo que no está en la lista, añádelo con su cantidad y su precio.</p>
+    {% endif %}
+    <button type="button" class="btn btn-outline-primary mt-2" id="conteoAnadirArticulo">+ Añadir artículo existente en bodega</button>
+</section>
+
+<div class="modal fade" id="modalArticuloConteo" tabindex="-1" aria-labelledby="modalArticuloConteoTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content" id="formularioArticuloConteo" novalidate>
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modalArticuloConteoTitulo">Añadir artículo existente en bodega</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger" id="errorArticuloConteo" role="alert" tabindex="-1" hidden></div>
+                <label class="form-label" for="articuloConteoNombre">Nombre</label>
+                <input class="form-control mb-3" id="articuloConteoNombre" maxlength="100" required autocomplete="off">
+                <label class="form-label" for="articuloConteoCategoria">Categoría</label>
+                <input class="form-control mb-3" id="articuloConteoCategoria" maxlength="50" list="categoriasConteo" required>
+                <datalist id="categoriasConteo">
+                    {% for categoria in categorias %}<option value="{{ categoria }}">{% endfor %}
+                </datalist>
+                <label class="form-label" for="articuloConteoUnidad">Unidad</label>
+                <input class="form-control mb-3" id="articuloConteoUnidad" maxlength="20" placeholder="kg, l, und…" required>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label" for="articuloConteoCantidad">Cantidad contada</label>
+                        <input class="form-control" id="articuloConteoCantidad" type="number" min="0" step="any" inputmode="decimal" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="articuloConteoPrecio">Precio por unidad</label>
+                        <div class="input-group">
+                            <span class="input-group-text">$</span>
+                            <input class="form-control" id="articuloConteoPrecio" type="number" min="0" step="any" inputmode="decimal" required>
+                        </div>
+                    </div>
+                </div>
+                <p class="form-text mb-0 mt-2">El artículo se crea en el inventario al aplicar el conteo.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary" id="guardarArticuloConteo">Añadir</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
 <div class="conteo-pie">
     <button type="button" class="btn btn-outline-danger" id="conteoCancelar">Cancelar conteo</button>
     <a class="btn btn-primary conteo-revisar" href="{{ url_for('revisar_conteo_inventario', conteo_id=conteo.id) }}" id="conteoRevisar">Revisar y aplicar →</a>
@@ -96,6 +193,7 @@
 window.CONTEO_INVENTARIO = {
     id: {{ conteo.id|tojson }},
     total: {{ progreso.total|tojson }},
+    inicial: {{ inicial|tojson }},
     urlInventario: {{ url_for('pantalla_inventario')|tojson }}
 };
 </script>

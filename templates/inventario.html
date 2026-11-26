@@ -6,12 +6,13 @@
 <button
     type="button"
     class="btn btn-sm barra-superior-boton"
-    data-barra-dispara="abrirNuevoProductoBtn"
->+ Producto</button>
+    data-barra-dispara="abrirNuevaCompraBtn"
+>🧾 Compra</button>
 {% endif %}
 {% endblock %}
 
 {% block contenido %}
+{% from "_macros_inventario.html" import boton_conteo, recordatorio_conteo %}
 
 {% macro formato_cop(valor) -%}
 {{ "{:,.0f}".format(valor or 0).replace(",", "X").replace(".", ",").replace("X", ".") }} COP
@@ -53,20 +54,6 @@
         >Archivar</button>
         {% endif %}
         {% endif %}
-        <button
-            type="button"
-            class="btn btn-sm btn-outline-primary dropdown-item cb-action-menu-item"
-            data-cb-action-icon="↕"
-            data-ajuste
-            data-id="{{ item.id }}"
-            data-nombre="{{ item.nombre }}"
-            data-stock="{{ item.stock }}"
-            data-unidad="{{ item.unidad }}"
-            data-precio-unitario="{{ item.precio_unitario }}"
-            data-categoria="{{ item.categoria }}"
-        >
-            Ajustar stock
-        </button>
         {% if is_superadmin and item.id not in inventario_con_historial %}
         <div class="dropdown-divider"></div>
         <button
@@ -99,38 +86,13 @@
     <div class="d-flex flex-wrap gap-2">
         <button
             type="button"
-            class="btn btn-primary"
+            class="btn btn-primary oculto-con-barra"
             id="abrirNuevaCompraBtn"
             data-abrir-nueva-compra
         >
             🧾 Nueva compra
         </button>
-        <button
-            type="button"
-            class="btn btn-outline-primary oculto-con-barra"
-            id="abrirNuevoProductoBtn"
-            {% if not (is_superadmin or is_admin) %}hidden{% endif %}
-        >
-            + Agregar producto
-        </button>
-        {% if estado_conteos.borrador %}
-        <a
-            href="{{ url_for('contar_inventario', conteo_id=estado_conteos.borrador.id) }}"
-            class="btn btn-outline-primary"
-            id="botonConteoInventario"
-        >
-            📋 Continuar conteo ({{ estado_conteos.borrador.contados }}/{{ estado_conteos.borrador.total }})
-        </a>
-        {% else %}
-        <button
-            type="button"
-            class="btn btn-outline-primary"
-            id="botonConteoInventario"
-            data-iniciar-conteo
-        >
-            📋 Conteo de inventario
-        </button>
-        {% endif %}
+        {{ boton_conteo(estado_conteos, "btn btn-outline-primary", superadmin=is_superadmin, id="botonConteoInventario") }}
         <a
             href="{{ url_for('historial_inventario') }}"
             class="btn btn-outline-dark"
@@ -219,6 +181,7 @@
                 Aún no hay conteos: el valor es estimado
                 {% endif %}
             </p>
+            {{ recordatorio_conteo(estado_conteos.calendario) }}
             {% if producto_balance or categoria_actual %}
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-1">
                 <span class="small fw-semibold text-secondary">
@@ -330,6 +293,9 @@
             No hay productos en esta categoría.
             {% else %}
             No hay productos registrados en bodega.
+            <span class="d-block small mt-2">
+                Los artículos entran registrando su compra («Nueva compra») o, el día de arranque, con el conteo inicial.
+            </span>
             {% endif %}
         </div>
         {% endif %}
@@ -403,115 +369,12 @@
     </div>
 </div>
 
-<div
-    id="modalNuevoProducto"
-    class="modal fade"
-    tabindex="-1"
-    aria-labelledby="modalNuevoProductoTitulo"
-    aria-hidden="true"
->
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2 class="modal-title fs-5" id="modalNuevoProductoTitulo">
-                    Agregar producto al inventario
-                </h2>
-                <button
-                    type="button"
-                    class="btn-close"
-                    data-bs-dismiss="modal"
-                    aria-label="Cerrar"
-                ></button>
-            </div>
-            <div class="modal-body">
-                <label for="nuevoProductoNombre" class="form-label">
-                    Nombre del producto
-                </label>
-                <input
-                    type="text"
-                    id="nuevoProductoNombre"
-                    class="form-control mb-3"
-                    maxlength="100"
-                    required
-                >
-
-                <label for="nuevoProductoCantidad" class="form-label">
-                    Cantidad inicial
-                </label>
-                <input
-                    type="number"
-                    id="nuevoProductoCantidad"
-                    class="form-control mb-3"
-                    min="0.01"
-                    step="any"
-                    inputmode="decimal"
-                    required
-                >
-
-                <label for="nuevoProductoPrecioUnitario" class="form-label">
-                    Valor unitario (COP)
-                </label>
-                <input
-                    type="number"
-                    id="nuevoProductoPrecioUnitario"
-                    class="form-control mb-3"
-                    min="0.01"
-                    step="any"
-                    inputmode="decimal"
-                    required
-                >
-
-                <label for="nuevoProductoUnidad" class="form-label">
-                    Unidad
-                </label>
-                <input
-                    type="text"
-                    id="nuevoProductoUnidad"
-                    class="form-control mb-3"
-                    maxlength="20"
-                    placeholder="kg, g, unidades, litros..."
-                    required
-                >
-
-                <label for="nuevoProductoCategoria" class="form-label">
-                    Categoría
-                </label>
-                <input
-                    type="text"
-                    id="nuevoProductoCategoria"
-                    class="form-control"
-                    list="categoriasInventario"
-                    maxlength="50"
-                    placeholder="Escribe una categoría o elige una existente"
-                    required
-                >
-                <div class="form-text mb-3">
-                    Estas categorías pertenecen solo al inventario.
-                </div>
-                <datalist id="categoriasInventario">
-                    {% for categoria in categorias %}
-                    <option value="{{ categoria }}">{{ categoria }}</option>
-                    {% endfor %}
-                </datalist>
-            </div>
-            <div class="modal-footer">
-                <button
-                    type="button"
-                    class="btn btn-outline-secondary"
-                    data-bs-dismiss="modal"
-                >
-                    Cancelar
-                </button>
-                <button
-                    type="button"
-                    class="btn btn-primary"
-                    id="guardarNuevoProductoBtn"
-                    {% if not (is_superadmin or is_admin) %}hidden{% endif %}
-                >Guardar producto</button>
-            </div>
-        </div>
-    </div>
-</div>
+{# Categorías del inventario (Editar artículo y artículos nuevos de una compra). #}
+<datalist id="categoriasInventario">
+    {% for categoria in categorias %}
+    <option value="{{ categoria }}">{{ categoria }}</option>
+    {% endfor %}
+</datalist>
 
 {% if is_superadmin %}
 <div
@@ -536,7 +399,7 @@
                 <label class="form-label" for="editarInventarioUnidad">Unidad</label>
                 <input class="form-control mb-3" id="editarInventarioUnidad" maxlength="20" required>
                 <p class="form-text mb-3">
-                    El precio unitario sale de las compras (costo promedio). Para corregirlo usa «Ajustar stock» con «Corrección de error» o «Carga inicial».
+                    El precio unitario sale de las compras (costo promedio ponderado). Si una compra se registró mal, el SuperAdmin puede anularla y registrarla bien.
                 </p>
                 <div class="form-check">
                     <input class="form-check-input" id="editarInventarioActivo" type="checkbox">
@@ -557,445 +420,7 @@
 </div>
 {% endif %}
 
-<div
-    id="modalAjuste"
-    class="modal fade"
-    tabindex="-1"
-    aria-labelledby="modalAjusteTitulo"
-    aria-hidden="true"
->
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form class="modal-content" id="formularioAjuste" novalidate>
-            <div class="modal-header">
-                <h2 class="modal-title fs-5" id="modalAjusteTitulo">
-                    Ajustar stock
-                </h2>
-                <button
-                    type="button"
-                    class="btn-close"
-                    data-bs-dismiss="modal"
-                    aria-label="Cerrar"
-                ></button>
-            </div>
-            <div class="modal-body">
-                <input type="hidden" id="ajusteInventarioId">
-                <div id="resumenAjuste" class="alert alert-light border"></div>
-                <div id="errorAjuste" class="alert alert-danger" role="alert" tabindex="-1" hidden></div>
-
-                <div {% if is_admin %}hidden{% endif %}>
-                    <label for="categoriaInventario" class="form-label">
-                        Categoría
-                    </label>
-                    <input
-                        type="text"
-                        id="categoriaInventario"
-                        class="form-control mb-3"
-                        list="categoriasInventario"
-                        maxlength="50"
-                        required
-                    >
-                </div>
-
-                <label for="stockNuevo" class="form-label">
-                    Nuevo stock <span class="text-muted fw-normal" id="stockNuevoUnidad"></span>
-                </label>
-                <input
-                    type="number"
-                    id="stockNuevo"
-                    class="form-control mb-3"
-                    min="0"
-                    step="any"
-                    inputmode="decimal"
-                    aria-describedby="ajusteVariacion"
-                >
-                <p class="small mb-3 ajuste-variacion" id="ajusteVariacion" aria-live="polite"></p>
-
-                <div class="alert alert-warning ajuste-aviso-compra" id="ajusteAvisoCompra" role="status" hidden>
-                    <strong>{{ mensaje_usa_nueva_compra }}.</strong>
-                    <span class="d-block small mt-1">
-                        Subir el stock a mano solo se permite para corregir un error o hacer la carga inicial, explicándolo en el comentario.
-                    </span>
-                    <button type="button" class="btn btn-sm btn-primary mt-2" id="ajusteAbrirCompra">
-                        🧾 Abrir «Nueva compra»
-                    </button>
-                </div>
-
-                <label for="tipoMotivoAjuste" class="form-label">Motivo</label>
-                <select id="tipoMotivoAjuste" class="form-select mb-3" required>
-                    <option value="">Elige el motivo…</option>
-                    {% for valor, etiqueta in motivos_ajuste %}
-                    <option value="{{ valor }}" data-al-alza="{{ 'true' if valor in motivos_al_alza else 'false' }}">{{ etiqueta }}</option>
-                    {% endfor %}
-                </select>
-
-                <div id="ajustePrecioBloque" hidden>
-                    <label for="precioUnitarioNuevo" class="form-label">
-                        Precio unitario (COP)
-                    </label>
-                    <input
-                        type="number"
-                        id="precioUnitarioNuevo"
-                        class="form-control"
-                        min="0"
-                        step="any"
-                        inputmode="decimal"
-                    >
-                    <div class="form-text mb-3">
-                        Normalmente sale de las compras (costo promedio). Cámbialo solo para corregir un error o en la carga inicial.
-                    </div>
-                </div>
-
-                <label for="motivoAjuste" class="form-label">
-                    Comentario <span class="text-muted fw-normal" id="comentarioAjusteNota">(opcional)</span>
-                </label>
-                <textarea
-                    id="motivoAjuste"
-                    class="form-control"
-                    rows="3"
-                    maxlength="250"
-                    placeholder="Ejemplo: bolsa rota al descargar"
-                ></textarea>
-            </div>
-            <div class="modal-footer">
-                <button
-                    type="button"
-                    class="btn btn-outline-secondary"
-                    data-bs-dismiss="modal"
-                >
-                    Cancelar
-                </button>
-                <button
-                    type="submit"
-                    class="btn btn-primary"
-                    id="guardarAjusteBtn"
-                >
-                    Guardar ajuste
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
 <script>
-    function conectarModal(elemento) {
-        const instancia = window.bootstrap?.Modal
-            ? new window.bootstrap.Modal(elemento)
-            : null;
-
-        function mostrar() {
-            if (instancia) {
-                instancia.show();
-                return;
-            }
-
-            elemento.classList.add("modal-fallback-open");
-            elemento.setAttribute("aria-hidden", "false");
-            document.body.style.overflow = "hidden";
-        }
-
-        function ocultar() {
-            if (instancia) {
-                instancia.hide();
-                return;
-            }
-
-            elemento.classList.remove("modal-fallback-open");
-            elemento.setAttribute("aria-hidden", "true");
-            document.body.style.overflow = "";
-        }
-
-        if (!instancia) {
-            elemento.querySelectorAll('[data-bs-dismiss="modal"]').forEach(
-                boton => boton.addEventListener("click", ocultar)
-            );
-            elemento.addEventListener("click", event => {
-                if (event.target === elemento) {
-                    ocultar();
-                }
-            });
-        }
-
-        return { mostrar, ocultar };
-    }
-
-    const modalNuevoProducto = conectarModal(
-        document.getElementById("modalNuevoProducto")
-    );
-
-    document.getElementById("abrirNuevoProductoBtn").addEventListener(
-        "click",
-        modalNuevoProducto.mostrar
-    );
-
-    document.getElementById("guardarNuevoProductoBtn").addEventListener(
-        "click",
-        async () => {
-            const nombre =
-                document.getElementById("nuevoProductoNombre").value.trim();
-            const cantidad =
-                document.getElementById("nuevoProductoCantidad").value;
-            const precioUnitario =
-                document.getElementById("nuevoProductoPrecioUnitario").value;
-            const unidad =
-                document.getElementById("nuevoProductoUnidad").value.trim();
-            const categoria =
-                document.getElementById("nuevoProductoCategoria").value;
-            const botonGuardar =
-                document.getElementById("guardarNuevoProductoBtn");
-
-            if (
-                !nombre ||
-                cantidad === "" ||
-                precioUnitario === "" ||
-                !unidad ||
-                !categoria.trim()
-            ) {
-                await mostrarAviso({
-            tipo: "advertencia",
-            titulo: "Atención",
-            mensaje: "Completa el nombre, la cantidad, el valor unitario, la unidad y la categoría.",
-            textoBoton: "Entendido"
-        });
-                return;
-            }
-
-            if (
-                !Number.isFinite(Number(cantidad)) ||
-                Number(cantidad) <= 0 ||
-                !Number.isFinite(Number(precioUnitario)) ||
-                Number(precioUnitario) <= 0
-            ) {
-                await mostrarAviso({
-            tipo: "advertencia",
-            titulo: "Atención",
-            mensaje: "Ingresa una cantidad válida y un valor unitario mayor que cero.",
-            textoBoton: "Entendido"
-        });
-                return;
-            }
-
-            botonGuardar.disabled = true;
-            botonGuardar.textContent = "Guardando...";
-
-            try {
-                const response = await fetch("/api/inventario", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
-                        nombre,
-                        cantidad,
-                        precio_unitario: precioUnitario,
-                        unidad,
-                        categoria
-                    })
-                });
-
-                const resultado = await response.json();
-
-                if (!response.ok || !resultado.ok) {
-                    await mostrarAviso({
-            tipo: "error",
-            titulo: "Se produjo un error",
-            mensaje: resultado.mensaje ||
-                        "No se pudo agregar el producto.",
-            textoBoton: "Entendido"
-        });
-                    return;
-                }
-
-                modalNuevoProducto.ocultar();
-                location.reload();
-            } catch (error) {
-                console.error("Error al guardar el producto de inventario:", error);
-                await mostrarAviso({
-            tipo: "error",
-            titulo: "Se produjo un error",
-            mensaje: "No se pudo guardar el producto. Revisa tu conexión e inténtalo de nuevo.",
-            textoBoton: "Entendido"
-        });
-            } finally {
-                botonGuardar.disabled = false;
-                botonGuardar.textContent = "Guardar producto";
-            }
-        }
-    );
-
-    // ---------- Ajustar stock: motivos controlados ----------
-    // Bajar: cualquier motivo, comentario opcional. Subir o cambiar el
-    // precio: solo «Corrección de error» o «Carga inicial», con comentario
-    // (mínimo 10). La mercancía nueva entra por «Nueva compra». El backend
-    // valida lo mismo.
-    const MINIMO_COMENTARIO_AJUSTE = {{ minimo_comentario_ajuste|tojson }};
-    const modalAjuste = conectarModal(
-        document.getElementById("modalAjuste")
-    );
-    const ajuste = {articulo: null};
-
-    function campoAjuste(id) {
-        return document.getElementById(id);
-    }
-
-    function mostrarErrorAjuste(mensaje) {
-        const caja = campoAjuste("errorAjuste");
-        caja.textContent = mensaje;
-        caja.hidden = !mensaje;
-        if (mensaje) {
-            caja.focus();
-        }
-    }
-
-    function estadoAjuste() {
-        const articulo = ajuste.articulo;
-        const stockTexto = campoAjuste("stockNuevo").value;
-        const stockNuevo = stockTexto === "" ? articulo.stock : Number(stockTexto);
-        const tipo = campoAjuste("tipoMotivoAjuste").value;
-        const alAlzaPermitido = ["correccion_error", "carga_inicial"].includes(tipo);
-        const precioTexto = campoAjuste("precioUnitarioNuevo").value;
-        const precio = alAlzaPermitido && precioTexto !== "" ? Number(precioTexto) : articulo.precio;
-        const variacion = Number.isFinite(stockNuevo) ? stockNuevo - articulo.stock : 0;
-        const precioCambia = Math.round(precio * 100) !== Math.round(articulo.precio * 100);
-        return {stockNuevo, tipo, alAlzaPermitido, precio, variacion, precioCambia};
-    }
-
-    function actualizarAjuste() {
-        const articulo = ajuste.articulo;
-        const {tipo, alAlzaPermitido, variacion, precioCambia} = estadoAjuste();
-        const sube = variacion > 0;
-
-        const texto = campoAjuste("ajusteVariacion");
-        texto.textContent = variacion === 0
-            ? ""
-            : `${sube ? "Sube" : "Baja"} ${Math.abs(variacion).toLocaleString("es-CO", {maximumFractionDigits: 3})} ${articulo.unidad}`;
-        texto.className = `small mb-3 ajuste-variacion ${sube ? "sube" : variacion < 0 ? "baja" : ""}`;
-
-        // Al subir, solo corrección o carga inicial.
-        campoAjuste("ajusteAvisoCompra").hidden = !sube || alAlzaPermitido;
-        campoAjuste("tipoMotivoAjuste").querySelectorAll("option[value]").forEach(opcion => {
-            if (!opcion.value) {
-                return;
-            }
-            opcion.disabled = sube && opcion.dataset.alAlza !== "true";
-        });
-        if (sube && tipo && !alAlzaPermitido) {
-            campoAjuste("tipoMotivoAjuste").value = "";
-        }
-
-        campoAjuste("ajustePrecioBloque").hidden = !alAlzaPermitido;
-        const comentarioObligatorio = sube || (alAlzaPermitido && precioCambia);
-        campoAjuste("comentarioAjusteNota").textContent = comentarioObligatorio
-            ? `(obligatorio, mínimo ${MINIMO_COMENTARIO_AJUSTE} caracteres)`
-            : "(opcional)";
-        campoAjuste("motivoAjuste").required = comentarioObligatorio;
-    }
-
-    function abrirAjuste(boton) {
-        ajuste.articulo = {
-            id: boton.dataset.id,
-            nombre: boton.dataset.nombre,
-            stock: Number(boton.dataset.stock),
-            unidad: boton.dataset.unidad,
-            precio: Number(boton.dataset.precioUnitario),
-            categoria: boton.dataset.categoria
-        };
-        campoAjuste("ajusteInventarioId").value = boton.dataset.id;
-        campoAjuste("stockNuevo").value = boton.dataset.stock;
-        campoAjuste("stockNuevoUnidad").textContent = `(${boton.dataset.unidad})`;
-        campoAjuste("precioUnitarioNuevo").value = boton.dataset.precioUnitario;
-        campoAjuste("categoriaInventario").value = boton.dataset.categoria;
-        campoAjuste("tipoMotivoAjuste").value = "";
-        campoAjuste("motivoAjuste").value = "";
-        mostrarErrorAjuste("");
-        campoAjuste("resumenAjuste").textContent =
-            `${boton.dataset.nombre} · Stock actual: ` +
-            `${Number(boton.dataset.stock).toLocaleString("es-CO", { maximumFractionDigits: 3 })} ${boton.dataset.unidad} · ` +
-            `Valor unitario: ${Number(boton.dataset.precioUnitario).toLocaleString("es-CO", { maximumFractionDigits: 0 })} COP`;
-        actualizarAjuste();
-        modalAjuste.mostrar();
-    }
-
-    document.querySelectorAll("[data-ajuste]").forEach(boton => {
-        boton.addEventListener("click", () => abrirAjuste(boton));
-    });
-    ["stockNuevo", "tipoMotivoAjuste", "precioUnitarioNuevo"].forEach(id => {
-        campoAjuste(id).addEventListener("input", actualizarAjuste);
-        campoAjuste(id).addEventListener("change", actualizarAjuste);
-    });
-
-    // "Abrir «Nueva compra»" desde el aviso: cierra el ajuste primero.
-    campoAjuste("ajusteAbrirCompra").addEventListener("click", evento => {
-        evento.stopImmediatePropagation();
-        const elemento = campoAjuste("modalAjuste");
-        elemento.addEventListener("hidden.bs.modal", () => window.abrirNuevaCompra?.(), {once: true});
-        modalAjuste.ocultar();
-    });
-
-    campoAjuste("formularioAjuste").addEventListener("submit", async evento => {
-        evento.preventDefault();
-        const articulo = ajuste.articulo;
-        const {stockNuevo, tipo, alAlzaPermitido, precio, variacion, precioCambia} = estadoAjuste();
-        const categoria = campoAjuste("categoriaInventario").value.trim();
-        const comentario = campoAjuste("motivoAjuste").value.trim();
-        const categoriaCambia = categoria !== articulo.categoria;
-        const botonGuardar = campoAjuste("guardarAjusteBtn");
-
-        if (!Number.isFinite(stockNuevo) || stockNuevo < 0) {
-            return mostrarErrorAjuste("Introduce un nuevo stock válido.");
-        }
-        if (!Number.isFinite(precio) || precio < 0) {
-            return mostrarErrorAjuste("Introduce un precio unitario válido.");
-        }
-        if (!categoria) {
-            return mostrarErrorAjuste("Escribe una categoría para el producto.");
-        }
-        if (variacion === 0 && !precioCambia && !categoriaCambia) {
-            return mostrarErrorAjuste("No hay cambios para guardar.");
-        }
-        if (variacion !== 0 || precioCambia) {
-            if (!tipo) {
-                return mostrarErrorAjuste("Elige el motivo del ajuste.");
-            }
-            if (variacion > 0 && !alAlzaPermitido) {
-                return mostrarErrorAjuste("{{ mensaje_usa_nueva_compra }}.");
-            }
-            if ((variacion > 0 || precioCambia) && comentario.length < MINIMO_COMENTARIO_AJUSTE) {
-                return mostrarErrorAjuste(
-                    `Explica el ajuste en el comentario (mínimo ${MINIMO_COMENTARIO_AJUSTE} caracteres).`
-                );
-            }
-        }
-
-        mostrarErrorAjuste("");
-        botonGuardar.disabled = true;
-        botonGuardar.textContent = "Guardando...";
-        try {
-            const response = await fetch(`/api/inventario/${articulo.id}/ajuste`, {
-                method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({
-                    stock_nuevo: stockNuevo,
-                    tipo_motivo: tipo,
-                    comentario,
-                    categoria,
-                    ...(alAlzaPermitido ? {precio_unitario: precio} : {})
-                })
-            });
-            const resultado = await response.json();
-            if (!response.ok || !resultado.ok) {
-                mostrarErrorAjuste(resultado.mensaje || "No se pudieron guardar los cambios.");
-                return;
-            }
-            location.reload();
-        } catch (error) {
-            console.error("Error al ajustar el inventario:", error);
-            mostrarErrorAjuste("No se pudieron guardar los cambios. Revisa tu conexión e inténtalo de nuevo.");
-        } finally {
-            botonGuardar.disabled = false;
-            botonGuardar.textContent = "Guardar ajuste";
-        }
-    });
-
     {% if is_superadmin %}
     const modalEditarInventario = bootstrap.Modal.getOrCreateInstance(
         document.getElementById("modalEditarInventario")
@@ -1153,6 +578,9 @@
     {% endif %}
 </script>
 
+{% if is_superadmin and not estado_conteos.calendario.en_ventana and not estado_conteos.borrador %}
+{% include "_modal_conteo_forzado.html" %}
+{% endif %}
 <script src="{{ url_for('static', filename='js/iniciar_conteo.js') }}"></script>
 <script>window.ABRIR_NUEVA_COMPRA = {{ abrir_nueva_compra|tojson }};</script>
 {% include "_nueva_compra.html" %}

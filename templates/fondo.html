@@ -1044,6 +1044,7 @@ function describirMovimientoFondo(movimiento) {
             ? `${signo}${signo === "⇄" ? " " : ""}${formatoDinero(importe)}`
             : "—",
         ubicacion,
+        anulada: Boolean(movimiento.anulada),
         recorrido: [origen, destino]
             .filter(valor => valor && valor !== "—")
             .join(" → ") || "—",
@@ -1086,11 +1087,28 @@ function crearListaDatosFondo(datos) {
 
 function crearImporteFondo(descripcion) {
 
-    const importe = document.createElement("span");
+    // Compra anulada: importe tachado (ya no cuenta en los saldos).
+    const importe = document.createElement(descripcion.anulada ? "del" : "span");
     importe.className =
-        `fondo-importe fondo-importe-${descripcion.sentido} cb-money`;
+        `fondo-importe fondo-importe-${descripcion.anulada ? "neutro" : descripcion.sentido} cb-money`;
     importe.textContent = descripcion.importeTexto;
+    if (descripcion.anulada) {
+        importe.setAttribute("aria-label", `${descripcion.importeTexto}, anulada: no cuenta`);
+    }
     return importe;
+}
+
+
+// Etiqueta «Anulada» de una compra anulada.
+function agregarAnuladaFondo(elemento, movimiento) {
+
+    if (!movimiento.anulada) {
+        return;
+    }
+    const etiqueta = document.createElement("span");
+    etiqueta.className = "badge bg-secondary ms-1 fondo-anulada";
+    etiqueta.textContent = "Anulada";
+    elemento.appendChild(etiqueta);
 }
 
 
@@ -1156,6 +1174,10 @@ function crearFilasMovimientoFondo(movimiento, descripcion) {
     titulo.textContent = movimiento.concepto;
     concepto.appendChild(titulo);
     agregarClipFondo(titulo, movimiento);
+    agregarAnuladaFondo(titulo, movimiento);
+    if (movimiento.anulada) {
+        fila.classList.add("fondo-fila-anulada");
+    }
     if (movimiento.detalle) {
         const detalle = document.createElement("div");
         detalle.className = "small text-muted mt-1";
@@ -1227,6 +1249,10 @@ function crearElementoListaMovimientoFondo(movimiento, descripcion) {
     concepto.className = "fondo-mov-concepto";
     concepto.textContent = movimiento.concepto;
     agregarClipFondo(concepto, movimiento);
+    agregarAnuladaFondo(concepto, movimiento);
+    if (movimiento.anulada) {
+        elemento.classList.add("fondo-mov-anulada");
+    }
     linea.append(concepto, crearImporteFondo(descripcion));
 
     const meta = document.createElement("span");
