@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if prueba %}Ticket de prueba{% else %}Comprobante N.º {{ ticket.numero }}{% endif %}</title>
+<style>
+    /* Ticket para impresora térmica: solo negro sobre blanco, sin fondos ni
+       sombras. Papel de {{ ancho }} mm; contenido útil 4 mm más estrecho. */
+    :root {
+        --papel: {{ ancho }}mm;
+        --letra: {{ "12px" if ancho == "58" else "13px" }};
+        /* 40 mm en papel de 80 mm; proporcional (29 mm) en 58 mm. */
+        --logo: {{ "29mm" if ancho == "58" else "40mm" }};
+    }
+
+    * {
+        box-sizing: border-box;
+    }
+
+    html,
+    body {
+        margin: 0;
+        padding: 0;
+        background: #e9e9e9;
+        color: #000;
+    }
+
+    body {
+        font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+        font-size: var(--letra);
+        line-height: 1.3;
+    }
+
+    .ticket {
+        width: var(--papel);
+        margin: 16px auto;
+        padding: 3mm 2mm 4mm;
+        background: #fff;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .centro {
+        text-align: center;
+    }
+
+    p {
+        margin: 0;
+    }
+
+    .logo {
+        display: block;
+        width: var(--logo);
+        max-width: 70%;
+        height: auto;
+        margin: 0 auto 2mm;
+        /* logo-ticket.png ya es negro sobre blanco: solo escala de grises. */
+        filter: grayscale(1);
+    }
+
+    /* Reserva (sin logo-ticket.png): el logo de la app tiene fondo oscuro; en
+       gris e invertido, el fondo queda casi blanco y el trazo en negro (en
+       térmica no se imprime un bloque negro). */
+    .logo-invertido {
+        filter: grayscale(1) invert(1) contrast(1.6) brightness(1.15);
+    }
+
+    .negocio-nombre {
+        font-size: 1.3em;
+        font-weight: 700;
+    }
+
+    .separador {
+        margin: 2mm 0;
+        border: 0;
+        border-top: 1px dashed #000;
+    }
+
+    .dato,
+    .total,
+    .pago {
+        display: flex;
+        justify-content: space-between;
+        gap: 2mm;
+    }
+
+    .dato span:last-child,
+    .pago span:last-child {
+        text-align: right;
+        overflow-wrap: anywhere;
+    }
+
+    .lineas {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .linea {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 2mm;
+        margin-bottom: 1mm;
+    }
+
+    .linea-nombre {
+        overflow-wrap: anywhere;
+    }
+
+    .linea-importe {
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .linea-unitario {
+        grid-column: 1 / -1;
+        padding-left: 3ch;
+        font-size: .85em;
+    }
+
+    .total {
+        align-items: baseline;
+        font-size: 1.7em;
+        font-weight: 700;
+    }
+
+    .marca {
+        margin: 1mm 0 2mm;
+        padding: 1mm;
+        border: 2px solid #000;
+        font-size: 1.5em;
+        font-weight: 700;
+        letter-spacing: .12em;
+        text-align: center;
+    }
+
+    .marca-motivo {
+        margin-bottom: 2mm;
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
+
+    .pie {
+        text-align: center;
+    }
+
+    .legal {
+        margin-top: 1.5mm;
+        font-size: .8em;
+    }
+
+    /* Solo en pantalla: ancho del papel e "Imprimir". No sale en el papel. */
+    .controles {
+        position: sticky;
+        top: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 12px;
+        background: #222;
+        color: #fff;
+        font-family: system-ui, sans-serif;
+        font-size: 14px;
+    }
+
+    .controles a,
+    .controles button {
+        min-height: 40px;
+        padding: 8px 14px;
+        border: 1px solid #fff;
+        border-radius: 8px;
+        background: transparent;
+        color: #fff;
+        font: inherit;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .controles a[aria-current="true"] {
+        background: #fff;
+        color: #222;
+    }
+
+    .controles button {
+        background: #fff;
+        color: #222;
+    }
+
+    .controles :focus-visible {
+        outline: 3px solid #e9b553;
+        outline-offset: 2px;
+    }
+
+    @media print {
+        html,
+        body {
+            background: #fff;
+        }
+
+        .controles {
+            display: none !important;
+        }
+
+        .ticket {
+            margin: 0;
+        }
+    }
+
+    @page {
+        margin: 0;
+    }
+</style>
+<!-- Tamaño de página = papel × alto del ticket (se ajusta al cargar), para
+     que la vista previa y "Guardar como PDF" den una sola tira. -->
+<style id="tamanoPagina">@page { size: {{ ancho }}mm 297mm; margin: 0; }</style>
+</head>
+<body>
+
+<div class="controles" role="toolbar" aria-label="Opciones del ticket">
+    <span>Papel:</span>
+    {% for opcion in ("58", "80") %}
+    <a href="?ancho={{ opcion }}" data-ancho="{{ opcion }}" aria-current="{{ 'true' if ancho == opcion else 'false' }}">{{ opcion }} mm</a>
+    {% endfor %}
+    <button type="button" id="imprimirTicket">🖨️ Imprimir</button>
+</div>
+
+<main class="ticket" data-ticket data-ancho="{{ ancho }}">
+
+    {% if prueba %}
+    <p class="marca">TICKET DE PRUEBA</p>
+    {% endif %}
+    {% if ticket.anulada %}
+    <p class="marca">ANULADO</p>
+    {% if ticket.motivo_anulacion %}<p class="marca-motivo">Motivo: {{ ticket.motivo_anulacion }}</p>{% endif %}
+    {% endif %}
+
+    <img class="logo{{ ' logo-invertido' if logo.invertir }}" src="{{ url_for('static', filename=logo.archivo) }}" alt="">
+
+    <div class="centro">
+        {% if negocio.nombre %}<p class="negocio-nombre">{{ negocio.nombre }}</p>{% endif %}
+        {% if negocio.subtitulo %}<p>{{ negocio.subtitulo }}</p>{% endif %}
+        {% if negocio.nit %}<p>NIT {{ negocio.nit }}</p>{% endif %}
+        {% if negocio.direccion %}<p>{{ negocio.direccion }}</p>{% endif %}
+        {% if negocio.telefono %}<p>Tel. {{ negocio.telefono }}</p>{% endif %}
+    </div>
+
+    <hr class="separador">
+
+    <p><strong>Comprobante N.º {{ ticket.numero }}</strong></p>
+    <p>{{ ticket.fecha }}</p>
+    <p class="dato"><span>Cajero</span><span>{{ ticket.cajero }}</span></p>
+    <p class="dato"><span>Cuenta</span><span>{{ ticket.cuenta }}</span></p>
+
+    <hr class="separador">
+
+    <ul class="lineas">
+        {% for linea in ticket.lineas %}
+        <li class="linea">
+            <span class="linea-nombre">{{ linea.cantidad }} × {{ linea.nombre }}</span>
+            <span class="linea-importe">{{ linea.importe|dinero }}</span>
+            {% if linea.cantidad > 1 %}
+            <span class="linea-unitario">{{ linea.unitario|dinero }} c/u</span>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+
+    <hr class="separador">
+
+    <p class="total"><span>TOTAL</span><span>{{ ticket.total|dinero }}</span></p>
+
+    <hr class="separador">
+
+    <p><strong>Forma de pago</strong></p>
+    {% for etiqueta, importe in ticket.pagos %}
+    <p class="pago"><span>{{ etiqueta }}</span><span>{{ importe|dinero }}</span></p>
+    {% endfor %}
+    {% if ticket.recibido is not none %}
+    <p class="pago"><span>Recibido</span><span>{{ ticket.recibido|dinero }}</span></p>
+    <p class="pago"><span>Cambio</span><span>{{ ticket.cambio|dinero }}</span></p>
+    {% endif %}
+
+    <hr class="separador">
+
+    {% if ticket.anulada %}
+    <p class="marca">ANULADO</p>
+    {% if ticket.motivo_anulacion %}<p class="marca-motivo">Motivo: {{ ticket.motivo_anulacion }}</p>{% endif %}
+    {% endif %}
+    {% if prueba %}
+    <p class="marca">TICKET DE PRUEBA</p>
+    {% endif %}
+
+    <div class="pie">
+        <p>Gracias por tu visita</p>
+        <p class="legal">Este comprobante no es una factura ni un documento equivalente electrónico</p>
+    </div>
+
+</main>
+
+<script>
+(() => {
+    const CLAVE_ANCHO = "tpv.anchoTicket";
+    const ticket = document.querySelector("[data-ticket]");
+    const MM_POR_PX = 25.4 / 96;
+
+    // Página del alto exacto del ticket (una sola tira en la vista previa).
+    function ajustarPagina() {
+        const alto = Math.ceil(ticket.getBoundingClientRect().height * MM_POR_PX) + 2;
+        document.getElementById("tamanoPagina").textContent =
+            `@page { size: ${ticket.dataset.ancho}mm ${alto}mm; margin: 0; }`;
+    }
+    window.addEventListener("load", ajustarPagina);
+    window.addEventListener("beforeprint", ajustarPagina);
+
+    // El ancho elegido se recuerda en este PC (por defecto 80 mm).
+    document.querySelectorAll("[data-ancho]").forEach((enlace) => {
+        if (enlace === ticket) {
+            return;
+        }
+        enlace.addEventListener("click", () => {
+            try {
+                localStorage.setItem(CLAVE_ANCHO, enlace.dataset.ancho);
+            } catch (error) {
+                // Sin almacenamiento: solo cambia esta vista.
+            }
+        });
+    });
+    document.getElementById("imprimirTicket").addEventListener("click", () => window.print());
+})();
+</script>
+
+</body>
+</html>

@@ -9878,6 +9878,241 @@ def conciliaciones_fondo():
         }
     })
 
+# ---------- Ticket (comprobante) de una cuenta cobrada ----------
+
+# Datos del encabezado del ticket. Se pueden sobrescribir con variables de
+# entorno (TICKET_NOMBRE, TICKET_NIT, TICKET_DIRECCION, TICKET_TELEFONO);
+# los campos vacíos no se imprimen.
+DATOS_NEGOCIO_TICKET = {
+    "nombre": os.environ.get("TICKET_NOMBRE", "Crème Brûlée").strip(),
+    "subtitulo": os.environ.get(
+        "TICKET_SUBTITULO",
+        "Panadería y Pastelería"
+    ).strip(),
+    "nit": os.environ.get("TICKET_NIT", "").strip(),
+    "direccion": os.environ.get("TICKET_DIRECCION", "").strip(),
+    "telefono": os.environ.get("TICKET_TELEFONO", "").strip()
+}
+
+ANCHOS_TICKET = ("58", "80")
+# Logo del ticket: negro sobre blanco. Si falta (otro entorno), se usa el
+# logo de la app en gris e invertido (tiene fondo oscuro).
+LOGO_TICKET = "img/logo-ticket.png"
+LOGO_TICKET_RESERVA = "img/logo.png"
+ANCHO_TICKET_POR_DEFECTO = "80"
+ETIQUETAS_PAGO_TICKET = (
+    ("pago_efectivo", "Efectivo"),
+    ("pago_transferencia", "Transferencia"),
+    ("pago_tarjeta", "Tarjeta")
+)
+
+app.jinja_env.filters["dinero"] = formato_dinero
+
+
+def hora_es_co(fecha):
+    """"9:05 p. m." (hora del negocio, como se guarda)."""
+
+    hora = fecha.hour % 12 or 12
+    sufijo = "a. m." if fecha.hour < 12 else "p. m."
+    return f"{hora}:{fecha:%M} {sufijo}"
+
+
+def fecha_hora_es_co(fecha):
+    """"26/11/2026 9:05 p. m."."""
+
+    return f"{fecha:%d/%m/%Y} {hora_es_co(fecha)}"
+
+
+def ancho_ticket_solicitado():
+    """58 o 80 mm (?ancho=); cualquier otro valor usa 80."""
+
+    ancho = request.args.get("ancho", "")
+    return ancho if ancho in ANCHOS_TICKET else ANCHO_TICKET_POR_DEFECTO
+
+
+def puede_ver_ticket(cuenta):
+    """Administrador, SuperAdmin o el cajero dueño de la caja de la cuenta."""
+
+    if session.get("rol") in ("SuperAdmin", "Administrador"):
+        return True
+    caja = db.session.get(Caja, cuenta.caja_id) if cuenta.caja_id else None
+    return bool(caja and caja.usuario_id == session.get("usuario_id"))
+
+
+def datos_ticket_cuenta(cuenta):
+    """Lo que imprime el ticket, ya calculado (la plantilla solo pinta)."""
+
+    detalles = DetalleCuenta.query.filter_by(
+        cuenta_id=cuenta.id
+    ).order_by(
+        DetalleCuenta.id
+    ).all()
+    caja = db.session.get(Caja, cuenta.caja_id) if cuenta.caja_id else None
+    cajero = db.session.get(
+        Usuario,
+        caja.usuario_id if caja else cuenta.usuario_id
+    )
+
+    pagos = [
+        (etiqueta, getattr(cuenta, campo) or 0)
+        for campo, etiqueta in ETIQUETAS_PAGO_TICKET
+        if (getattr(cuenta, campo) or 0) > 0
+    ]
+    hubo_efectivo = (cuenta.pago_efectivo or 0) > 0
+    fecha = cuenta.fecha_cierre or cuenta.fecha_creacion
+
+    return {
+        "numero": cuenta.id,
+        "fecha": fecha_hora_es_co(fecha) if fecha else "",
+        "cajero": (cajero.nombre or cajero.usuario) if cajero else "",
+        "cuenta": cuenta.nombre,
+        "lineas": [
+            {
+                "cantidad": detalle.cantidad,
+                "nombre": detalle.producto_nombre,
+                "unitario": detalle.precio_unitario,
+                "importe": detalle.precio_unitario * detalle.cantidad
+            }
+            for detalle in detalles
+        ],
+        "total": sum(
+            detalle.precio_unitario * detalle.cantidad
+            for detalle in detalles
+        ),
+        "pagos": pagos,
+        "recibido": cuenta.efectivo_recibido if hubo_efectivo else None,
+        "cambio": (cuenta.cambio_devuelto or 0) if hubo_efectivo else None,
+        "anulada": cuenta.estado == "anulada",
+        "motivo_anulacion": cuenta.motivo_anulacion
+    }
+
+
+# Datos de ejemplo del ticket de prueba (no se consulta ninguna cuenta).
+TICKET_DE_PRUEBA = {
+    "numero": "0000",
+    "fecha": "",
+    "cajero": "Cajero de prueba",
+    "cuenta": "Mesa de prueba",
+    "lineas": [
+        {"cantidad": 2, "nombre": "Croissant de mantequilla", "unitario": 4500, "importe": 9000},
+        {"cantidad": 1, "nombre": "Pandebono relleno de arequipe con queso costeño", "unitario": 5500, "importe": 5500},
+        {"cantidad": 1, "nombre": "Café americano", "unitario": 3500, "importe": 3500}
+    ],
+    "total": 18000,
+    "pagos": [("Efectivo", 18000)],
+    "recibido": 20000,
+    "cambio": 2000,
+    "anulada": False,
+    "motivo_anulacion": None
+}
+
+
+def logo_ticket():
+    """(archivo en static, invertir) del logo que imprime el ticket."""
+
+    if os.path.isfile(os.path.join(app.static_folder, LOGO_TICKET)):
+        return {"archivo": LOGO_TICKET, "invertir": False}
+    return {"archivo": LOGO_TICKET_RESERVA, "invertir": True}
+
+
+@app.route("/cuentas/<int:cuenta_id>/ticket")
+def ticket_cuenta(cuenta_id):
+    """Comprobante para impresora térmica (58 u 80 mm). No es factura."""
+
+    if "usuario_id" not in session:
+        return redirect("/login")
+
+    cuenta = db.session.get(Cuenta, cuenta_id)
+    if not cuenta or cuenta.estado not in ("confirmada", "anulada"):
+        return "Comprobante no encontrado", 404
+    if not puede_ver_ticket(cuenta):
+        return "No autorizado", 403
+
+    return render_template(
+        "ticket.html",
+        ticket=datos_ticket_cuenta(cuenta),
+        negocio=DATOS_NEGOCIO_TICKET,
+        logo=logo_ticket(),
+        ancho=ancho_ticket_solicitado(),
+        prueba=False
+    )
+
+
+@app.route("/ticket/prueba")
+def ticket_prueba():
+    """Para ajustar la impresora: datos de ejemplo, marcado como prueba."""
+
+    if "usuario_id" not in session:
+        return redirect("/login")
+
+    return render_template(
+        "ticket.html",
+        ticket={
+            **TICKET_DE_PRUEBA,
+            "fecha": fecha_hora_es_co(ahora_negocio())
+        },
+        negocio=DATOS_NEGOCIO_TICKET,
+        logo=logo_ticket(),
+        ancho=ancho_ticket_solicitado(),
+        prueba=True
+    )
+
+
+@app.route("/api/caja/tickets")
+def tickets_del_turno():
+    """Cuentas cobradas (y anuladas) de la caja abierta del propio usuario."""
+
+    if "usuario_id" not in session:
+        return jsonify({
+            "ok": False,
+            "mensaje": "Sesión no iniciada"
+        }), 401
+
+    caja = Caja.query.filter_by(
+        usuario_id=session["usuario_id"],
+        abierta=True
+    ).first()
+    if not caja:
+        return jsonify({
+            "ok": True,
+            "caja_abierta": False,
+            "cuentas": []
+        })
+
+    total = func.sum(DetalleCuenta.precio_unitario * DetalleCuenta.cantidad)
+    filas = db.session.query(
+        Cuenta,
+        total
+    ).outerjoin(
+        DetalleCuenta,
+        DetalleCuenta.cuenta_id == Cuenta.id
+    ).filter(
+        Cuenta.caja_id == caja.id,
+        Cuenta.estado.in_(("confirmada", "anulada"))
+    ).group_by(
+        Cuenta.id
+    ).order_by(
+        Cuenta.fecha_cierre.desc(),
+        Cuenta.id.desc()
+    ).all()
+
+    return jsonify({
+        "ok": True,
+        "caja_abierta": True,
+        "cuentas": [
+            {
+                "id": cuenta.id,
+                "nombre": cuenta.nombre,
+                "hora": hora_es_co(cuenta.fecha_cierre) if cuenta.fecha_cierre else "",
+                "total": float(suma or 0),
+                "metodo_pago": cuenta.metodo_pago or "",
+                "anulada": cuenta.estado == "anulada"
+            }
+            for cuenta, suma in filas
+        ]
+    })
+
+
 if __name__ == "__main__":
     app.run(
         debug=os.environ.get(

@@ -1947,6 +1947,15 @@ function renderizarCuentas(
                                 >
                                     Ver productos
                                 </button>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-dark dropdown-item cb-action-menu-item"
+                                    data-cb-action-icon="🖨️"
+                                    data-accion="ticket"
+                                    aria-label="Imprimir ticket de ${escaparHtml(cuenta.nombre)}"
+                                >
+                                    Imprimir ticket
+                                </button>
                                 ${anulada ? "" : `
                                 <button
                                     type="button"
@@ -2055,6 +2064,12 @@ function renderizarCuentas(
                             ? "Ver productos"
                             : "Ocultar productos";
                 }
+            );
+
+            // Ticket de la cuenta (las anuladas salen marcadas "ANULADO").
+            tarjeta.querySelector('[data-accion="ticket"]').addEventListener(
+                "click",
+                () => imprimirTicket(cuenta.id)
             );
 
             const botonAnular =

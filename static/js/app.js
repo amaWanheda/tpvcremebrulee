@@ -2125,6 +2125,7 @@ async function confirmarCuentaSeleccionada() {
         bootstrap.Modal.getInstance(
             document.getElementById("modalResumenCobroCuenta")
         ).hide();
+        resultado.cuenta_id = cuentaSeleccionadaParaCobro;
         cuentaSeleccionadaParaCobro = null;
         totalCuentaSeleccionadaCobro = 0;
         metodosPagoSeleccionados = [];
@@ -2155,17 +2156,140 @@ async function completarCobroCuenta(resultado) {
         .filter(([, importe]) => importe > 0)
         .map(([metodo]) => nombresMetodo[metodo]);
 
-    await mostrarAviso({
-            tipo: "exito",
-            titulo: "Operación completada",
-            mensaje: `Venta de ${formato(resultado.total)} confirmada ` +
+    // Confirmación que no bloquea: el cajero sigue trabajando y, si quiere,
+    // imprime el ticket. No se imprime nada si no lo pulsa.
+    mostrarAvisoCobro(
+        `✓ Venta de ${formato(resultado.total)} confirmada ` +
         `(${formasPago.join(" + ")}).`,
-            textoBoton: "Aceptar"
-        });
+        resultado.cuenta_id
+    );
 
     await cargarCuentas();
 
     await cargarCaja();
+}
+
+// ---------- Ticket: confirmación del cobro y "Tickets del turno" ----------
+
+let cuentaAvisoCobro = null;
+
+function mostrarAvisoCobro(texto, cuentaId) {
+    const aviso = document.getElementById("avisoCobro");
+    if (!aviso) {
+        return;
+    }
+    cuentaAvisoCobro = cuentaId;
+    document.getElementById("avisoCobroTexto").textContent = texto;
+    document.getElementById("imprimirTicketCobro").hidden = cuentaId == null;
+    aviso.hidden = false;
+    document.body.classList.add("con-aviso-cobro");
+    // Para teclado y lectores de pantalla (sin pulsar nada por error).
+    aviso.focus({ preventScroll: true });
+}
+
+function cerrarAvisoCobro() {
+    const aviso = document.getElementById("avisoCobro");
+    aviso.hidden = true;
+    document.body.classList.remove("con-aviso-cobro");
+    cuentaAvisoCobro = null;
+}
+
+function crearTicketTurno(cuenta) {
+    const elemento = document.createElement("li");
+    elemento.className = "ticket-turno" + (cuenta.anulada ? " ticket-turno-anulado" : "");
+
+    const datos = document.createElement("div");
+    datos.className = "ticket-turno-datos";
+    const nombre = document.createElement("strong");
+    nombre.className = "ticket-turno-nombre";
+    nombre.textContent = cuenta.nombre;
+    if (cuenta.anulada) {
+        const etiqueta = document.createElement("span");
+        etiqueta.className = "badge bg-danger ms-1";
+        etiqueta.textContent = "Anulada";
+        nombre.append(" ", etiqueta);
+    }
+    const meta = document.createElement("span");
+    meta.className = "ticket-turno-meta";
+    meta.textContent = [cuenta.hora, cuenta.metodo_pago].filter(Boolean).join(" · ");
+    datos.append(nombre, meta);
+
+    const total = document.createElement("strong");
+    total.className = "ticket-turno-total";
+    total.textContent = formato(cuenta.total);
+
+    const imprimir = document.createElement("button");
+    imprimir.type = "button";
+    imprimir.className = "btn btn-outline-primary btn-sm ticket-turno-imprimir";
+    imprimir.textContent = "🖨️ Imprimir";
+    imprimir.setAttribute(
+        "aria-label",
+        `Imprimir ticket de ${cuenta.nombre}` + (cuenta.anulada ? " (anulada)" : "")
+    );
+    imprimir.addEventListener("click", () => imprimirTicket(cuenta.id));
+
+    elemento.append(datos, total, imprimir);
+    return elemento;
+}
+
+async function cargarTicketsTurno() {
+    const lista = document.getElementById("listaTicketsTurno");
+    const estado = document.getElementById("estadoTicketsTurno");
+    if (!lista.children.length) {
+        estado.textContent = "Cargando tickets...";
+    }
+    try {
+        const response = await fetch("/api/caja/tickets");
+        const datos = await response.json();
+        if (!response.ok || !datos.ok) {
+            throw new Error(datos.mensaje || "No se pudieron cargar los tickets");
+        }
+        lista.replaceChildren(...datos.cuentas.map(crearTicketTurno));
+        estado.textContent = !datos.caja_abierta
+            ? "Abre la caja para ver los tickets del turno."
+            : datos.cuentas.length
+                ? ""
+                : "Todavía no hay cuentas cobradas en este turno.";
+    } catch (error) {
+        console.error("Error al cargar los tickets del turno:", error);
+        estado.textContent = "No se pudieron cargar los tickets. Inténtalo de nuevo.";
+    }
+}
+
+function configurarTickets() {
+    const aviso = document.getElementById("avisoCobro");
+    if (!aviso) {
+        return;
+    }
+    document.getElementById("imprimirTicketCobro").addEventListener("click", () => {
+        if (cuentaAvisoCobro != null) {
+            imprimirTicket(cuentaAvisoCobro);
+        }
+    });
+    document.getElementById("cerrarAvisoCobro").addEventListener("click", cerrarAvisoCobro);
+
+    document.getElementById("panelTicketsTurno").addEventListener(
+        "show.bs.offcanvas",
+        cargarTicketsTurno
+    );
+
+    // Ajustes de impresión: ancho del papel (este PC) y ticket de prueba.
+    const alternar = document.getElementById("alternarAjustesImpresion");
+    const ajustes = document.getElementById("ajustesImpresion");
+    alternar.addEventListener("click", () => {
+        ajustes.hidden = !ajustes.hidden;
+        alternar.setAttribute("aria-expanded", String(!ajustes.hidden));
+        if (!ajustes.hidden) {
+            document.getElementById(`anchoTicket${leerAnchoTicket()}`).checked = true;
+        }
+    });
+    document.querySelectorAll('input[name="anchoTicket"]').forEach((opcion) => {
+        opcion.addEventListener("change", () => guardarAnchoTicket(opcion.value));
+    });
+    document.getElementById("imprimirTicketPrueba").addEventListener(
+        "click",
+        () => imprimirTicket("prueba")
+    );
 }
 
 async function cargarProductos() {
@@ -2192,6 +2316,7 @@ async function cargarProductos() {
 async function iniciar() {
 
     configurarSelectorProductosCuenta();
+    configurarTickets();
 
     document.getElementById(
         "continuarTransferenciaCuenta"

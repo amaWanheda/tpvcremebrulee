@@ -1827,6 +1827,135 @@ textarea.form-control {
     text-align: center;
 }
 
+/* ---------- Ticket: confirmación del cobro y "Tickets del turno" ---------- */
+
+/* Tras cobrar: abajo, sin tapar las acciones de las cuentas (el contenido
+   deja hueco mientras se ve). Por encima de la barra, por debajo de los
+   paneles y modales. */
+.aviso-cobro {
+    position: fixed;
+    z-index: 1040;
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    left: 16px;
+    display: flex;
+    max-width: 520px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+    margin: 0 auto;
+    padding: 12px 14px;
+    border: 1px solid rgba(25, 135, 84, .45);
+    border-radius: var(--brand-radius-sm);
+    background: #f0f9f3;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+
+.aviso-cobro[hidden] {
+    display: none;
+}
+
+.aviso-cobro:focus-visible {
+    outline: 3px solid var(--brand-gold);
+    outline-offset: 2px;
+}
+
+.aviso-cobro-texto {
+    min-width: 0;
+    flex: 1 1 200px;
+    margin: 0;
+    color: #145a32;
+    font-weight: 700;
+}
+
+.aviso-cobro-acciones {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 8px;
+}
+
+.aviso-cobro-acciones .btn {
+    min-height: 44px;
+    white-space: nowrap;
+}
+
+body.con-aviso-cobro .contenido {
+    padding-bottom: 150px;
+}
+
+.tickets-turno-estado:empty {
+    display: none;
+}
+
+.tickets-turno-lista {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ticket-turno {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 10px 12px;
+    border: 1px solid rgba(103, 8, 25, .15);
+    border-radius: var(--brand-radius-sm);
+    background: #fff;
+}
+
+.ticket-turno-datos {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+}
+
+.ticket-turno-nombre {
+    overflow-wrap: break-word;
+}
+
+.ticket-turno-meta {
+    color: var(--brand-muted);
+    font-size: .82rem;
+}
+
+.ticket-turno-total {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.ticket-turno-anulado .ticket-turno-total {
+    color: var(--brand-muted);
+    text-decoration: line-through;
+}
+
+.ticket-turno-imprimir {
+    grid-column: 1 / -1;
+    justify-self: start;
+    min-height: 40px;
+}
+
+.tickets-turno-pie {
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--brand-line);
+}
+
+.ajustes-impresion {
+    margin-top: 8px;
+}
+
+.ajustes-impresion[hidden] {
+    display: none;
+}
+
+.ajustes-impresion fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
 /* ---------- Avisos de disponibilidad (panel lateral de los admins) ---------- */
 
 .panel-avisos {

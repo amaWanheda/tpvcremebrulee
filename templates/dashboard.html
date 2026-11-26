@@ -17,6 +17,15 @@
         data-barra-contador="contadorTransferencias"
     >0</span>
 </button>
+<button
+    type="button"
+    class="btn btn-sm barra-superior-boton"
+    data-barra-dispara="abrirTicketsTurno"
+    aria-label="Tickets del turno"
+    title="Tickets del turno"
+>
+    <span aria-hidden="true">🧾</span>
+</button>
 {% endif %}
 {% if rol == "Cajero" %}
 <a
@@ -58,6 +67,16 @@
             class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"
         >0</span>
     </button>
+    <button
+        type="button"
+        class="btn btn-outline-primary"
+        id="abrirTicketsTurno"
+        data-bs-toggle="offcanvas"
+        data-bs-target="#panelTicketsTurno"
+        aria-controls="panelTicketsTurno"
+    >
+        <span aria-hidden="true">🧾</span> Tickets del turno
+    </button>
     {% if rol == "Cajero" %}
     <a
         class="btn btn-outline-secondary"
@@ -98,6 +117,68 @@
                 Cargando cuentas...
             </div>
         </div>
+    </div>
+</div>
+
+<!-- TICKETS DEL TURNO: cuentas cobradas de la caja abierta del usuario. -->
+<div
+    class="offcanvas offcanvas-end"
+    tabindex="-1"
+    id="panelTicketsTurno"
+    aria-labelledby="panelTicketsTurnoTitulo"
+>
+    <div class="offcanvas-header">
+        <div>
+            <h2 class="offcanvas-title fs-5" id="panelTicketsTurnoTitulo">
+                🧾 Tickets del turno
+            </h2>
+            <small class="text-muted">Cuentas cobradas en tu caja abierta.</small>
+        </div>
+        <button
+            type="button"
+            class="btn-close"
+            data-bs-dismiss="offcanvas"
+            aria-label="Cerrar tickets del turno"
+        ></button>
+    </div>
+    <div class="offcanvas-body">
+        <p class="text-muted tickets-turno-estado" id="estadoTicketsTurno" role="status" aria-live="polite"></p>
+        <ul class="tickets-turno-lista" id="listaTicketsTurno"></ul>
+    </div>
+    <div class="tickets-turno-pie">
+        <button
+            type="button"
+            class="btn btn-link btn-sm p-0"
+            id="alternarAjustesImpresion"
+            aria-expanded="false"
+            aria-controls="ajustesImpresion"
+        >Ajustes de impresión</button>
+        <div id="ajustesImpresion" class="ajustes-impresion" hidden>
+            <fieldset>
+                <legend class="small fw-bold mb-1">Ancho del papel</legend>
+                <div class="d-flex gap-3">
+                    {% for ancho in ("58", "80") %}
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="anchoTicket" id="anchoTicket{{ ancho }}" value="{{ ancho }}">
+                        <label class="form-check-label" for="anchoTicket{{ ancho }}">{{ ancho }} mm</label>
+                    </div>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            <button type="button" class="btn btn-outline-primary btn-sm mt-2" id="imprimirTicketPrueba">
+                🖨️ Imprimir ticket de prueba
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Tras cobrar: confirmación que no bloquea, con "Imprimir ticket" a
+     elección del cajero (nunca se imprime solo). -->
+<div class="aviso-cobro" id="avisoCobro" role="status" aria-live="polite" tabindex="-1" hidden>
+    <p class="aviso-cobro-texto" id="avisoCobroTexto"></p>
+    <div class="aviso-cobro-acciones">
+        <button type="button" class="btn btn-dark" id="imprimirTicketCobro">🖨️ Imprimir ticket</button>
+        <button type="button" class="btn btn-outline-secondary" id="cerrarAvisoCobro">Listo</button>
     </div>
 </div>
 {% endif %}
